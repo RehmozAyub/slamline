@@ -238,6 +238,7 @@ function addBarriers(group, track, bs, wallOff, keepFor, closed, lift = null) {
     }
     posts.count = c;
     posts.castShadow = true;
+    posts.userData.chunkable = true;
     group.add(posts);
   }
 
@@ -517,6 +518,7 @@ function edgeReflectors(group, sc, color = 0xffa820) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.1, 0.32), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.3) }), studs.length);
   const m = new THREE.Matrix4();
   studs.forEach((p, i) => { m.makeRotationY(p.heading); m.setPosition(p.x, p.y + 0.03, p.z); mesh.setMatrixAt(i, m); });
+  mesh.userData.chunkable = true;
   group.add(mesh);
 }
 
@@ -704,6 +706,7 @@ function buildRail(rail, style, roadMat) {
   if (studs.length) {
     const lights = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.08, 1.2), new THREE.MeshBasicMaterial({ color: glow.clone().multiplyScalar(0.6) }), studs.length);
     studs.forEach(([u, lat], i) => lights.setMatrixAt(i, railMatrix(rail, u, lat, 0.03, m)));
+    lights.userData.chunkable = true;
     group.add(lights);
   }
 
@@ -729,6 +732,7 @@ function buildRail(rail, style, roadMat) {
       const colMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), steel, cols.length);
       cols.forEach((c, i) => { m.makeScale(0.9, c.y1 - c.y0, 0.9); m.setPosition(c.x, c.y0, c.z); colMesh.setMatrixAt(i, m); });
       colMesh.castShadow = true;
+      colMesh.userData.chunkable = true;
       group.add(colMesh);
     }
   }

@@ -71,23 +71,28 @@ export const IS_APP = /SlamlineAndroid/.test(UA); // the Android app (android/)
 export const IS_MOBILE = IS_APP || /Android|iPhone|iPad|iPod|Mobile/i.test(UA)
   || (/Macintosh/.test(UA) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1); // iPadOS
 
+// pixelRatio: the canvas resolution cap; the scene renders at between minScale and maxScale x
+// that (dynamic resolution, renderer.js). ULTRA is the extra-work level: MSAA instead of FXAA,
+// supersampling when the GPU has room, sharper and further-reaching shadows, sun shafts.
 const DESKTOP_QUALITY = {
-  low: { label: 'LOW', pixelRatio: 0.75, shadow: 1024, bloom: true, blurSamples: 6, density: 0.45, shadows: true },
-  medium: { label: 'MEDIUM', pixelRatio: 1.0, shadow: 2048, bloom: true, blurSamples: 8, density: 0.75, shadows: true },
-  high: { label: 'HIGH', pixelRatio: 1.5, shadow: 2048, bloom: true, blurSamples: 12, density: 1.0, shadows: true },
+  low: { label: 'LOW', pixelRatio: 0.75, minScale: 0.8, shadow: 1024, bloom: true, blurSamples: 6, density: 0.45, shadows: true },
+  medium: { label: 'MEDIUM', pixelRatio: 1.0, minScale: 0.75, shadow: 2048, bloom: true, blurSamples: 8, density: 0.75, shadows: true },
+  high: { label: 'HIGH', pixelRatio: 1.5, minScale: 0.7, shadow: 2048, bloom: true, blurSamples: 12, density: 1.0, shadows: true },
+  ultra: { label: 'ULTRA', pixelRatio: 2, minScale: 0.75, maxScale: 1.5, msaa: 4, sharpen: 0.08, shadow: 4096, shadowRadius: 1.6, shadowExtent: 105, bloom: true, blurSamples: 16, density: 1.0, shadows: true, shafts: true },
 };
 // phones run out of fill rate first: render resolution and post-fx samples come down before scenery
 const MOBILE_QUALITY = {
-  low: { label: 'LOW', pixelRatio: 0.9, shadow: 1024, bloom: false, blurSamples: 4, density: 0.4, shadows: false },
-  medium: { label: 'MEDIUM', pixelRatio: 1.25, shadow: 1024, bloom: true, blurSamples: 6, density: 0.6, shadows: true },
-  high: { label: 'HIGH', pixelRatio: 1.75, shadow: 2048, bloom: true, blurSamples: 8, density: 0.85, shadows: true },
+  low: { label: 'LOW', pixelRatio: 0.9, minScale: 0.8, shadow: 1024, bloom: false, blurSamples: 4, density: 0.4, shadows: false },
+  medium: { label: 'MEDIUM', pixelRatio: 1.25, minScale: 0.75, shadow: 1024, bloom: true, blurSamples: 6, density: 0.6, shadows: true },
+  high: { label: 'HIGH', pixelRatio: 1.75, minScale: 0.7, shadow: 2048, bloom: true, blurSamples: 8, density: 0.85, shadows: true },
 };
 export const QUALITY = IS_MOBILE ? MOBILE_QUALITY : DESKTOP_QUALITY;
-export const QUALITY_ORDER = ['low', 'medium', 'high'];
+export const QUALITY_ORDER = IS_MOBILE ? ['low', 'medium', 'high'] : ['low', 'medium', 'high', 'ultra'];
 export const QUALITY_CHOICES = ['auto', ...QUALITY_ORDER]; // the GRAPHICS setting
 
 // GRAPHICS AUTO: the starting level for this device, from the GPU name. The game then steps it
-// down when the frame rate stays low and back up after a smooth race.
+// down when the frame rate stays low and back up after a smooth race, never past HIGH (ULTRA is
+// only ever picked by hand).
 export function autoQuality(gpu = '', mobile = IS_MOBILE) {
   if (!mobile) return 'high';
   const g = gpu.toLowerCase();
