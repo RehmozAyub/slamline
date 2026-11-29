@@ -153,6 +153,7 @@ export class OnlineFlow {
       this.code = code;
       this.roster = [];
       this.net.send({ type: 'hello', v: NET_VERSION, ...this.mine() });
+      this.game.stats.connectOk();
       this.openLobby();
     } catch (e) {
       this.msg('#o-jmsg', e.text || "CAN'T CONNECT ON THIS NETWORK", true);
