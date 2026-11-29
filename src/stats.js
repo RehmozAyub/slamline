@@ -1,5 +1,5 @@
 // Anonymous play stats and the feedback form's delivery, for SLAMLINE's own small server
-// (server/ in the repository; what is sent and why is in PRIVACY.md).
+// (what is sent and why is in PRIVACY.md).
 // Every few minutes the game sends what happened since last time: how long it was open and
 // played, races started / finished / quit, one frame-rate sample, online room counts and any
 // errors. There is no player ID: `sid` is made up each time the game starts and lives only in
