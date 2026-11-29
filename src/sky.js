@@ -22,6 +22,7 @@ export function skyMaterial(o) {
       uRays: { value: o.rays ?? 0 },
       uTime: { value: 0 },
       uFlash: { value: 0 },
+      uAlpha: { value: 1 }, // 0 on the world's sky: marks sky pixels for ULTRA's light shafts
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -33,7 +34,7 @@ export function skyMaterial(o) {
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uTop, uHorizon, uBottom, uSunDir, uSunColor, uCloudColor;
-      uniform float uSunSize, uSunIntensity, uGlow, uStars, uClouds, uHorizonSharp, uTime, uFlash, uRays;
+      uniform float uSunSize, uSunIntensity, uGlow, uStars, uClouds, uHorizonSharp, uTime, uFlash, uRays, uAlpha;
       varying vec3 vDir;
       float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 45.164))) * 43758.5453); }
       float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -72,7 +73,7 @@ export function skyMaterial(o) {
           col += uSunColor * shaft * uRays;
         }
         col += vec3(0.55, 0.6, 0.75) * uFlash * (0.4 + 0.6 * smoothstep(-0.1, 0.4, h));
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(col, uAlpha);
       }
     `,
   });
@@ -81,6 +82,9 @@ export function skyMaterial(o) {
 export function createSky(o, radius = 4500) {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), skyMaterial(o));
   mesh.frustumCulled = false;
-  mesh.renderOrder = -1;
+  // drawn after everything else that's solid: it sits on the far plane, so the depth test leaves
+  // it only the pixels where the sky really shows (drawn first, its clouds and glow were worked
+  // out for the whole screen and then painted over). Transparent things still come after it.
+  mesh.renderOrder = 1e6;
   return mesh;
 }

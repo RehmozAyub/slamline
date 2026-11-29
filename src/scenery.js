@@ -58,7 +58,45 @@ export function instanced(geo, mat, list, { cast = true, receive = false } = {})
   mesh.castShadow = cast;
   mesh.receiveShadow = receive;
   mesh.computeBoundingSphere();
+  mesh.userData.chunkable = true; // static: chunkInstances may split it up
   return mesh;
+}
+
+// An instanced mesh is culled as a whole, so a scatter of trees round the whole track was drawn
+// in full (twice, with the shadow pass) wherever the camera looked. This splits each static one
+// (marked userData.chunkable) into one instanced mesh per cell x cell metre square, so the parts
+// behind the camera or outside the shadow box are skipped. Same geometry, materials and look.
+export function chunkInstances(root, cell = 160) {
+  const list = [];
+  root.traverse((o) => { if (o.isInstancedMesh && o.userData.chunkable && o.count >= 32 && o.parent) list.push(o); });
+  const m = new THREE.Matrix4(), p = new THREE.Vector3(), c = new THREE.Color();
+  for (const mesh of list) {
+    const cells = new Map();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      p.setFromMatrixPosition(m);
+      const k = Math.floor(p.x / cell) + ',' + Math.floor(p.z / cell);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(i);
+    }
+    if (cells.size < 2) continue;
+    for (const idx of cells.values()) {
+      const part = new THREE.InstancedMesh(mesh.geometry, mesh.material, idx.length);
+      idx.forEach((i, j) => {
+        mesh.getMatrixAt(i, m); part.setMatrixAt(j, m);
+        if (mesh.instanceColor) { mesh.getColorAt(i, c); part.setColorAt(j, c); }
+      });
+      part.name = mesh.name;
+      part.castShadow = mesh.castShadow; part.receiveShadow = mesh.receiveShadow;
+      part.renderOrder = mesh.renderOrder; part.frustumCulled = mesh.frustumCulled;
+      part.visible = mesh.visible; part.layers.mask = mesh.layers.mask;
+      part.position.copy(mesh.position); part.quaternion.copy(mesh.quaternion); part.scale.copy(mesh.scale);
+      part.computeBoundingSphere();
+      mesh.parent.add(part);
+    }
+    mesh.parent.remove(mesh);
+    mesh.dispose();
+  }
 }
 
 // Random points in a rectangle accepted by `test(x, z)`; test returns a transform or null.

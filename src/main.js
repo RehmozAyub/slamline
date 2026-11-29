@@ -124,12 +124,17 @@ class Game {
     if (world.weather) world.weather.onThunder = (v) => this.audio.thunder(Math.max(0.3, v));
     const w = MAPS[i].weather;
     this.audio.setAmbience(w ? (w.type === 'rain' ? 'rain' : 'wind') : null);
-    this.renderer.setScene(world.scene, { bloom: MAPS[i].bloom, exposure: MAPS[i].exposure });
+    this.renderer.setScene(world.scene, this.sceneLook(MAPS[i]));
     for (const m of this.minimaps) m.setTrack(world.track, MAPS[i].trackStyle.accent);
     this.buildShowroom();
     this.world.update(0, 0, this.showroomCar, this.renderer.camera);
     this.warmShaders(world.scene);
     progress(1, 'READY');
+  }
+
+  // what the renderer needs from a map: bloom, exposure and (ULTRA's light shafts) the sun
+  sceneLook(def) {
+    return { bloom: def.bloom, exposure: def.exposure, sun: { dir: def.sky.sunDir, color: def.sky.sunColor ?? def.sun.color, ...(def.shafts || {}) } };
   }
 
   asphaltSize() { return this.renderer.quality.density >= 0.9 ? 'high' : 'low'; }
@@ -362,19 +367,20 @@ class Game {
   // the level GRAPHICS runs at; AUTO = the level it has settled on for this device
   resolveQuality() {
     const s = this.settings;
-    if (s.quality !== 'auto') return QUALITY[s.quality] ? s.quality : 'high';
+    if (s.quality !== 'auto' && !QUALITY[s.quality]) s.quality = 'auto'; // e.g. ULTRA saved on a desktop, now a phone
+    if (s.quality !== 'auto') return s.quality;
     // remembered per GPU: the exe can wake up on the integrated GPU one day and the discrete one the next
     if (!s.autoQ || !QUALITY[s.autoQ.level] || s.autoQ.gpu !== this.gpuKey) s.autoQ = { level: autoQuality(this.gpu), ceil: 'high', gpu: this.gpuKey };
     return s.autoQ.level;
   }
 
-  // GRAPHICS AUTO: a race that ran smoothly tries the next level up (never above one it had to
-  // drop from)
+  // GRAPHICS AUTO: a race that ran smoothly at full resolution tries the next level up (never
+  // above one it had to drop from)
   autoUpgrade() {
     const s = this.settings, f = this.raceFps;
     if (s.quality !== 'auto' || !s.autoQ || this.autoDrops || !f || f.n < 30) return;
     const k = QUALITY_ORDER.indexOf(s.autoQ.level);
-    if (f.sum / f.n >= 57 && k < QUALITY_ORDER.indexOf(s.autoQ.ceil)) {
+    if (f.sum / f.n >= 57 && f.res / f.n >= 0.95 && k < QUALITY_ORDER.indexOf(s.autoQ.ceil)) {
       s.autoQ.level = QUALITY_ORDER[k + 1];
       saveSettings(s);
       this.applyQuality(s.autoQ.level);
@@ -385,7 +391,7 @@ class Game {
     this.qualityName = name;
     this.renderer.setQuality(QUALITY[name]);
     if (this.world) {
-      this.renderer.setScene(this.world.scene, { bloom: this.world.def.bloom, exposure: this.world.def.exposure });
+      this.renderer.setScene(this.world.scene, this.sceneLook(this.world.def));
       this.world.setShadowQuality(QUALITY[name]);
     }
   }
@@ -448,7 +454,7 @@ class Game {
     this.ui.show('hud');
     this.audio.setMenuMode(false);
     this.audio.playMusic(MAPS[this.raceTrack].id);
-    this.slowTime = 0; this.autoDrops = 0; this.raceFps = { sum: 0, n: 0 };
+    this.slowTime = 0; this.autoDrops = 0; this.raceFps = { sum: 0, n: 0, res: 0 };
     this.session.update(0.001);
     if (online ? online.random : this.randomPick()) this.session.popupAll(MAPS[this.raceTrack].name, 'RANDOM TRACK', 'hot');
     if (this.session.mirrored) this.session.popupAll('MIRRORED', 'THE TRACK IS FLIPPED', 'hot');
@@ -857,6 +863,7 @@ class Game {
     for (const fx of this.renderer.fxs) fx.weather = this.world ? this.world.flash : 0;
     if (this.session) this.session.fx.setScale(this.renderer.height / (2 * Math.tan((cam.fov * Math.PI) / 360)));
     this.renderer.render(this.time);
+    this.renderer.updateDynamic(realDt);
     this.recorder.frame(realDt);
     const shot = this.pendingShot;
     if (shot && this.state === 'race' && (shot.t -= realDt) <= 0) {
@@ -873,10 +880,12 @@ class Game {
     const fps = this.fpsFrames / this.fpsAcc;
     this.fpsAcc = 0; this.fpsFrames = 0;
     this.fps = fps;
-    if (this.raceFps) { this.raceFps.sum += Math.min(fps, 60); this.raceFps.n++; }
+    if (this.raceFps) { this.raceFps.sum += Math.min(fps, 60); this.raceFps.res += this.renderer.resolutionShare(); this.raceFps.n++; }
     // AUTO aims for a smooth frame rate; a fixed level only steps down when it really struggles
     const auto = this.settings.quality === 'auto';
-    if (fps < (auto ? 48 : 38)) this.slowTime++; else this.slowTime = 0;
+    // (the resolution comes down first: a level only drops once that has gone as far as it can, or
+    // straight away when the GPU has time to spare - then it's the CPU, and less scenery helps)
+    if (fps < (auto ? 48 : 38) && !this.renderer.canScaleDown()) this.slowTime++; else this.slowTime = 0;
     if (this.slowTime >= (auto ? 4 : 3) && this.autoDrops < 2) {
       const k = QUALITY_ORDER.indexOf(this.qualityName);
       if (k > 0) {

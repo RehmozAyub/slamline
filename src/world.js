@@ -25,6 +25,8 @@ import { createSky } from './sky.js';
 import { buildTrackMeshes } from './trackMesh.js';
 import { Weather } from './weather.js';
 import { addWorldDetail } from './detail.js';
+import { environmentProbe } from './envlight.js';
+import { chunkInstances } from './scenery.js';
 
 export function buildWorld(def, glRenderer, quality, { asphalt }) {
   const scene = new THREE.Scene();
@@ -40,16 +42,25 @@ export function buildWorld(def, glRenderer, quality, { asphalt }) {
   scene.background = new THREE.Color(def.fog.color);
 
   const sky = createSky(def.sky);
+  sky.material.uniforms.uAlpha.value = 0; // sky pixels keep alpha 0 (everything solid writes 1): the shafts' mask
   scene.add(sky);
 
   const sunDir = def.sky.sunDir.clone().normalize();
   const sun = new THREE.DirectionalLight(def.sun.color, def.sun.intensity);
-  sun.castShadow = quality.shadows;
-  sun.shadow.mapSize.set(quality.shadow, quality.shadow);
   const sc = sun.shadow.camera;
-  sc.left = -75; sc.right = 75; sc.top = 75; sc.bottom = -75; sc.near = 10; sc.far = 700;
+  sc.near = 10; sc.far = 700;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.06;
+  // map size, reach (half the box around the car) and softness come from the GRAPHICS level
+  const shadowQuality = (q) => {
+    sun.castShadow = q.shadows;
+    sun.shadow.mapSize.set(q.shadow, q.shadow);
+    const e = q.shadowExtent || 75;
+    sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e;
+    sc.updateProjectionMatrix();
+    sun.shadow.radius = q.shadowRadius || 1;
+  };
+  shadowQuality(quality);
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(def.hemi.sky, def.hemi.ground, def.hemi.intensity);
   scene.add(hemi);
@@ -72,11 +83,16 @@ export function buildWorld(def, glRenderer, quality, { asphalt }) {
     }
   });
 
+  chunkInstances(scene);
+
   const pmrem = new THREE.PMREMGenerator(glRenderer);
   const envRT = pmrem.fromScene(envScene, 0.04, 0.1, 1000);
   pmrem.dispose();
   scene.environment = envRT.texture;
   scene.environmentIntensity = def.envIntensity ?? 1;
+  // the same sky as spherical harmonics: diffuse light without an environment-map read (envlight.js)
+  const probe = environmentProbe(glRenderer, envScene);
+  if (probe) scene.add(probe);
 
   const weathers = def.weather ? [new Weather(scene, def.weather, 1)] : [];
   const weather = weathers[0] || null;
@@ -127,8 +143,7 @@ export function buildWorld(def, glRenderer, quality, { asphalt }) {
       if (tunnelGroup) tunnelGroup.userData.update(time);
     },
     setShadowQuality(q) {
-      sun.castShadow = q.shadows;
-      sun.shadow.mapSize.set(q.shadow, q.shadow);
+      shadowQuality(q);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     },
     dispose() {
