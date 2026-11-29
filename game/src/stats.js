@@ -1,8 +1,10 @@
 // Anonymous play stats and the feedback form's delivery, for SLAMLINE's own small server
 // (what is sent and why is in PRIVACY.md).
 // Every few minutes the game sends what happened since last time: how long it was open and
-// played, races started / finished / quit, one frame-rate sample, online room counts and any
-// errors. There is no player ID: `sid` is made up each time the game starts and lives only in
+// played, races started / finished / quit (track, car, finishing place), one frame-rate sample,
+// online room counts and any errors. The first message of a session also says which kind of
+// browser it is, a few settings, and how many days ago this device first played (see `days`).
+// There is no player ID: `sid` is made up each time the game starts and lives only in
 // memory, so two sessions can't be linked. Settings → SHARE PLAY STATS turns it off. Only the
 // official game sends: the web version on GitHub Pages (and its copy on itch.io), and the Windows exe, whose release
 // build carries a key in official.json (never in the repository). Dev servers send nothing
@@ -17,6 +19,18 @@ export const ITCH = /^https:\/\/(html(-classic)?\.itch\.zone|v6p9d9t4\.ssl\.hwcd
 const BEAT = 5 * 60; // seconds between beats
 const IDLE = 120; // seconds without any input before the time stops counting as played
 const MAX_ERRORS = 20; // per session
+const FIRST_DAY = 'slamline.firstDay', LAST_DAY = 'slamline.lastDay'; // only while stats are on
+const utcDay = () => new Date().toISOString().slice(0, 10);
+
+// the kind of browser, coarsely (for telling e.g. a Safari-only error from a Chrome one)
+function browserKind() {
+  const ua = navigator.userAgent || '';
+  if (location.protocol === 'app:') return 'exe';
+  if (/SlamlineAndroid/.test(ua)) return 'android-app';
+  const os = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'ios' : /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'windows' : /Mac OS X/.test(ua) ? 'mac' : /Linux|CrOS/.test(ua) ? 'linux' : 'other';
+  const b = /SamsungBrowser/.test(ua) ? 'samsung' : /Edg\//.test(ua) ? 'edge' : /Firefox|FxiOS/.test(ua) ? 'firefox' : /OPR\//.test(ua) ? 'opera' : /CriOS|Chrome/.test(ua) ? 'chrome' : /Safari/.test(ua) ? 'safari' : 'other';
+  return `${b}-${os}`;
+}
 
 export class PlayStats {
   constructor(game) {
@@ -36,15 +50,16 @@ export class PlayStats {
     this.sinceBeat = 0;
     this.lastActive = performance.now();
     this.errorCount = 0;
-    this.race = null; // the race under way: { t, m, mi }
+    this.race = null; // the race under way: { t, m, mi, c, n }
 
     const active = () => { this.lastActive = performance.now(); };
     for (const ev of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'touchstart']) window.addEventListener(ev, active, { passive: true, capture: true });
     window.addEventListener('error', (e) => this.error(e.error || e.message, e.filename, e.lineno));
     window.addEventListener('unhandledrejection', (e) => this.error(e.reason));
     // leaving: send what's left (the page may not get another chance)
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.send(); });
-    window.addEventListener('pagehide', () => this.send());
+    // (`away` tells the server the game went to the background, so it isn't counted as playing now)
+    document.addEventListener('visibilitychange', () => this.send(document.hidden));
+    window.addEventListener('pagehide', () => this.send(true));
   }
 
   get on() { return this.game.settings.shareStats !== false && (this.official || this.debug); }
@@ -52,7 +67,7 @@ export class PlayStats {
   reset() {
     this.open = 0; this.active = 0;
     this.races = [];
-    this.online = { hosted: 0, players: 0, failed: 0 };
+    this.online = { hosted: 0, players: 0, failed: 0, ok: 0 };
     this.fps = { sum: 0, n: 0 };
     this.errors = [];
   }
@@ -77,23 +92,54 @@ export class PlayStats {
     return false;
   }
 
-  // races: mode solo | split | online
-  raceStarted(track, mode, mirrored) {
+  // races: mode solo | split | online; car = player 1's car index, field = cars in the race
+  raceStarted(track, mode, mirrored, car, field) {
     this.raceEnded('quit');
-    this.race = { t: track, m: mode, mi: mirrored ? 1 : 0 };
+    this.race = { t: track, m: mode, mi: mirrored ? 1 : 0, c: car, n: field };
     this.races.push({ ...this.race, r: 'start' });
   }
 
-  // 'finish' or 'quit'; nothing if no race is under way
-  raceEnded(result) {
+  // 'finish' (with player 1's place) or 'quit'; nothing if no race is under way
+  raceEnded(result, pos) {
     if (!this.race) return;
-    this.races.push({ ...this.race, r: result });
+    this.races.push({ ...this.race, r: result, ...(result === 'finish' && pos ? { pos } : {}) });
     this.race = null;
   }
 
   roomHosted() { this.online.hosted++; }
   roomPlayers(n) { this.online.players += n; }
   connectFailed() { this.online.failed++; }
+  connectOk() { this.online.ok++; }
+
+  // how many days ago this device first played (31 = a month or more, or before this was counted),
+  // and whether this is its first session today. Only these two numbers are sent: the dates stay
+  // on the device, and turning SHARE PLAY STATS off deletes them (forget).
+  days() {
+    try {
+      const today = utcDay();
+      let first = localStorage.getItem(FIRST_DAY);
+      if (!first) {
+        const p = this.game.settings.progress || {};
+        const played = p.totalTakedowns > 0 || Object.keys(this.game.settings.bestLaps || {}).length > 0;
+        first = played ? 'before' : today; // someone who played before this was counted isn't new
+        localStorage.setItem(FIRST_DAY, first);
+      }
+      const firstToday = localStorage.getItem(LAST_DAY) !== today;
+      localStorage.setItem(LAST_DAY, today);
+      const age = first === 'before' ? 31 : Math.min(31, Math.max(0, Math.round((Date.parse(today) - Date.parse(first)) / 86400000)));
+      return { age, first: firstToday ? 1 : 0 };
+    } catch { return null; }
+  }
+
+  forget() { try { localStorage.removeItem(FIRST_DAY); localStorage.removeItem(LAST_DAY); } catch {} }
+
+  // the settings worth knowing about (which defaults people keep)
+  settingsSnapshot() {
+    const s = this.game.settings;
+    const cfg = { as: s.assist !== false ? 1 : 0, gq: s.quality || 'auto', cars: s.cars, mir: s.mirror !== false ? 1 : 0, snd: s.master > 0 ? 1 : 0, mus: s.music > 0 ? 1 : 0 };
+    if (this.platform.endsWith('phone')) cfg.st = s.steering;
+    return cfg;
+  }
 
   // an uncaught error: its kind and message, plus where in the game's own code (file name and
   // line only; the server strips anything that still looks like a path)
@@ -108,11 +154,13 @@ export class PlayStats {
     this.errors.push({ k: kind, m: msg });
   }
 
-  send() {
+  send(away = false) {
     if (!this.on || !this.started) return;
-    const body = { sid: this.sid, v: VERSION, p: this.platform, open: Math.round(this.open), active: Math.round(this.active) };
+    const body = { sid: this.sid, v: VERSION, p: this.platform, br: this.browser || (this.browser = browserKind()), open: Math.round(this.open), active: Math.round(this.active) };
+    if (!this.introduced) { this.introduced = true; const d = this.days(); if (d) body.ret = d; body.cfg = this.settingsSnapshot(); }
+    if (away) body.away = 1;
     if (this.races.length) body.races = this.races.slice(0, 30);
-    if (this.online.hosted || this.online.players || this.online.failed) body.online = this.online;
+    if (this.online.hosted || this.online.players || this.online.failed || this.online.ok) body.online = this.online;
     if (this.fps.n > 30) body.perf = { q: this.game.qualityName, fps: Math.round(this.fps.sum / this.fps.n) };
     if (this.errors.length) body.errors = this.errors.slice(0, 5);
     this.reset();

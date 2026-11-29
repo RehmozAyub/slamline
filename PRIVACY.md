@@ -8,18 +8,21 @@ This page covers the web version (https://rehmozayub.github.io/slamline/, and th
 
 To see how many people play, from which countries and how long, the game sends anonymous numbers to SLAMLINE's own small server (running on Cloudflare) every few minutes while it's open:
 
-- the game version and the kind of device (browser on a computer, browser on a phone or tablet, on itch.io or not, or the Windows exe)
-- how many seconds the game was open and how many of them you were actually playing
-- races started, finished and quit, with the track, the mode (solo, split screen, online) and whether the track was mirrored
-- for online play: rooms hosted, players per room and failed connections
+- the game version, the kind of device (browser on a computer, browser on a phone or tablet, on itch.io or not, or the Windows exe) and the kind of browser and system, coarsely (for example "Safari on iPhone/iPad")
+- how many seconds the game was open and how many of them you were actually playing, and whether it's in the background
+- races started, finished and quit, with the track, the mode (solo, split screen, online), whether the track was mirrored, the car player 1 drove and the place they finished
+- for online play: rooms hosted, players per room, and connections that worked or failed
 - the average frame rate and the graphics level
 - error messages from the game's code (with anything that looks like a file path removed)
+- once per session: a few settings (drive assist, graphics, cars per race, mirrored tracks, sound and music on or off, and the steering mode on phones), and how many days ago this device first played (0 to 30, or "a month or more") and whether this is its first session today
 
-There is no player ID. The game makes up a random number each time it starts, keeps it only in memory and forgets it when you close the game, so two play sessions can't be linked. The server only keeps daily totals, for example "Brazil, browser on a phone, 41 sessions, 12 hours". Nothing is stored on your device for the stats.
+There is no player ID. The game makes up a random number each time it starts, keeps it only in memory and forgets it when you close the game, so two play sessions can't be linked. While a session runs, the server keeps a running tally under that number (time played, races, errors); half an hour after the game closes, the tally is added to the daily totals and deleted. The server only keeps daily totals, for example "Brazil, browser on a phone, 41 sessions, 12 hours", or "8 devices came back the day after they first played".
+
+To count returning players without an ID, the game remembers two dates in your browser's storage: the day this device first played and the last day it played. Only "how many days ago" and "first session today or not" are sent, never the dates. Turning the stats off deletes both.
 
 Your IP address reaches the server, as it does with any website. Cloudflare uses it to look up your country and to limit how often one connection can send, and then it's dropped: the server never stores or logs it. Cloudflare processes it for SLAMLINE under its standard data-processing terms; see https://www.cloudflare.com/privacypolicy/.
 
-**To turn the stats off:** Settings → SHARE PLAY STATS → OFF. Nothing is sent after that.
+**To turn the stats off:** Settings → SHARE PLAY STATS → OFF. Nothing is sent after that, and the two dates above are deleted from your device.
 
 ## Feedback
 
@@ -43,7 +46,7 @@ Nothing from online play is stored by SLAMLINE.
 
 ## On your device
 
-Your settings, best laps, stars and unlocked paints are saved in your browser's storage (or the exe's own folder in %APPDATA%\Slamline). They never leave your device.
+Your settings, best laps, stars and unlocked paints are saved in your browser's storage (or the exe's own folder in %APPDATA%\Slamline). They never leave your device, except the few settings listed under Play stats. With the stats on, the two dates described there are saved alongside them.
 
 ## Hosting
 
@@ -53,4 +56,4 @@ The web version and the downloads are hosted on GitHub, which keeps its own logs
 
 The anonymous play stats and the limits on how often a connection can send are based on a legitimate interest in keeping the game running and improving it (GDPR Art. 6(1)(f)); you can turn the stats off at any time. Feedback is sent only when you choose to send it. As SLAMLINE can't tell who anyone is, it can't look up data about a particular person, but you can always ask questions through GitHub Issues.
 
-Last updated: 14 November 2026.
+Last updated: 29 November 2026.

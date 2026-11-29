@@ -343,6 +343,7 @@ class Game {
       s.mirror = s.mirror === false;
     } else if (key === 'shareStats') {
       s.shareStats = s.shareStats === false;
+      if (!s.shareStats) this.stats.forget();
     } else if (key === 'vibration') {
       s.vibration = !s.vibration;
       if (s.vibration) this.buzz(40, 200);
@@ -440,7 +441,7 @@ class Game {
     if (online) players = online.players;
     this.session = new RaceSession(this, this.world, { players, net: online ? online.net : null, cars: online ? online.cars : this.carCount(), mirror: this.settings.mirror !== false });
     this.setMirror(this.session.mirrored);
-    this.stats.raceStarted(MAPS[this.raceTrack].id, online ? 'online' : this.players > 1 ? 'split' : 'solo', this.session.mirrored);
+    this.stats.raceStarted(MAPS[this.raceTrack].id, online ? 'online' : this.players > 1 ? 'split' : 'solo', this.session.mirrored, this.sel.car, this.session.cars.length);
     if (online && this.onlineFlow.role === 'host' && !this.onlineFlow.counted) { this.onlineFlow.counted = true; this.stats.roomPlayers(online.players.length); }
     this.ui.clearPopups();
     this.state = 'race';
@@ -521,7 +522,8 @@ class Game {
       for (const p of got.paints) extras.push(`NEW PAINT: ${p.name.toUpperCase()}`);
     }
     saveSettings(this.settings);
-    this.stats.raceEnded('finish');
+    const p1 = this.session.humanStats().find((st) => st.index === 0);
+    this.stats.raceEnded('finish', p1 && p1.finished ? p1.pos : 0);
     this.recorder.stopSoon();
     this.autoUpgrade();
     this.ui.results(list, `${head} <small style="font-size:3vh;opacity:.8">&nbsp; ${tds}</small>${record}`, extras);
