@@ -128,11 +128,21 @@ class Game {
     for (const m of this.minimaps) m.setTrack(world.track, MAPS[i].trackStyle.accent);
     this.buildShowroom();
     this.world.update(0, 0, this.showroomCar, this.renderer.camera);
-    this.renderer.renderer.compile(world.scene, this.renderer.camera);
+    this.warmShaders(world.scene);
     progress(1, 'READY');
   }
 
   asphaltSize() { return this.renderer.quality.density >= 0.9 ? 'high' : 'low'; }
+
+  // build the scene's shaders now rather than on the first frame. Only a warm-up: skipped while the
+  // browser has taken the GPU away (phones do when the game goes to the background or memory runs
+  // low; Safari then throws on every shader), and it never stops a track loading or a race starting.
+  // three.js rebuilds everything itself once the GPU comes back.
+  warmShaders(scene) {
+    const r = this.renderer.renderer;
+    if (r.getContext().isContextLost()) return;
+    try { r.compile(scene, this.renderer.camera); } catch (err) { console.warn('shader warm-up skipped', err); }
+  }
 
   buildShowroom() {
     this.removeShowroom();
@@ -441,7 +451,7 @@ class Game {
     this.session.update(0.001);
     if (online ? online.random : this.randomPick()) this.session.popupAll(MAPS[this.raceTrack].name, 'RANDOM TRACK', 'hot');
     if (this.session.mirrored) this.session.popupAll('MIRRORED', 'THE TRACK IS FLIPPED', 'hot');
-    this.renderer.renderer.compile(this.world.scene, this.renderer.camera);
+    this.warmShaders(this.world.scene);
     this.ui.fade(false);
   }
 
