@@ -28,7 +28,7 @@ rmSync(join(build, 'dist'), { recursive: true, force: true });
 cpSync(join(root, 'game'), join(build, 'game'), { recursive: true });
 copyFileSync(join(root, 'electron', 'main.cjs'), join(build, 'main.cjs'));
 copyFileSync(join(root, 'electron', 'icon.png'), join(build, 'icon.png'));
-// the official-build key (stats.js / server/): lets the stats server tell this exe from a copy
+// the official-build key (stats.js and the stats server): lets the stats server tell this exe from a copy
 // someone built themselves. It lives only on this PC (.keys/, gitignored) and in the server's
 // secrets, never in git.
 const keyFile = join(root, '.keys', 'build-key.txt');

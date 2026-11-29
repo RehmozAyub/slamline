@@ -1,5 +1,5 @@
 // The FEEDBACK chip on the title screen and its form: Bug / Idea / Other plus a short text,
-// sent anonymously to SLAMLINE's server (stats.js `post`, server/). The game version, platform,
+// sent anonymously to SLAMLINE's server (stats.js `post`). The game version, platform,
 // last track and graphics level go with it; no name or contact (PRIVACY.md). People who want an
 // answer are pointed to GitHub Issues.
 import { post } from './stats.js';

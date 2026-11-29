@@ -13,9 +13,8 @@ android/app/build/
 # the exe's official-build key (tools/build.mjs writes it into the build folder only)
 game/official.json
 
-# the stats server's local test secrets and local database (wrangler dev)
-server/.dev.vars
-server/.wrangler/
+# the stats server: its own private repository, checked out here
+server/
 
 # the stats server keys (dashboard key, exe build key): this PC only, never in git
 .keys/

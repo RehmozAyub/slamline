@@ -69,7 +69,7 @@ npm run release              # ships the committed main everywhere (see below)
 
 The Android app (`android/`) is a full-screen WebView that serves the bundled `game/` folder offline. `build-apk.mjs` installs JDK 17, the Android SDK and Gradle into `S:\SlamlineAndroid` the first time it runs (set `SLAMLINE_ANDROID_HOME` to use another folder). It also creates the release signing key in `android/signing/`, which is gitignored. Keep that key: Android only installs an update over the app when it is signed with the same key.
 
-Play stats and feedback go to a small Cloudflare Worker with a D1 database in `server/` (deploying it, the dashboard and the keys: [server/README.md](server/README.md)). The game only sends them from the GitHub Pages site (and its copy on itch.io) and from an exe built by `tools/build.mjs` with the official-build key; a dev server logs what it would send to the console instead when `localStorage['slamline.statsDebug']` is set.
+Play stats and feedback go to a small Cloudflare Worker with a D1 database, kept in its own repository. The game only sends them from the GitHub Pages site (and its copy on itch.io) and from an exe built by `tools/build.mjs` with the official-build key; a dev server logs what it would send to the console instead when `localStorage['slamline.statsDebug']` is set.
 
 Online messages from other players are checked before use (`game/src/net/guard.js`): numbers out of range, markup in text, cars a player doesn't own and floods are dropped.
 
