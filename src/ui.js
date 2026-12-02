@@ -2,6 +2,7 @@
 import { formatTime } from './race.js';
 import { POWERS, POWER_IDS } from './powerups.js';
 import { powerIconURL } from './powerIcons.js';
+import { paintCardArt } from './cardArt.js';
 
 const icon = (id) => `<img class="picon" src="${powerIconURL(id)}" alt="">`;
 
@@ -268,6 +269,7 @@ export class UI {
           <div class="meta"><span class="wx">${m.weatherLabel || ''}</span><span>${(lengths[i] / 1000).toFixed(2)} KM</span><span>${cars} CARS</span></div>
           ${prog[i] ? `<div class="prog"><span class="stars">${prog[i].stars.map((s) => `<i class="${s ? 'on' : ''}">★</i>`).join('')}</span><span class="sigs">SIGNATURES ${prog[i].sigs}/${prog[i].sigTotal}</span></div>` : ''}</div>
       </div>`).join('') + random;
+    paintCardArt(el);
     return el;
   }
 
