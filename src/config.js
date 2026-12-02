@@ -85,9 +85,12 @@ const MOBILE_QUALITY = {
   low: { label: 'LOW', pixelRatio: 0.9, minScale: 0.8, shadow: 1024, bloom: false, blurSamples: 4, density: 0.4, shadows: false },
   medium: { label: 'MEDIUM', pixelRatio: 1.25, minScale: 0.75, shadow: 1024, bloom: true, blurSamples: 6, density: 0.6, shadows: true },
   high: { label: 'HIGH', pixelRatio: 1.75, minScale: 0.7, shadow: 2048, bloom: true, blurSamples: 8, density: 0.85, shadows: true },
+  // a phone's ULTRA: the extras phone GPUs do cheaply (MSAA resolves on-chip, the shafts run at
+  // quarter resolution) but no supersampling, and a 3072 shadow map rather than 4096 for memory
+  ultra: { label: 'ULTRA', pixelRatio: 2, minScale: 0.7, msaa: 4, sharpen: 0.08, shadow: 3072, shadowRadius: 1.4, shadowExtent: 90, bloom: true, blurSamples: 12, density: 1.0, shadows: true, shafts: true },
 };
 export const QUALITY = IS_MOBILE ? MOBILE_QUALITY : DESKTOP_QUALITY;
-export const QUALITY_ORDER = IS_MOBILE ? ['low', 'medium', 'high'] : ['low', 'medium', 'high', 'ultra'];
+export const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra'];
 export const QUALITY_CHOICES = ['auto', ...QUALITY_ORDER]; // the GRAPHICS setting
 
 // GRAPHICS AUTO: the starting level for this device, from the GPU name. The game then steps it

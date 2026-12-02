@@ -367,7 +367,7 @@ class Game {
   // the level GRAPHICS runs at; AUTO = the level it has settled on for this device
   resolveQuality() {
     const s = this.settings;
-    if (s.quality !== 'auto' && !QUALITY[s.quality]) s.quality = 'auto'; // e.g. ULTRA saved on a desktop, now a phone
+    if (s.quality !== 'auto' && !QUALITY[s.quality]) s.quality = 'auto'; // a level this version doesn't have
     if (s.quality !== 'auto') return s.quality;
     // remembered per GPU: the exe can wake up on the integrated GPU one day and the discrete one the next
     if (!s.autoQ || !QUALITY[s.autoQ.level] || s.autoQ.gpu !== this.gpuKey) s.autoQ = { level: autoQuality(this.gpu), ceil: 'high', gpu: this.gpuKey };
