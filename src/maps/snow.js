@@ -70,8 +70,11 @@ function auroraMaterial() {
         float wave = noise(x * 0.35 + uTime * 0.12) * 0.6 + noise(x * 1.7 - uTime * 0.3) * 0.4;
         float rays = 0.55 + 0.45 * noise(x * 6.0 + uTime * 0.5);
         float lower = 0.18 + 0.25 * noise(x * 0.5 + 3.0 + uTime * 0.07);
-        float body = smoothstep(lower, lower + 0.08, vUv.y) * pow(1.0 - vUv.y, 1.6);
-        float edges = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+        // the uv can land a hair past 1 at the top edge: pow() of a negative number is NaN, which
+        // (added into the HDR frame, then smeared by ULTRA's light shafts) blacked out the screen
+        float y = clamp(vUv.y, 0.0, 1.0);
+        float body = smoothstep(lower, lower + 0.08, y) * pow(max(1.0 - y, 0.0), 1.6);
+        float edges = smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.92, 1.0, vUv.x));
         vec3 col = mix(vec3(0.15, 1.0, 0.55), vec3(0.65, 0.3, 1.0), smoothstep(0.35, 0.95, vUv.y));
         gl_FragColor = vec4(col * body * rays * wave * edges * 3.2, 1.0);
       }`,
