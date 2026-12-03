@@ -21,6 +21,13 @@ const VERT = /* glsl */ `
   void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `;
 
+// x if it's a sane number, else 0 for NaN / clamped for infinity. Plain comparisons (false for
+// NaN) rather than isnan(), which some mobile shader compilers optimise away.
+const FINITE = /* glsl */ `
+  float finite1(float x, float hi) { return x >= 0.0 ? min(x, hi) : 0.0; }
+  vec3 finite3(vec3 v, float hi) { return vec3(finite1(v.r, hi), finite1(v.g, hi), finite1(v.b, hi)); }
+`;
+
 // speed FX + bloom + shafts + ACES + sRGB in one pass. The blur's taps are spaced ~1.5 px apart,
 // so the screen centre - where the blur is short - costs a couple of taps instead of all of
 // them; textureLod keeps the branches real branches (D3D flattens ones that need derivatives).
@@ -60,6 +67,7 @@ function finalShader(samples) {
       #include <tonemapping_pars_fragment>
       #include <colorspace_pars_fragment>
       float hash(float n) { return fract(sin(n) * 43758.5453123); }
+      ${FINITE}
       void main() {
         vec2 d = vUv - uCenter;
         float r = length(d * vec2(uAspect, 1.0));
@@ -94,9 +102,12 @@ function finalShader(samples) {
         } else {
           col = textureLod(tDiffuse, vUv, 0.0).rgb;
         }
-        if (uBloomOn > 0.5) col += textureLod(tBloom, vUv - streak * 0.3, 0.0).rgb;
+        // bloom and shafts spread each pixel over many others: one NaN or infinity in the HDR frame
+        // (a phone GPU's half floats overflow sooner) would turn a blob, or with the shafts (smeared
+        // towards the sun from everywhere) the whole picture, black. Bad values are dropped here.
+        if (uBloomOn > 0.5) col += finite3(textureLod(tBloom, vUv - streak * 0.3, 0.0).rgb, 64.0);
         #ifdef SHAFTS
-          col += textureLod(tShafts, vUv, 0.0).r * uShaftColor;
+          col += finite1(textureLod(tShafts, vUv, 0.0).r, 8.0) * uShaftColor;
         #endif
 
         // speed lines streaming out from the vanishing point
@@ -186,15 +197,18 @@ function shaftShader(first) {
       uniform float uAspect, uLen, uThresh;
       in vec2 vUv;
       out vec4 fragColor;
+      ${FINITE}
       float tap(vec2 uv) {
         ${first ? `
         vec4 c = textureLod(tDiffuse, uv, 0.0);
-        float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+        // NaN or infinity here would be smeared over the whole screen (see the final pass)
+        float l = finite1(dot(finite3(c.rgb, 1024.0), vec3(0.2126, 0.7152, 0.0722)), 1024.0);
+        c.a = c.a >= 0.0 ? min(c.a, 1.0) : 1.0;
         vec2 dd = (uv - uSun) * vec2(uAspect, 1.0);
         // only the sky gives off shafts (the sky writes alpha 0, everything solid 1): glare on
         // water or paint near the sun mustn't smear streaks down the road
         return (1.0 - clamp(c.a, 0.0, 1.0)) * max(0.0, l - uThresh) * exp(-dot(dd, dd) * 9.0) * step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);` : `
-        return textureLod(tDiffuse, uv, 0.0).r;`}
+        return finite1(textureLod(tDiffuse, uv, 0.0).r, 8.0);`}
       }
       void main() {
         vec2 dir = (uSun - vUv) * uLen / 16.0;
