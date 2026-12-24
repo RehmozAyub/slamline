@@ -19,7 +19,7 @@ import { DriveAssist, ASSIST_RULES } from './assist.js';
 import { signatureAt, hairpinS } from './signatures.js';
 import { constrainOnRoads } from './shortcut.js';
 import { tryEnterRail, railStep, railContacts, RAIL } from './rail.js';
-import { jumpAt, bankAt, gripAt } from './features.js';
+import { jumpAt, bankAt, gripAt, clearOfRocks } from './features.js';
 import { FenceProps } from './props.js';
 import { RivalMarkers } from './markers.js';
 
@@ -522,6 +522,7 @@ export class RaceSession {
           if (Math.random() < dt * 20) this.fx.tyreSmoke(v.x, v.y, v.z, v.vx, v.vz, 0.8);
           continue;
         }
+        if (v.ghost > 0) continue; // just back on the road
         const sp = v.speed, nx = dx / (d || 1), nz = dz / (d || 1);
         if (sp > 16) {
           if (c.human) this.crashHuman(c.human, 'ROCKFALL', -nx, -nz);
@@ -1306,7 +1307,7 @@ export class RaceSession {
         const d = this.track.deltaS(r.vehicle.s, s);
         if (Math.abs(d) < 30) s = this.track.wrapS(r.vehicle.s - 40);
       }
-    }
+    } else s = clearOfRocks(this.track, this.obstacles, s);
     // never back on the road in a loop's stretch: just past it instead
     for (const r of this.rails) if (this.track.deltaS(r.sA - 25, s) >= 0 && this.track.deltaS(s, r.sB) >= 0) s = this.track.wrapS(r.sB + 18);
     for (const j of this.jumps) if (j.near(s, 25)) s = this.track.wrapS(j.sLand + 12);

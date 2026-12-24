@@ -161,3 +161,16 @@ export function bankAt(banks, s) {
   for (const b of banks) if (b.inSpan(s)) return b;
   return null;
 }
+
+// where a wrecked player comes back: just past any boulders on (or falling onto) the road at s or
+// close ahead of it, else at s. Without this they'd come back rolling into the one that wrecked
+// them, again and again until it crumbles.
+export function clearOfRocks(track, hazards, s) {
+  const rocks = hazards.filter((h) => h.kind === 'rock');
+  for (let n = 0; n < rocks.length; n++) {
+    const h = rocks.find((r) => { const d = track.deltaS(s, r.s); return d > -6 && d < 30; });
+    if (!h) break;
+    s = track.wrapS(h.s + 8);
+  }
+  return s;
+}
