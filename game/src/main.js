@@ -4,12 +4,12 @@ import { Renderer } from './renderer.js';
 import { Input, keyPlayer } from './input.js';
 import { AudioEngine } from './audio.js';
 import { UI, trackShape } from './ui.js';
-import { TrackWheel } from './trackWheel.js';
+import { PickWheel } from './pickWheel.js';
 import { Minimap } from './minimap.js';
 import { CameraRig } from './camera.js';
 import { buildWorld } from './world.js';
 import { getAsphalt, prewarm } from './asphalt.js';
-import { buildCar, disposeCar } from './carModel.js';
+import { buildCar, disposeCar, prepareCars } from './carModel.js';
 import { RaceSession } from './session.js';
 import { MAPS } from './maps/index.js';
 import { TrackPath } from './trackMath.js';
@@ -104,7 +104,7 @@ class Game {
     this.ui.loading(1, 'READY');
     await nextFrame();
     this.showTitle();
-    this.wheel.preload(this.sel.track);
+    this.wheel.preload(this.sel.track).then(() => this.carWheel.preload(this.sel.car)).then(prepareCars);
     this.audio.prepareMusic('menu', true);
 
     this.time = 0;
@@ -277,10 +277,11 @@ class Game {
     this.wheel.show(this.sel.track);
   }
 
-  // the track screen's wheel (trackWheel.js)
+  // the track screen's wheel (pickWheel.js)
   buildWheel() {
     const cars = () => (this.onlineFlow.active ? this.onlineFlow.roomCars() : this.carCount());
-    return new TrackWheel(document.getElementById('s-tracks'), MAPS, {
+    return new PickWheel(document.getElementById('s-tracks'), MAPS, {
+      pic: (i) => `./pics/${MAPS[i].id}.webp`, focus: 0.62, random: true,
       info: (i) => this.ui.trackInfo(MAPS[i], i, MAPS.length, { length: this.trackLengths[i], prog: this.trackProgress()[i], cars: cars(), best: MAPS[i] && this.settings.bestLaps[MAPS[i].id] }),
       shape: (i) => trackShape(MAPS[i]),
       onSelect: (i) => {
@@ -302,7 +303,18 @@ class Game {
   // cars per race (Settings); online races use the host's choice
   carCount() { return clampCars(this.settings.cars); }
 
-  // the loading screen of track i: its picture, the spinning wheel and a bar (trackWheel.js)
+  // the car screen's wheel, over the road with the picked car on it
+  buildCarWheel() {
+    return new PickWheel(document.getElementById('s-cars'), CARS, {
+      backdrop: false,
+      pic: (i) => `./pics/car-${CARS[i].id}.webp`,
+      info: (i) => this.ui.carInfo(CARS[i], i, CARS.length),
+      onSelect: (i) => { this.pickSel().car = i; this.refreshCar(); },
+      onConfirm: () => this.confirmCar(),
+    });
+  }
+
+  // the loading screen of track i: its picture, the spinning wheel and a bar (pickWheel.js)
   showLoading(i) {
     this.wheel.show(i);
     this.wheel.load();
@@ -324,6 +336,7 @@ class Game {
     this.state = 'cars';
     this.carPick = pick;
     this.ui.show('cars');
+    this.carWheel.show(this.pickSel().car);
     this.refreshCar(false);
   }
 
@@ -505,6 +518,7 @@ class Game {
     if (shown) this.wheel.hide();
     if (this.session !== session) return; // (the room closed meanwhile)
     this.world.raced = true;
+    this.world.studio = false;
     this.stats.raceStarted(MAPS[this.raceTrack].id, online ? 'online' : this.players > 1 ? 'split' : 'solo', this.session.mirrored, this.sel.car, this.session.cars.length);
     if (online && this.onlineFlow.role === 'host' && !this.onlineFlow.counted) { this.onlineFlow.counted = true; this.stats.roomPlayers(online.players.length); }
     this.ui.clearPopups();
@@ -613,11 +627,11 @@ class Game {
       if (a === 'back') { this.wheel.hide(); if (this.onlineFlow.active) this.onlineFlow.trackChosen(true); else this.showTitle(); }
     } else if (st === 'cars') {
       const pick = this.pickSel();
-      if (a === 'left' || a === 'right') { pick.car = (pick.car + (a === 'left' ? -1 : 1) + CARS.length) % CARS.length; this.refreshCar(); }
-      if (a === 'up' || a === 'down') {
+      if (a === 'up' || a === 'down') this.carWheel.spin(a === 'up' ? -1 : 1);
+      if (a === 'left' || a === 'right') {
         const open = this.paintOpen();
         let p = pick.paint;
-        do p = (p + (a === 'up' ? -1 : 1) + PAINTS.length) % PAINTS.length; while (!open[p]);
+        do p = (p + (a === 'left' ? -1 : 1) + PAINTS.length) % PAINTS.length; while (!open[p]);
         pick.paint = p;
         this.repaint();
       }
@@ -707,7 +721,8 @@ class Game {
     const pick = this.pickSel();
     const who = this.players > 1 ? `PLAYER ${this.carPick + 1}` : '';
     if (!this.paintOpen()[pick.paint]) pick.paint = 0;
-    this.ui.carPanel(CARS[pick.car], PAINTS, pick.paint, pick.car, CARS.length, who, this.paintOpen(), unlockText, this.paintProgressOf);
+    this.ui.carHead(who);
+    this.ui.paintPanel(PAINTS, pick.paint, this.paintOpen(), unlockText, this.paintProgressOf);
     if (this.world) this.buildShowroom();
   }
 
@@ -747,6 +762,7 @@ class Game {
       if (b) this.onAction(b.dataset.a, 'touch');
     });
     this.wheel = this.buildWheel();
+    this.carWheel = this.buildCarWheel();
     // paint chips: click (tap) picks one; with a mouse, hovering one shows it on the car
     const swatches = document.getElementById('swatches');
     const chipOf = (e) => { const s = e.target.closest('i'); return s ? Number(s.dataset.i) : null; };
@@ -771,9 +787,8 @@ class Game {
       this.showPaint(i);
     });
     for (const [k, d] of [[0, -1], [1, 1]]) {
-      document.querySelectorAll('.carnav .arrow')[k].addEventListener('click', () => { const p = this.pickSel(); p.car = (p.car + d + CARS.length) % CARS.length; this.refreshCar(); });
+      document.querySelectorAll('.pshead .arrow')[k].addEventListener('click', () => this.onAction(d < 0 ? 'left' : 'right', this.input.lastDevice));
     }
-    document.getElementById('carname').addEventListener('click', () => this.confirmCar());
     // a click anywhere closes How to Play (not a tap: on a phone the page scrolls, BACK closes it)
     document.getElementById('s-howto').addEventListener('click', () => { if (this.state === 'howto' && this.input.lastDevice !== 'touch') this.showTitle(); });
   }
@@ -882,6 +897,7 @@ class Game {
         this.paintFlash *= Math.exp(-realDt * 7);
         this.showroom.paint.emissive.setScalar(this.paintFlash * 0.3); // sheen of fresh paint
       }
+      this.world.studio = this.state === 'cars';
       this.world.update(realDt, this.time, this.showroomCar, cam);
       const fx = this.renderer.fx;
       fx.blur = 0; fx.lines = 0; fx.ca = 0; fx.boost = 0; fx.flash = 0; fx.slowmo = 0;

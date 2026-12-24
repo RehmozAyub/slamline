@@ -69,13 +69,15 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 .head b { font-variation-settings: 'wdth' 75, 'wght' 700; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .hints { position: absolute; bottom: 4vh; left: 0; right: 0; text-align: center; font-size: 1.7vh; letter-spacing: 0.3em; opacity: 0.7; }
 
-/* ---------- track select: the wheel (src/trackWheel.js) ---------- */
-#s-tracks { background: #08090e; overflow: hidden; touch-action: none; cursor: grab; }
-#s-tracks > canvas, .tw-wheel canvas { position: absolute; display: block; }
+/* ---------- track and car select: the wheel (src/pickWheel.js) ---------- */
+#s-tracks { background: #08090e; }
+#s-tracks, #s-cars { overflow: hidden; touch-action: none; cursor: grab; }
+#s-tracks > canvas, #s-cars > canvas, .tw-wheel canvas { position: absolute; display: block; }
 .tw-bg { left: calc(-1 * var(--sl, 0px)); top: 0; width: 100vw; height: 100%; animation: twDrift 26s ease-in-out infinite alternate; }
 @keyframes twDrift { to { transform: scale(1.05); } }
 #s-tracks:not(.show) .tw-bg { animation-play-state: paused; }
-#s-tracks .head { left: auto; right: 5vw; top: 5vh; font-size: 5vh; }
+#s-cars .tw-bg { animation: none; }
+#s-tracks .head, #s-cars .head { left: auto; right: 5vw; top: 5vh; font-size: 5vh; }
 .tw-wheel, .tw-names { position: absolute; left: 0; top: 0; width: 0; height: 100%; transition: transform 0.42s cubic-bezier(.5,0,.75,.3), opacity 0.3s; }
 .tw-rim { will-change: transform; }
 .tw-lens { transition: opacity 0.25s; }
@@ -107,7 +109,7 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 .tw-load .loadbar { width: 100%; height: 0.9vh; background: rgba(255,255,255,0.18); }
 .tw-load .loadbar::after { margin-top: -0.9vh; }
 .tw-load span { display: block; margin-top: 1.6vh; font-size: 1.9vh; letter-spacing: 0.3em; white-space: nowrap; opacity: 0.85; text-shadow: 0 0.2vh 1vh rgba(0,0,0,0.8); }
-/* a track is being built: the wheel spins (trackWheel.js, load), the picture and the name stay */
+/* a track is being built: the wheel spins (pickWheel.js, load), the picture and the name stay */
 #s-tracks.go { cursor: default; }
 #s-tracks.go .tw-bg { scale: 1.14; transition: scale 14s cubic-bezier(.15,.5,.5,1); }
 #s-tracks.go .tw-lens { opacity: 0; }
@@ -116,46 +118,30 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 #s-tracks.go .tw-load { opacity: 1; }
 
 /* ---------- car select ---------- */
-#s-cars { background: linear-gradient(90deg, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.4) 35%, rgba(0,0,0,0) 55%); }
-.carpanel { position: absolute; left: 6vw; top: 22vh; width: 52vh; }
-.carnav { display: flex; align-items: center; gap: 2vh; }
-.carnav .arrow { font-size: 3vh; color: var(--hot); opacity: 0.8; }
-.carname { flex: 1; min-width: 0; font-size: 10vh; font-style: italic; font-variation-settings: 'wdth' 75, 'wght' 700; line-height: 1.05; padding-right: 1.5vh; white-space: nowrap; overflow: hidden; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.carcount { font-size: 1.8vh; letter-spacing: 0.4em; opacity: 0.6; margin-top: 0.4vh; }
-.cardesc { font-size: 2.2vh; opacity: 0.85; margin: 1vh 0 4vh; }
-.stat { display: flex; align-items: center; gap: 2vh; margin-bottom: 1.6vh; font-size: 1.9vh; letter-spacing: 0.2em; }
+.tw-info .stats { width: 44vh; margin-top: 3.2vh; }
+.stat { display: flex; align-items: center; gap: 2vh; margin-bottom: 1.4vh; font-size: 1.8vh; letter-spacing: 0.2em; }
 .stat span { width: 14vh; opacity: 0.8; }
 .sbar { flex: 1; height: 1.3vh; background: rgba(255,255,255,0.12); transform: skewX(-20deg); }
 .sbar i { display: block; height: 100%; background: var(--grad); transition: width 0.3s cubic-bezier(.2,.9,.2,1); }
-.sbar.pts { display: flex; gap: 0.5vh; background: none; }
-.sbar.pts i { flex: 1; }
-.sbar.pts i.off { background: rgba(255,255,255,0.12); }
-.stat em { width: 3vh; text-align: right; font-style: normal; color: var(--yellow); }
-.stat.total { margin-top: 2.4vh; }
-.stat.total b { font-size: 3vh; color: var(--yellow); font-style: italic; }
-.stat.total small { font-size: 1.5vh; letter-spacing: 0.15em; opacity: 0.7; }
 
-/* paint: one row of chips under the stats; the car stands to the right */
-.paintshop { position: absolute; left: 6vw; bottom: 10vh; }
-.pshead { display: flex; align-items: center; gap: 1.6vh; margin-bottom: 1.8vh; }
-.pshead .plabel { font-size: 1.8vh; letter-spacing: 0.3em; opacity: 0.7; }
-.pshead b { display: flex; align-items: center; gap: 1.4vh; font-size: 4.4vh; font-style: italic; font-variation-settings: 'wdth' 75, 'wght' 700; letter-spacing: 0.04em; line-height: 1; }
-.pshead b::before { content: ''; width: 3.4vh; height: 3.4vh; transform: skewX(-14deg); background: var(--c); border: 0.25vh solid rgba(255,255,255,0.75); box-shadow: 0 0 1.6vh var(--c); }
-.pshead em { font-style: normal; font-size: 1.5vh; letter-spacing: 0.25em; padding: 0.5vh 1.1vh; background: rgba(255,255,255,0.12); }
-.swatches { display: flex; align-items: flex-end; gap: 0.9vh; height: 9.6vh; }
-.swatches i { position: relative; flex: none; width: 4.6vh; height: 7vh; transform: skewX(-14deg); cursor: pointer; background: var(--c); border: 0.25vh solid rgba(255,255,255,0.16);
-  transition: height 0.15s, transform 0.15s, box-shadow 0.15s; overflow: hidden; }
+/* paint: two short rows of chips under the car */
+.paintshop { position: absolute; right: 5vw; bottom: 9vh; width: 47vh; cursor: default; }
+.pshead { display: flex; align-items: center; gap: 1.4vh; margin-bottom: 1.6vh; }
+.pshead .arrow { font-size: 2.4vh; color: var(--hot); cursor: pointer; }
+.pshead .arrow:last-child { margin-left: auto; }
+.pshead b { display: flex; align-items: center; gap: 1.4vh; font-size: 3.8vh; font-style: italic; font-variation-settings: 'wdth' 75, 'wght' 700; letter-spacing: 0.04em; line-height: 1; text-shadow: 0 0.2vh 1.2vh rgba(0,0,0,0.8); }
+.pshead em { font-style: normal; font-size: 1.5vh; letter-spacing: 0.25em; padding: 0.5vh 1.1vh; background: rgba(8, 9, 14, 0.72); }
+.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 0.9vh; }
+.swatches i { position: relative; height: 4.6vh; transform: skewX(-14deg); cursor: pointer; background: var(--c); border: 0.25vh solid rgba(255,255,255,0.22); transition: transform 0.12s, box-shadow 0.12s; overflow: hidden; }
 .swatches i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255,255,255,0.32), rgba(255,255,255,0) 40%, rgba(0,0,0,0.22)); pointer-events: none; }
-.swatches i:hover { transform: skewX(-14deg) translateY(-0.6vh); }
-.swatches i.sel { height: 9.6vh; border-color: #fff; box-shadow: 0 0 2.4vh var(--c), 0 0 0.6vh rgba(255,255,255,0.6); }
+.swatches i:hover { transform: skewX(-14deg) scale(1.1); }
+.swatches i.sel { border-color: #fff; transform: skewX(-14deg) scale(1.18); box-shadow: 0 0 2vh var(--c), 0 0 0.6vh rgba(255,255,255,0.6); z-index: 1; }
 .swatches i.chrome::after, .swatches i.metal::after { background: linear-gradient(160deg, rgba(255,255,255,0.85), rgba(255,255,255,0) 38%, rgba(0,0,0,0.35) 70%, rgba(255,255,255,0.4)); }
-/* still to earn: dark slabs showing the colour along the bottom and how close you are */
-.swatches .earn { align-self: center; flex: none; font-style: normal; font-size: 1.3vh; letter-spacing: 0.25em; opacity: 0.55; margin: 0 0.4vh 0 1.4vh; writing-mode: vertical-rl; transform: rotate(180deg); }
-.swatches i.locked { background: #14151a; border-color: rgba(255,255,255,0.1); cursor: not-allowed; }
-.swatches i.locked::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 26%; background: var(--c); }
-.swatches i.locked u { position: absolute; left: 14%; right: 14%; top: 16%; height: 0.55vh; background: rgba(255,255,255,0.14); }
+/* still to earn: dark, the colour in one corner and how close you are */
+.swatches i.locked { background: linear-gradient(135deg, rgba(14,15,20,0.88) 68%, var(--c) 69%) border-box; border-color: rgba(255,255,255,0.12); cursor: not-allowed; }
+.swatches i.locked::after { display: none; }
+.swatches i.locked u { position: absolute; left: 14%; right: 34%; top: 40%; height: 0.55vh; background: rgba(255,255,255,0.2); }
 .swatches i.locked u span { display: block; height: 100%; background: var(--yellow); }
-.swatches i.locked.sel { height: 7vh; box-shadow: none; }
 .plock { margin-top: 1.2vh; min-height: 2.2vh; font-size: 1.7vh; letter-spacing: 0.18em; color: var(--yellow); }
 
 /* ---------- settings ---------- */
@@ -312,8 +298,6 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 .sigcard .sc-line { font-size: 1.8vh; font-variation-settings: 'wdth' 85, 'wght' 400; margin-top: 0.5vh; opacity: 0.8; }
 @keyframes sigIn { from { opacity: 0; transform: rotate(-12deg) scale(1.4) translateY(-6vh); } }
 
-/* ---------- earned paints ---------- */
-
 /* ---------- results extras ---------- */
 .r-extra { position: absolute; left: 6vw; top: 13.5vh; display: flex; gap: 1.2vh; flex-wrap: wrap; }
 .r-extra span { font-size: 1.8vh; letter-spacing: 0.15em; padding: 0.5vh 1.4vh; background: rgba(255,212,0,0.15); border: 0.2vh solid var(--yellow); color: var(--yellow); transform: skewX(-12deg); }
@@ -365,23 +349,18 @@ body.touch .tw-info .num { font-size: 2.8vh; }
 body.touch .tw-info .tag { font-size: 3.2vh; }
 body.touch .tw-info .meta span, body.touch .tw-info .prog { font-size: 2.7vh; }
 body.touch .tw-info .stars i { font-size: 4vh; }
-body.touch #s-tracks .head { display: none; }
+body.touch #s-tracks .head, body.touch #s-cars .head { display: none; }
 body.touch .tw-map { bottom: 6vh; }
 body.touch .tw-load span { font-size: 2.8vh; }
-body.touch .carpanel { top: 20vh; width: 60vh; }
-body.touch .carnav .arrow { font-size: 6vh; padding: 0.5vh 2vh; background: rgba(8, 9, 14, 0.6); transform: skewX(-14deg); cursor: pointer; }
-body.touch .carcount { font-size: 2.4vh; }
-body.touch .cardesc { font-size: 2.8vh; margin: 1vh 0 3vh; }
-body.touch .stat { font-size: 2.6vh; margin-bottom: 1.4vh; }
+body.touch #s-cars .tw-info .stats { width: 52vh; margin-top: 2.4vh; }
+body.touch .stat { font-size: 2.6vh; margin-bottom: 1.2vh; }
 body.touch .stat span { width: 18vh; }
-body.touch .paintshop { bottom: 5vh; }
-body.touch .pshead b { font-size: 5.2vh; }
-body.touch .pshead .plabel, body.touch .pshead em { font-size: 2.2vh; }
-body.touch .swatches { gap: 1.2vh; height: 12vh; }
-body.touch .swatches i { width: 6.2vh; height: 9vh; }
-body.touch .swatches i.sel { height: 12vh; }
-body.touch .swatches i.locked.sel { height: 9vh; }
-body.touch .swatches .earn { font-size: 1.8vh; }
+body.touch .paintshop { bottom: 5vh; width: 66vh; }
+body.touch .pshead b { font-size: 4.8vh; }
+body.touch .pshead em { font-size: 2.2vh; }
+body.touch .pshead .arrow { font-size: 4.4vh; padding: 0.6vh 1.6vh; background: rgba(8, 9, 14, 0.6); transform: skewX(-14deg); }
+body.touch .swatches { gap: 1.1vh; }
+body.touch .swatches i { height: 7.6vh; }
 body.touch .plock { font-size: 2.4vh; }
 body.touch .howto { top: 17vh; bottom: 3vh; overflow-y: auto; touch-action: pan-y; padding-right: 2vw; }
 body.touch .howto h2 { font-size: 3.4vh; }

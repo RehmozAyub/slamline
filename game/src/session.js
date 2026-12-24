@@ -121,6 +121,9 @@ export class RaceSession {
     AI_STYLES.forEach((st, k) => { for (let i = Math.round((aiCount - k) / 6); i > 0; i--) styles.push(st); });
     while (styles.length < aiCount) styles.push(null);
     const aiStyles = shuffle(styles, rand);
+    // their cars: every kind once before any comes twice
+    const garage = [];
+    while (garage.length < aiCount) garage.push(...shuffle(CARS.slice(), rand));
     const L = this.track.length;
     this.cars = [];
     this.humans = [];
@@ -132,7 +135,7 @@ export class RaceSession {
       const hi = humanSlots.indexOf(slot);
       const isPlayer = hi >= 0;
       const hd = isPlayer ? humanDefs[hi] : null;
-      const spec = isPlayer ? CARS[hd.carIndex] : CARS[Math.floor(rand() * CARS.length)];
+      const spec = isPlayer ? CARS[hd.carIndex] : garage[ai];
       // online: who drives this car (AI cars are the host's)
       const owner = !this.online ? null : isPlayer ? hd.id : 'p0';
       const remote = this.online && owner !== this.me;
@@ -141,6 +144,7 @@ export class RaceSession {
       const v = new Vehicle(spec);
       v.placeOnTrack(this.track, s, lat, 0);
       const model = buildCar(spec.style, paint, { underglow: this.def.underglow ? paint : null, number: isPlayer ? hi + 1 : numbers[ai], finish: isPlayer ? PAINTS[hd.paintIndex].finish : null });
+      v.eye = model.eye; // where the HOOD camera sits
       model.root.rotation.order = 'YXZ';
       world.scene.add(model.root);
       const car = {
@@ -1369,9 +1373,9 @@ export class RaceSession {
       if (v.wrecked) {
         m.root.position.set(v.x, v.wreckY, v.z);
         m.root.quaternion.set(v.wreck.qx, v.wreck.qy, v.wreck.qz, v.wreck.qw);
-        m.body.position.y = m.rideY - 0.6;
+        m.body.position.y = -0.6;
         m.body.rotation.set(0, 0, 0);
-        for (const w of m.wheels) w.group.position.y = m.wheelR - 0.6;
+        for (const w of m.wheels) w.group.position.y = w.r - 0.6;
       } else {
         const P = v.pose;
         if (P) {
@@ -1383,10 +1387,10 @@ export class RaceSession {
           m.root.rotation.set(v.pitch, v.heading + (v.trickYaw || 0), v.roll + (v.trickRoll || 0), 'YXZ');
           m.root.position.set(v.x, v.y, v.z);
         }
-        m.body.position.y = m.rideY;
+        m.body.position.y = 0;
         m.body.rotation.set(v.bodyPitch, 0, v.bodyRoll);
         for (const w of m.wheels) {
-          w.group.position.y = m.wheelR;
+          w.group.position.y = w.r;
           w.spin.rotation.x = v.wheelSpin;
           if (w.front) w.group.rotation.y = -v.steer * 0.42;
         }
