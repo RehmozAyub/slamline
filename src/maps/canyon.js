@@ -7,6 +7,7 @@ import { LAYOUTS } from './layouts.js';
 import { fbm, noise2, makeHeightFn, buildTerrain, mountainRing } from '../terrain.js';
 import { rng, colored, merge, instanced, scatter } from '../scenery.js';
 import { waterMaterial } from '../water.js';
+import { addWorldDetail } from '../detail.js';
 import { radialTexture } from '../textures.js';
 import { Train } from '../train.js';
 import { RoadHazards } from '../hazards.js';
@@ -21,7 +22,54 @@ function natural(x, z) {
   return dunes - 8 + edge;
 }
 
-// Banded sandstone butte: jittered cylinder with flat top, coloured in strata.
+// Sandstone: its layers are worked out for every pixel from the height in the world (colours kept at
+// the corners of big triangles smear into soft blobs), bent and uneven, each with finer lines in it
+// and standing out or worn back a little, so the light catches the ledges. thick: a layer, in metres.
+function sandstone(thick, side = THREE.FrontSide) {
+  const mat = addWorldDetail(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true, side }), { fine: [0.32, 0.5], macro: [0.012, 0.25], triplanar: true });
+  const detail = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => `sandstone-${thick}`;
+  mat.onBeforeCompile = (sh) => {
+    detail(sh);
+    sh.uniforms.uBands = { value: BANDS };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', `uniform vec3 uBands[${BANDS.length}];
+        float rockHash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+        vec3 rockLayer(float i) { return uBands[int(floor(rockHash(i) * ${(BANDS.length - 0.01).toFixed(2)}))] * (0.86 + 0.26 * rockHash(i + 31.0)); }
+        float rockRelief;
+        void main() {`)
+      .replace('#include <map_fragment>', `{
+          vec2 along = vec2(vDetailPos.x + vDetailPos.z, vDetailPos.x - vDetailPos.z);
+          float bend = texture2D(uGrain, along * 0.0016).r * 2.2 + texture2D(uGrain, along * 0.011 + 0.3).r * 0.5;
+          float h = vDetailPos.y / ${thick.toFixed(2)} + bend + 200.0;
+          h += 0.32 * sin(h * 2.1); // thick layers and thin ones
+          float w = clamp(fwidth(h), 0.0001, 1.0), i = floor(h), f = h - i;
+          float edge = smoothstep(1.0 - min(1.0, w * 1.5 + 0.02), 1.0, f);
+          vec3 layer = mix(rockLayer(i), rockLayer(i + 1.0), edge);
+          float near = 1.0 - smoothstep(0.1, 0.35, w); // far off, only the colours
+          float line = texture2D(uGrain, vec2((along.x + along.y * 0.6) * 0.006, h * 0.45)).r - 0.5; // fine lines along the layer
+          float seam = (1.0 - smoothstep(0.0, 0.09 + w, min(f, 1.0 - f))) * near;
+          diffuseColor.rgb = layer * (1.0 + line * 0.5) * (1.0 - seam * 0.3);
+          float flatTop = smoothstep(0.72, 0.92, abs(normalize(vDetailNrm).y));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.29, 0.12), flatTop * 0.8);
+          // (no hard steps in here: its slope is taken between neighbouring pixels)
+          rockRelief = (mix(rockHash(i + 3.0), rockHash(i + 4.0), smoothstep(0.8, 1.0, f)) * 0.5 + line * 0.8 - seam * 0.3) * near * (1.0 - flatTop);
+        }
+        #include <map_fragment>`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float bump = rockRelief * 0.35 + dgrain(uFine.x) * 0.25;
+          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px);
+          float det = dot(px, r1);
+          vec3 g = sign(det) * (dFdx(bump) * r1 + dFdy(bump) * r2);
+          vec3 bent = abs(det) * normal - g;
+          if (dot(bent, bent) > 1e-12) normal = normalize(mix(normal, normalize(bent), 0.7));
+        }`);
+  };
+  return mat;
+}
+
+// Banded sandstone butte: jittered cylinder with flat top, the layers come from sandstone().
 function mesaGeometry(seed) {
   const g = new THREE.CylinderGeometry(1, 1.22, 1, 11, 8);
   g.translate(0, 0.5, 0);
@@ -33,18 +81,7 @@ function mesaGeometry(seed) {
     if (Math.hypot(x, z) > 0.05) { p.setX(i, x * k); p.setZ(i, z * k); }
   }
   g.computeVertexNormals();
-  const ng = g.toNonIndexed();
-  const pos = ng.attributes.position;
-  const col = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i);
-    c.copy(BANDS[Math.floor(y * 7 + seed) % BANDS.length]);
-    if (y > 0.98) c.setHex(0xc89060);
-    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-  }
-  ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return ng;
+  return g.toNonIndexed();
 }
 
 function cactusGeometry() {
@@ -59,10 +96,10 @@ function cactusGeometry() {
 
 // A ridge of rock along the road: rows along the road; across each row a cliff face rising from
 // the road, a flat top, and a slope back down to the desert behind - pushed about into rough
-// rock and coloured in sandstone bands. side: which side of the road.
+// rock. side: which side of the road.
 function canyonWall(track, s0, s1, side, { off, height, seed }) {
-  const pos = [], col = [], idx = [];
-  const H = 7, K = H + 3, c = new THREE.Color();
+  const pos = [], idx = [];
+  const H = 7, K = H + 3;
   let rows = 0;
   for (let s = s0; s <= s1; s += 3, rows++) {
     const p = track.pointAt(s, 0);
@@ -79,8 +116,6 @@ function canyonWall(track, s0, s1, side, { off, height, seed }) {
       else if (k === H + 2) { h = top * 0.6; lat = off + 26 + top * 0.3; }
       else { h = -6; lat = off + 30 + top * 0.8; }
       pos.push(p.x + p.rx * side * lat, p.y + h, p.z + p.rz * side * lat);
-      c.copy(BANDS[Math.floor((p.y + h) * 0.45 + seed) % BANDS.length]).multiplyScalar(0.85 + 0.25 * noise2(s * 0.1, k));
-      col.push(c.r, c.g, c.b);
     }
   }
   for (let r = 0; r < rows - 1; r++) for (let k = 0; k < K; k++) {
@@ -89,7 +124,6 @@ function canyonWall(track, s0, s1, side, { off, height, seed }) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -105,14 +139,7 @@ function archGeometry(r, tube, seed) {
     p.setXYZ(i, x * k, y * k, z * (1 + (noise2(y * 0.2, seed) - 0.5) * 0.6));
   }
   g.computeVertexNormals();
-  const ng = g.toNonIndexed();
-  const pos = ng.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    c.copy(BANDS[Math.floor(pos.getY(i) * 0.35 + seed) % BANDS.length]);
-    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-  }
-  ng.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return ng;
+  return g.toNonIndexed();
 }
 
 function locoGeometry(len) {
@@ -230,7 +257,7 @@ export default {
 
     // mesas and spires, well away from the road
     const mesaGeos = [mesaGeometry(1), mesaGeometry(4), mesaGeometry(9)];
-    const mesaMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+    const mesaMat = sandstone(7);
     const buckets = [[], [], []];
     scatter(Math.round(60 * density) + 12, rand, [-1500, 1500, -1500, 1500], (x, z) => {
       const d = index.nearest(x, z, 4).dist;
@@ -369,7 +396,7 @@ export default {
     }
 
     // --- the slot canyon round the wall-ride ---------------------------------------------------
-    const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true, side: THREE.DoubleSide });
+    const rockMat = sandstone(2.6, THREE.DoubleSide);
     for (const b of banks) {
       const s0 = b.s0 - 40, s1 = b.s0 + b.span + 40;
       for (const side of [-1, 1]) {
@@ -488,7 +515,7 @@ export default {
 
     // --- sandstone arches over the road ---------------------------------------------------------
     const archGeo = [archGeometry(hw + 9, 4.2, 3), archGeometry(hw + 11, 5, 11)];
-    const archMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+    const archMat = sandstone(1.6);
     let placed = 0;
     for (const f of [0.31, 0.5, 0.78, 0.9]) {
       if (placed >= 2) break;
