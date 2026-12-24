@@ -129,7 +129,7 @@ class Game {
     for (const m of this.minimaps) m.setTrack(world.track, MAPS[i].trackStyle.accent);
     this.buildShowroom();
     this.world.update(0, 0, this.showroomCar, this.renderer.camera);
-    this.warmShaders(world.scene);
+    await this.warmShaders(world.scene);
     progress(1, 'READY');
   }
 
@@ -144,10 +144,20 @@ class Game {
   // browser has taken the GPU away (phones do when the game goes to the background or memory runs
   // low; Safari then throws on every shader), and it never stops a track loading or a race starting.
   // three.js rebuilds everything itself once the GPU comes back.
-  warmShaders(scene) {
-    const r = this.renderer.renderer;
+  // They are built for the picture the scene is drawn into (sceneRT; for the screen itself three.js
+  // makes other ones, no use here), all at the same time, and nothing is drawn until they are ready:
+  // a frame would wait for them one by one, with everything frozen.
+  async warmShaders(scene) {
+    const r = this.renderer.renderer, before = r.getRenderTarget();
     if (r.getContext().isContextLost()) return;
-    try { r.compile(scene, this.renderer.camera); } catch (err) { console.warn('shader warm-up skipped', err); }
+    this.warming = true;
+    try {
+      let ready;
+      r.setRenderTarget(this.renderer.views[0].sceneRT);
+      try { ready = r.compileAsync(scene, this.renderer.camera); } finally { r.setRenderTarget(before); }
+      await Promise.race([ready, new Promise((done) => setTimeout(done, 20000))]);
+    } catch (err) { console.warn('shader warm-up skipped', err); }
+    this.warming = false;
   }
 
   buildShowroom() {
@@ -471,8 +481,10 @@ class Game {
     let players = [{ carIndex: this.sel.car, paintIndex: this.sel.paint }];
     if (this.players > 1) players.push({ carIndex: this.sel2.car, paintIndex: this.sel2.paint });
     if (online) players = online.players;
-    this.session = new RaceSession(this, this.world, { players, net: online ? online.net : null, cars: online ? online.cars : this.carCount(), mirror: this.settings.mirror !== false });
+    const session = this.session = new RaceSession(this, this.world, { players, net: online ? online.net : null, cars: online ? online.cars : this.carCount(), mirror: this.settings.mirror !== false });
     this.setMirror(this.session.mirrored);
+    await this.warmShaders(this.world.scene);
+    if (this.session !== session) return; // (the room closed meanwhile)
     this.stats.raceStarted(MAPS[this.raceTrack].id, online ? 'online' : this.players > 1 ? 'split' : 'solo', this.session.mirrored, this.sel.car, this.session.cars.length);
     if (online && this.onlineFlow.role === 'host' && !this.onlineFlow.counted) { this.onlineFlow.counted = true; this.stats.roomPlayers(online.players.length); }
     this.ui.clearPopups();
@@ -484,7 +496,6 @@ class Game {
     this.session.update(0.001);
     if (online ? online.random : this.randomPick()) this.session.popupAll(MAPS[this.raceTrack].name, 'RANDOM TRACK', 'hot');
     if (this.session.mirrored) this.session.popupAll('MIRRORED', 'THE TRACK IS FLIPPED', 'hot');
-    this.warmShaders(this.world.scene);
     this.ui.fade(false);
   }
 
@@ -873,7 +884,7 @@ class Game {
     }
     for (const fx of this.renderer.fxs) fx.weather = this.world ? this.world.flash : 0;
     if (this.session) this.session.fx.setScale(this.renderer.height / (2 * Math.tan((cam.fov * Math.PI) / 360)));
-    if (this.state !== 'tracks') this.renderer.render(this.time); // (the track screen's picture covers the 3D view)
+    if (this.state !== 'tracks' && !this.warming) this.renderer.render(this.time); // (the track screen's picture covers the 3D view)
     this.renderer.updateDynamic(realDt);
     this.recorder.frame(realDt);
     const shot = this.pendingShot;

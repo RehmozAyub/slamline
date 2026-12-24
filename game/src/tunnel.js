@@ -15,7 +15,7 @@
 // and a portal face at both ends. While the camera is inside, world.js dims the daylight
 // (tunnelShade).
 import * as THREE from 'three';
-import { fbm, noise2 } from './terrain.js';
+import { fbm, fbmGrid, noise2 } from './terrain.js';
 import { rng, instanced } from './scenery.js';
 import { addWorldDetail } from './detail.js';
 import { lavaMaterial, FLUID } from './lava.js';
@@ -38,9 +38,9 @@ function canvas(S = 512) { const c = document.createElement('canvas'); c.width =
 function tex(c) { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 function noiseFill(g, S, base, amp, scale) {
-  const img = g.createImageData(S, S);
+  const img = g.createImageData(S, S), noise = fbmGrid(S, scale);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const v = fbm(x / scale, y / scale, 4) * amp;
+    const v = noise[y * S + x] * amp;
     const i = (y * S + x) * 4;
     img.data[i] = base[0] + v; img.data[i + 1] = base[1] + v; img.data[i + 2] = base[2] + v; img.data[i + 3] = 255;
   }

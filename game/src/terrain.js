@@ -20,6 +20,27 @@ export function fbm(x, z, oct = 5) {
   for (let i = 0; i < oct; i++) { v += a * noise2(x * f, z * f); f *= 2.02; a *= 0.5; }
   return v;
 }
+// fbm(x / scale, y / scale, oct) for every pixel of an S x S picture: the same numbers, much faster
+// (each corner of the noise's grid is worked out once, not again for every pixel near it)
+export function fbmGrid(S, scale, oct = 4) {
+  const out = new Float64Array(S * S);
+  let a = 0.5, f = 1;
+  for (let i = 0; i < oct; i++) {
+    const n = Math.floor(((S - 1) / scale) * f) + 2, h = new Float64Array(n * n);
+    for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) h[z * n + x] = hash(x, z);
+    const xs = new Int32Array(S), us = new Float64Array(S);
+    for (let p = 0; p < S; p++) { const q = (p / scale) * f, t = q - (xs[p] = Math.floor(q)); us[p] = t * t * (3 - 2 * t); }
+    for (let y = 0; y < S; y++) {
+      const row = xs[y] * n, v = us[y];
+      for (let x = 0; x < S; x++) {
+        const k = row + xs[x], u = us[x], p = h[k], q = h[k + 1], r = h[k + n], s = h[k + n + 1];
+        out[y * S + x] += a * (p + (q - p) * u + (r - p) * v + (p - q - r + s) * u * v);
+      }
+    }
+    f *= 2.02; a *= 0.5;
+  }
+  return out;
+}
 
 export { TrackIndex, CompositeIndex } from './terrain-index.js';
 
