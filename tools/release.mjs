@@ -8,7 +8,8 @@
 //      itself (web game, exe and apk) updates from GitHub Actions on every push to main
 //      (.github/workflows/itch.yml)
 // The version is the latest release tag plus one minor step (v2.4 -> v2.5); `--version 3.0` overrides it.
-// `--notes "text"` puts a summary above the change list. `--dry-run` runs the checks and tests and
+// `--notes "text"` puts a summary above the change list. `--line "text"` is the version's one line in
+// CHANGELOG.md (left out: the first sentence of --notes; one of the two is needed). `--dry-run` runs the checks and tests and
 // prints the plan without building or publishing anything.
 import { execSync } from 'node:child_process';
 import { existsSync, statSync, writeFileSync, readFileSync, mkdtempSync } from 'node:fs';
@@ -60,6 +61,8 @@ if (sh(`git tag -l ${tag}`)) fail(`${tag} already exists.`);
 const changes = sh(`git log ${lastTag}..HEAD --no-merges --format="- %s"`).split('\n').filter((l) => !/^- Version \d+\.\d+$/.test(l)).join('\n');
 if (!changes) fail(`nothing new since ${lastTag}.`);
 const summary = flag('--notes');
+const line = (flag('--line') || (summary || '').split(/(?<=[.!?])\s/)[0]).replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+if (!line) fail('CHANGELOG.md needs a line for this version: pass --line "what is new" (or --notes).');
 const notes = [
   summary,
   `**What's new since ${lastTag}**\n\n${changes}`,
@@ -72,18 +75,24 @@ step('Running the tests');
 run('npm test');
 
 if (dryRun) {
-  console.log(`\nDry run: would build the exe and apk, push main and Pages, and publish ${tag} with these notes:\n\n${notes}`);
+  console.log(`\nDry run: would build the exe and apk, push main and Pages, and publish ${tag} with this line in CHANGELOG.md:\n\n${line}\n\nand these notes:\n\n${notes}`);
   process.exit(0);
 }
 
-// the game carries its version (stats.js / feedback.js): committed as its own "Version X.Y"
+// the game carries its version (stats.js / feedback.js) and CHANGELOG.md gets its line: committed
+// together as "Version X.Y"
 const versionFile = join(root, 'game', 'src', 'version.js');
 const versionSrc = readFileSync(versionFile, 'utf8');
 const versionNew = versionSrc.replace(/VERSION = '[^']*'/, `VERSION = '${version}'`);
-if (versionNew !== versionSrc) {
+const logFile = join(root, 'CHANGELOG.md');
+const logSrc = readFileSync(logFile, 'utf8');
+const entry = `- **[${tag}](https://github.com/${REPO}/releases/tag/${tag})** (${new Date().toLocaleDateString('sv')}): ${line}\n`;
+const logNew = logSrc.includes(`**[${tag}]`) ? logSrc : logSrc.replace(/^- \*\*\[v/m, () => `${entry}- **[v`);
+if (versionNew !== versionSrc || logNew !== logSrc) {
   step(`Setting the game's version to ${version}`);
   writeFileSync(versionFile, versionNew);
-  run(`git commit -q -m "Version ${version}" -- game/src/version.js`);
+  writeFileSync(logFile, logNew);
+  run(`git commit -q -m "Version ${version}" -- game/src/version.js CHANGELOG.md`);
 }
 
 const started = Date.now() - 1000;
