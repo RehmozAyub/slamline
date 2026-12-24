@@ -6,14 +6,16 @@
 // browser it is, a few settings, and how many days ago this device first played (see `days`).
 // There is no player ID: `sid` is made up each time the game starts and lives only in
 // memory, so two sessions can't be linked. Settings → SHARE PLAY STATS turns it off. Only the
-// official game sends: the web version on GitHub Pages (and its copy on itch.io), and the Windows exe, whose release
-// build carries a key in official.json (never in the repository). Dev servers send nothing
+// official game sends: the web version on GitHub Pages (and its copy on itch.io), and the Windows exe and the
+// Android app, whose builds carry a key in official.json (never in the repository). Dev servers send nothing
 // (set localStorage 'slamline.statsDebug' to see what would go in the console).
 import { VERSION } from './version.js';
 import { IS_MOBILE } from './config.js';
 
 export const SERVER = 'https://slamline-stats.slamline.workers.dev';
 const PAGES = 'https://rehmozayub.github.io';
+// the Android app serves its bundled game from this address inside its WebView (android/.../MainActivity.java)
+const ANDROID_APP = 'https://appassets.androidplatform.net';
 // itch.io serves browser games from its own hosts (one shared by every game there)
 export const ITCH = /^https:\/\/(html(-classic)?\.itch\.zone|v6p9d9t4\.ssl\.hwcdn\.net)$/;
 const BEAT = 5 * 60; // seconds between beats
@@ -37,12 +39,15 @@ export class PlayStats {
     this.game = game;
     this.sid = [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(36).padStart(2, '0')).join('');
     const onItch = ITCH.test(location.origin), phone = IS_MOBILE || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
-    this.platform = location.protocol === 'app:' ? 'exe' : (onItch ? 'itch-' : 'web-') + (phone ? 'phone' : 'desktop');
+    const exe = location.protocol === 'app:';
+    const app = location.origin === ANDROID_APP && /SlamlineAndroid/.test(navigator.userAgent || '');
+    this.platform = exe ? 'exe' : app ? 'android' : (onItch ? 'itch-' : 'web-') + (phone ? 'phone' : 'desktop');
     this.debug = false;
     try { this.debug = !!localStorage.getItem('slamline.statsDebug'); } catch {}
     this.buildKey = null;
     this.official = location.origin === PAGES || onItch;
-    if (location.protocol === 'app:') {
+    // the exe and the app prove they're official builds with the key their build put in official.json
+    if (exe || app) {
       fetch('official.json').then((r) => (r.ok ? r.json() : null)).then((j) => { if (j && j.key) { this.buildKey = j.key; this.official = true; } }).catch(() => {});
     }
     this.reset();
@@ -137,7 +142,7 @@ export class PlayStats {
   settingsSnapshot() {
     const s = this.game.settings;
     const cfg = { as: s.assist !== false ? 1 : 0, gq: s.quality || 'auto', cars: s.cars, mir: s.mirror !== false ? 1 : 0, snd: s.master > 0 ? 1 : 0, mus: s.music > 0 ? 1 : 0 };
-    if (this.platform.endsWith('phone')) cfg.st = s.steering;
+    if (this.platform.endsWith('phone') || this.platform === 'android') cfg.st = s.steering;
     return cfg;
   }
 
@@ -170,7 +175,7 @@ export class PlayStats {
 }
 
 // POST to the server as text/plain (a "simple" request, so the browser needs no preflight and
-// it still goes out while the page closes). The exe adds its build key to the body.
+// it still goes out while the page closes). The exe and the Android app add their build key to the body.
 export function post(path, body, stats) {
   const payload = { ...body };
   if (stats && stats.buildKey) payload.bk = stats.buildKey;

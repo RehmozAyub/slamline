@@ -3,6 +3,8 @@
 // (override with SLAMLINE_ANDROID_HOME) so nothing heavy syncs to Google Drive. First run downloads
 // about 3 GB. `node tools/build-apk.mjs --setup` only installs the toolchain; `--debug` builds
 // release/Slamline-debug.apk (debug key, WebView inspectable) for testing on an emulator.
+// GitHub Actions (.github/workflows/itch.yml) runs it too, for the itch.io page: there SLAMLINE_JDK and
+// SLAMLINE_SDK point at the runner's own JDK 17 and Android SDK, and the signing key comes from secrets.
 import { execSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, copyFileSync, statSync, renameSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -11,8 +13,8 @@ import { randomBytes } from 'node:crypto';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const home = process.env.SLAMLINE_ANDROID_HOME || 'S:\\SlamlineAndroid';
-const JDK = join(home, 'jdk');
-const SDK = join(home, 'sdk');
+const JDK = process.env.SLAMLINE_JDK || join(home, 'jdk');
+const SDK = process.env.SLAMLINE_SDK || join(home, 'sdk');
 const GRADLE_VER = '8.11.1';
 const GRADLE = join(home, `gradle-${GRADLE_VER}`);
 const SDK_PACKAGES = ['platform-tools', 'platforms;android-35', 'build-tools;35.0.0'];
@@ -91,6 +93,8 @@ async function setup() {
 function signingKey(work) {
   const dir = join(root, 'android', 'signing');
   const props = join(dir, 'signing.properties');
+  // a build server must never make up a key: phones couldn't install its apk over the one they have
+  if (!existsSync(props) && process.env.CI) throw new Error('android/signing/signing.properties is missing (the ANDROID_KEYSTORE and ANDROID_SIGNING secrets)');
   if (!existsSync(props)) {
     mkdirSync(dir, { recursive: true });
     const pass = randomBytes(18).toString('base64url');
@@ -115,6 +119,11 @@ async function build() {
     recursive: true,
     filter: (src) => !/\.nojekyll$|desktop\.ini$/.test(src),
   });
+  // the official-build key (stats.js and the stats server), as in tools/build.mjs: lets the stats
+  // server tell this app from a copy someone built themselves. Never in git.
+  const keyFile = join(root, '.keys', 'build-key.txt');
+  if (existsSync(keyFile)) writeFileSync(join(work, 'app', 'src', 'main', 'assets', 'game', 'official.json'), JSON.stringify({ key: readFileSync(keyFile, 'utf8').trim() }));
+  else console.warn('No .keys/build-key.txt: this apk sends no play stats or feedback.');
   writeFileSync(join(work, 'local.properties'), `sdk.dir=${SDK.replace(/\\/g, '/')}\nsigning=${props.replace(/\\/g, '/')}\n`);
   const version = JSON.parse(readFileSync(join(root, 'electron', 'package.json'), 'utf8')).version;
   writeFileSync(join(work, 'version.properties'), `versionName=${process.env.SLAMLINE_VERSION || version}\nversionCode=${process.env.SLAMLINE_VERSION_CODE || Math.floor(Date.now() / 60000) - 29000000}\n`);

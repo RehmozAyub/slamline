@@ -1,9 +1,10 @@
 # SLAMLINE on itch.io
 
 itch.io is where players browse for indie games. The page there carries the same game as the
-Pages site: the web version that plays in the browser, plus the Windows exe as a download. Play
-stats and feedback work from itch.io too (the stats server accepts itch's game hosts, and those
-plays show up as their own platform, "itch.io", on the dashboard).
+Pages site: the web version that plays in the browser, plus the Windows exe and the Android app
+(apk) as downloads. Play stats and feedback work from all three (the stats server accepts itch's
+game hosts, and the exe and the app carry the official-build key; each shows up as its own
+platform on the dashboard).
 
 ## 1. Make the page (once)
 
@@ -23,6 +24,8 @@ plays show up as their own platform, "itch.io", on the dashboard).
 3. **Uploads:**
    - `release/slamline-itch.zip` → tick **This file will be played in the browser**.
    - `release/Slamline.exe` → tick **Windows** (players download it; no install).
+   - `release/Slamline.apk` → tick **Android** (players download and install it; Android asks
+     them to allow installs from their browser once).
 
 4. **Embed options** (they show up once the zip is uploaded):
 
@@ -51,19 +54,27 @@ plays show up as their own platform, "itch.io", on the dashboard).
 
 Automatic: every push to `main` that changes the game runs `.github/workflows/itch.yml` on GitHub
 Actions. It runs the tests, builds the web zip and the exe, and pushes them with butler (itch.io's
-upload tool) to the page's `html` and `windows` channels, versioned like `2.17-abc1234`. It takes about
-10 minutes; watch it under the repository's Actions tab.
+upload tool) to the page's `html`, `windows` and `android` channels, versioned like `2.17-abc1234`.
+It takes about 10 to 15 minutes; watch it under the repository's Actions tab.
 
 One-time setup:
 1. itch.io → Settings → API keys → Generate new API key.
 2. Add two repository secrets (GitHub → Settings → Secrets and variables → Actions, or
    `gh secret set NAME`, which asks for the value):
    - `BUTLER_API_KEY`: that itch.io key.
-   - `SLAMLINE_BUILD_KEY`: the contents of `.keys/build-key.txt`, so the exe sends play stats and
-     feedback.
+   - `SLAMLINE_BUILD_KEY`: the contents of `.keys/build-key.txt`, so the exe and the apk send play
+     stats and feedback.
+   - `ANDROID_KEYSTORE` and `ANDROID_SIGNING`: the app's signing key, so the apk built there
+     installs over the one people already have (Android only takes an update signed with the same
+     key). Without them no apk is built. From the repository folder in PowerShell:
+
+     ```powershell
+     [Convert]::ToBase64String([IO.File]::ReadAllBytes("android\signing\slamline-release.jks")) | gh secret set ANDROID_KEYSTORE
+     Get-Content android\signing\signing.properties -Raw | gh secret set ANDROID_SIGNING
+     ```
 3. After the first automatic push, open Edit game → Uploads: tick "This file will be played in the
-   browser" on the new `html` upload and set the `windows` one to Windows, then delete the two files
-   uploaded by hand.
+   browser" on the new `html` upload, set the `windows` one to Windows and the `android` one to
+   Android, then delete any files uploaded by hand.
 
 `node tools/itch.mjs` builds just the zip, to try it locally.
 
@@ -84,7 +95,7 @@ One-time setup:
 > - 8 cars, earned paints and three stars to win on every track
 > - **2-player split screen** on one keyboard or two gamepads
 > - **Online rooms** for up to 8 players, with a 6-character code and no account
-> - Plays on phones and tablets too, with touch or tilt steering
+> - Plays on phones and tablets too, in the browser or as an Android app, with touch or tilt steering
 >
 > **Controls:** WASD or the arrow keys to drive, Space to drift, Shift to boost, E for a power-up,
 > C for the camera, Esc to pause. Gamepads work too. Drive Assist is on by default (H toggles it).

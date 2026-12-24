@@ -1,11 +1,12 @@
 // Ships the committed game everywhere in one go: `npm run release`
 //   1. checks: on main, nothing uncommitted, not behind GitHub, tests pass
-//   2. builds release/Slamline.exe and release/Slamline.apk (before anything goes public; the apk
-//      is only for your own phone and is never uploaded)
+//   2. builds release/Slamline.exe and release/Slamline.apk (before anything goes public; this apk
+//      stays in release/ for your own phone: itch.io's copy is built by GitHub Actions)
 //   3. pushes main, publishes game/ to the gh-pages branch (the Pages site)
 //   4. creates GitHub release vX.Y with the exe attached
 //   5. itch.io: writes release/slamline-itch.zip (the web game) to try locally; the itch.io page
-//      itself updates from GitHub Actions on every push to main (.github/workflows/itch.yml)
+//      itself (web game, exe and apk) updates from GitHub Actions on every push to main
+//      (.github/workflows/itch.yml)
 // The version is the latest release tag plus one minor step (v2.4 -> v2.5); `--version 3.0` overrides it.
 // `--notes "text"` puts a summary above the change list. `--dry-run` runs the checks and tests and
 // prints the plan without building or publishing anything.

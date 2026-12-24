@@ -1,17 +1,22 @@
 # Every push to main that changes the game updates the itch.io page: the web game (channel
-# "html", played in the browser) and the Windows exe (channel "windows").
+# "html", played in the browser), the Windows exe (channel "windows") and the Android app
+# (channel "android").
 #
-# Needs two repository secrets (Settings → Secrets and variables → Actions):
+# Repository secrets (Settings → Secrets and variables → Actions; itch/README.md has the commands):
 #   BUTLER_API_KEY      an itch.io API key (itch.io → Settings → API keys)
-#   SLAMLINE_BUILD_KEY  the official-build key (.keys/build-key.txt) so the exe sends play stats
-#                       and feedback; without it the exe still builds, just without them
+#   SLAMLINE_BUILD_KEY  the official-build key (.keys/build-key.txt) so the exe and the apk send play
+#                       stats and feedback; without it they still build, just without them
+#   ANDROID_KEYSTORE    android/signing/slamline-release.jks, base64: the app's signing key
+#   ANDROID_SIGNING     android/signing/signing.properties (the key's passwords)
+#                       without these two no apk is built: one signed with another key wouldn't
+#                       install over the app players already have
 # The page is rehmozayub/slamline unless the repository variable ITCH_TARGET says otherwise.
 name: itch.io
 
 on:
   push:
     branches: [main]
-    paths: ['game/**', 'electron/**', 'tools/build.mjs', 'tools/itch.mjs', '.github/workflows/itch.yml']
+    paths: ['game/**', 'electron/**', 'android/**', 'tools/build.mjs', 'tools/build-apk.mjs', 'tools/itch.mjs', '.github/workflows/itch.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,7 +29,7 @@ concurrency:
 jobs:
   publish:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       ITCH_TARGET: ${{ vars.ITCH_TARGET || 'rehmozayub/slamline' }}
       BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
@@ -43,6 +48,7 @@ jobs:
         shell: bash
         run: |
           v=$(sed -n "s/.*VERSION = '\(.*\)'.*/\1/p" game/src/version.js)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "user=$v-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Web game zip
@@ -66,6 +72,46 @@ jobs:
       - name: Windows exe
         run: node tools/build.mjs
 
+      - name: Android signing key
+        id: apk
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          SIGNING: ${{ secrets.ANDROID_SIGNING }}
+        run: |
+          if [ -n "$KEYSTORE" ] && [ -n "$SIGNING" ]; then
+            mkdir -p android/signing
+            printf '%s\n' "$SIGNING" | tr -d '\r' > android/signing/signing.properties
+            # the key file goes where signing.properties says (its name, next to it)
+            name=$(sed -n 's/^storeFile=//p' android/signing/signing.properties | sed 's#.*[\\/]##' | tr -d ' ')
+            printf '%s' "$KEYSTORE" | tr -d '\r\n ' | base64 -d > "android/signing/${name:-slamline-release.jks}"
+            echo "on=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::ANDROID_KEYSTORE and ANDROID_SIGNING are not set, so no apk was built (see itch/README.md)"
+          fi
+
+      - name: Gradle cache
+        if: steps.apk.outputs.on == '1'
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\slamline-android\gradle-8.11.1
+            C:\slamline-android\gradle-home\caches
+            C:\slamline-android\gradle-home\wrapper
+          key: gradle-8.11.1-${{ hashFiles('android/**/*.gradle') }}
+
+      # the runner's own JDK 17 and Android SDK; Gradle goes in C:\slamline-android
+      - name: Android apk
+        if: steps.apk.outputs.on == '1'
+        shell: pwsh
+        env:
+          SLAMLINE_ANDROID_HOME: C:\slamline-android
+          SLAMLINE_VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          $env:SLAMLINE_JDK = $env:JAVA_HOME_17_X64
+          $env:SLAMLINE_SDK = $env:ANDROID_HOME
+          node tools/build-apk.mjs
+
       - name: Install butler
         if: env.BUTLER_API_KEY != ''
         shell: pwsh
@@ -79,6 +125,10 @@ jobs:
         run: |
           butler push release/slamline-itch.zip "${{ env.ITCH_TARGET }}:html" --userversion "${{ steps.ver.outputs.user }}"
           butler push release/Slamline.exe "${{ env.ITCH_TARGET }}:windows" --userversion "${{ steps.ver.outputs.user }}"
+
+      - name: Push the apk to itch.io
+        if: env.BUTLER_API_KEY != '' && steps.apk.outputs.on == '1'
+        run: butler push release/Slamline.apk "${{ env.ITCH_TARGET }}:android" --userversion "${{ steps.ver.outputs.user }}"
 
       - name: No itch.io key yet
         if: env.BUTLER_API_KEY == ''

@@ -2,13 +2,13 @@
 
 SLAMLINE is a free game made for fun by Rehmoz Ayub. It collects as little as it can: no accounts, no cookies, no advertising, and nothing that identifies you.
 
-This page covers the web version (https://rehmozayub.github.io/slamline/, and the same game on itch.io) and the Windows exe. Questions or requests: open an issue at https://github.com/RehmozAyub/slamline/issues.
+This page covers the web version (https://rehmozayub.github.io/slamline/, and the same game on itch.io), the Windows exe and the Android app. Questions or requests: open an issue at https://github.com/RehmozAyub/slamline/issues.
 
 ## Play stats
 
 To see how many people play, from which countries and how long, the game sends anonymous numbers to SLAMLINE's own small server (running on Cloudflare) every few minutes while it's open:
 
-- the game version, the kind of device (browser on a computer, browser on a phone or tablet, on itch.io or not, or the Windows exe) and the kind of browser and system, coarsely (for example "Safari on iPhone/iPad")
+- the game version, the kind of device (browser on a computer, browser on a phone or tablet, on itch.io or not, the Windows exe or the Android app) and the kind of browser and system, coarsely (for example "Safari on iPhone/iPad")
 - how many seconds the game was open and how many of them you were actually playing, and whether it's in the background
 - races started, finished and quit, with the track, the mode (solo, split screen, online), whether the track was mirrored, the car player 1 drove and the place they finished
 - for online play: rooms hosted, players per room, and connections that worked or failed
@@ -46,7 +46,7 @@ Nothing from online play is stored by SLAMLINE.
 
 ## On your device
 
-Your settings, best laps, stars and unlocked paints are saved in your browser's storage (or the exe's own folder in %APPDATA%\Slamline). They never leave your device, except the few settings listed under Play stats. With the stats on, the two dates described there are saved alongside them.
+Your settings, best laps, stars and unlocked paints are saved in your browser's storage (or the exe's own folder in %APPDATA%\Slamline, or the Android app's own storage on the phone). They never leave your device, except the few settings listed under Play stats. With the stats on, the two dates described there are saved alongside them.
 
 ## Hosting
 
