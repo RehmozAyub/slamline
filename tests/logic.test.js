@@ -759,3 +759,24 @@ test('set-piece jumps: a drift into the lip spins the car round and lands it cle
     }
   }
 });
+
+import { clearOfRocks } from '../game/src/features.js';
+
+test('a player wrecked by a boulder comes back past the rockfall, not into it', () => {
+  const t = new TrackPath(LAYOUTS.canyon.points, { width: 20 });
+  const rock = (s) => ({ kind: 'rock', s: t.wrapS(s), r: 1.9 });
+  const gap = (s, list) => Math.min(...list.map((h) => Math.abs(t.deltaS(s, h.s))));
+  // the canyon's pattern: two boulders about 11 m apart; crashed into the first or the second
+  for (const base of [400, t.length - 5]) { // and across the start line
+    const list = [rock(base), rock(base + 11)];
+    for (const at of [-3, 0, 8, 12]) {
+      const s = clearOfRocks(t, list, t.wrapS(base + at));
+      assert.ok(gap(s, list) >= 7.9, `crashed at ${at}: back ${gap(s, list).toFixed(1)} m from a boulder`);
+      assert.ok(t.deltaS(t.wrapS(base + 11), s) > 0, 'past both of them');
+    }
+  }
+  // boulders further off, and snow drifts, move nobody
+  assert.equal(clearOfRocks(t, [rock(480)], 400), 400);
+  assert.equal(clearOfRocks(t, [{ kind: 'snow', s: 402, r: 2.6 }], 400), 400);
+  assert.equal(clearOfRocks(t, [], 400), 400);
+});
