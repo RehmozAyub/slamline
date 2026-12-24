@@ -2,6 +2,7 @@
 
 One line per version, newest first. Each version links to its full release notes.
 
+- **[v2.24](https://github.com/RehmozAyub/slamline/releases/tag/v2.24)** (2026-12-24): New track Mirage Bay, a gulf city of golden towers; pick your track on a big spinning wheel; much shorter loading on a first start
 - **[v2.23](https://github.com/RehmozAyub/slamline/releases/tag/v2.23)** (2026-12-24): Scorched Canyon: a boulder wrecks you once, not over and over; no more black picture on ULTRA phones; track card art fixed on Samsung Internet
 - **[v2.22](https://github.com/RehmozAyub/slamline/releases/tag/v2.22)** (2026-12-02): ULTRA graphics on phones and tablets
 - **[v2.21](https://github.com/RehmozAyub/slamline/releases/tag/v2.21)** (2026-11-29): About a quarter less GPU work with the same picture; new ULTRA graphics level on PCs
