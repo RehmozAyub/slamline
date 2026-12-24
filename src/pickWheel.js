@@ -1,5 +1,6 @@
-// The track select screen: a big alloy wheel standing half on screen at the left edge, a picture of
-// a track in every gap between its spokes, and the picked track's picture full screen behind it.
+// The track and car screens: a big alloy wheel standing half on screen at the left edge, with a
+// picture of a track (or a car) in every gap between its spokes. The picked track's picture also fills
+// the screen behind it; behind the cars it is the game itself, with the picked car on the road.
 // Spinning the wheel (keys, stick, mouse wheel, a swipe, a click on a name) crossfades that picture.
 // Nothing is built while browsing: the pictures (game/pics/<map id>.webp, taken in the game) are
 // decoded once while the player is still on the title screen, and the 3D world is built on the way
@@ -31,20 +32,23 @@ function canvas(w, h) {
   return c;
 }
 
-export class TrackWheel {
-  // info(i): the HTML of a track's name block (i = maps.length: RANDOM); shape(i): its outline (SVG)
-  // onSelect(i): another track came up; onConfirm(): the picked one was clicked
-  constructor(root, maps, { info, shape, onSelect, onConfirm }) {
-    Object.assign(this, { root, maps, info, shape, onSelect, onConfirm });
-    this.n = maps.length + 1;
+export class PickWheel {
+  // items: tracks or cars ({ id, name }). info(i): the HTML of one's name block; shape(i): its outline
+  // (SVG), if it has one. onSelect(i): another one came up; onConfirm(): the picked one was clicked
+  // pic(i): the file of its picture; focus: where its subject stands in it (across, 0 - 1)
+  // random: a last window that stands for any of them (i = items.length); backdrop: the picture
+  // behind the wheel, false: only its shade, over the game
+  constructor(root, items, { info, shape = null, onSelect, onConfirm, pic, focus = 0.5, random = false, backdrop = true }) {
+    Object.assign(this, { root, items, info, shape, onSelect, onConfirm, pic, focus, random, backdrop });
+    this.n = items.length + (random ? 1 : 0);
     this.step = TAU / this.n;
-    this.pos = this.target = 0; // in tracks, unbounded: the wheel turns on and on
+    this.pos = this.target = 0; // in items, unbounded: the wheel turns on and on
     this.pics = new Array(this.n).fill(null);
     this.open = false;
     const q = (s) => root.querySelector(s);
     this.el = { bg: q('.tw-bg'), rim: q('.tw-rim'), lens: q('.tw-lens'), names: q('.tw-names'), info: q('.tw-info'), map: q('.tw-map'), bar: q('.tw-load i'), step: q('.tw-load span') };
     this.spins = [];
-    this.el.names.innerHTML = [...maps.map((m) => m.name), 'RANDOM'].map((t, i) => `<div class="tw-name" data-i="${i}">${t}</div>`).join('');
+    this.el.names.innerHTML = [...items.map((m) => m.name), ...(random ? ['RANDOM'] : [])].map((t, i) => `<div class="tw-name" data-i="${i}">${t}</div>`).join('');
     this.names = [...this.el.names.children];
     this.mix = canvas(1, 1); // the background without its shading
     this.old = canvas(1, 1); // what was up when the current fade began
@@ -59,11 +63,11 @@ export class TrackWheel {
   async preload(first = 0) {
     if (this.loading) return;
     this.loading = true;
-    const w = IS_MOBILE ? 1024 : 1600, N = this.maps.length;
+    const w = IS_MOBILE ? 1024 : 1600, N = this.items.length;
     for (let k = 0; k < N; k++) {
       const i = (first + k) % N, img = new Image();
-      img.src = `./pics/${this.maps[i].id}.webp`;
-      try { await img.decode(); } catch { continue; } // (that track keeps the plain backdrop)
+      img.src = this.pic(i);
+      try { await img.decode(); } catch { continue; } // (that one keeps the plain backdrop)
       const c = canvas(Math.min(w, img.width), Math.min(w, img.width) * img.height / img.width);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       this.pics[i] = c;
@@ -71,6 +75,7 @@ export class TrackWheel {
       if (this.open && this.index === i) this.fadeTo(i);
       await new Promise((r) => setTimeout(r, 30));
     }
+    if (!this.random) return;
     this.pics[N] = this.montage(w);
     if (this.size) this.paintWindow(N);
     if (this.open && this.index === N) this.fadeTo(N);
@@ -96,6 +101,7 @@ export class TrackWheel {
 
   // --- the background -------------------------------------------------------------------------
   fadeTo(i) {
+    if (!this.backdrop) return;
     const o = this.old.getContext('2d');
     o.drawImage(this.mix, 0, 0); // carry on from whatever is on screen, half way through a fade or not
     this.fade = { i, t0: performance.now(), dir: Math.sign(this.target - this.pos) || 0 };
@@ -110,7 +116,7 @@ export class TrackWheel {
     x.globalAlpha = t;
     if (pic) cover(x, pic, w, h, fade.dir * 0.035 * (1 - ease(t)), 1.07);
     else {
-      const g = x.createLinearGradient(0, 0, 0, h), m = this.maps[fade.i];
+      const g = x.createLinearGradient(0, 0, 0, h), m = this.items[fade.i];
       const c = m && m.trackStyle && m.trackStyle.accent, tint = typeof c === 'number' ? `#${c.toString(16).padStart(6, '0')}` : c || HOT;
       g.addColorStop(0, '#0a0b12'); g.addColorStop(1, tint);
       x.fillStyle = '#0a0b12'; x.fillRect(0, 0, w, h);
@@ -151,6 +157,7 @@ export class TrackWheel {
     }
     this.paintRim();
     this.paintLens();
+    if (!this.backdrop) { const v = this.el.bg.getContext('2d'); v.clearRect(0, 0, bw, bh); v.drawImage(s, 0, 0); return; }
     if (this.open) { this.fade = { i: this.index, t0: -1e9, dir: 0 }; this.run(); }
   }
 
@@ -207,7 +214,7 @@ export class TrackWheel {
     x.fillStyle = '#0b0c12';
     x.fillRect(0, -r, r, r * 2);
     const w = r * (OUT - IN) + 2, h = r * OUT * 2 * Math.sin(this.step / 2), x0 = r * IN - 1;
-    if (i === this.n - 1) {
+    if (this.random && i === this.n - 1) {
       const g = x.createLinearGradient(x0, -h / 2, x0 + w, h / 2);
       g.addColorStop(0, HOT); g.addColorStop(1, HOT2);
       x.fillStyle = g; x.fillRect(x0, -h / 2, w, h);
@@ -215,8 +222,8 @@ export class TrackWheel {
       x.font = `italic 700 ${h * 0.7}px ${FONT}`;
       x.fillText('?', x0 + w * 0.56, h * 0.03);
     } else if (pic) {
-      const k = Math.max(w / pic.width, h / pic.height) * 1.25, sw = w / k, sh = h / k; // the part round its subject
-      x.drawImage(pic, Math.min(pic.width - sw, pic.width * 0.62 - sw / 2), (pic.height - sh) * 0.45, sw, sh, x0, -h / 2, w, h);
+      const k = Math.max(w / pic.width, h / pic.height) * (this.backdrop ? 1.25 : 1), sw = w / k, sh = h / k; // the part round its subject
+      x.drawImage(pic, Math.min(pic.width - sw, pic.width * this.focus - sw / 2), (pic.height - sh) * 0.45, sw, sh, x0, -h / 2, w, h);
     }
     x.restore();
     this.windowPath(x, r);
@@ -249,7 +256,7 @@ export class TrackWheel {
     this.stop();
     this.pos = this.target = index;
     this.layout();
-    this.fade = { i: index, t0: -1e9, dir: 0 };
+    this.fade = this.backdrop ? { i: index, t0: -1e9, dir: 0 } : null;
     this.describe(index);
     this.frame(performance.now());
   }
@@ -293,7 +300,7 @@ export class TrackWheel {
     setTimeout(() => { if (!this.open) this.stop(); }, 400);
   }
 
-  // turn by d tracks (down the list: positive)
+  // turn by d (down the list: positive)
   spin(d) { this.turnTo(Math.round(this.target) + d); }
 
   turnTo(t) {
@@ -303,11 +310,11 @@ export class TrackWheel {
     this.run();
   }
 
-  // the picked track's name block and outline; refresh() after its numbers changed
+  // the picked one's name block and outline; refresh() after its numbers changed
   describe(i) {
     this.el.info.innerHTML = this.info(i);
-    this.el.map.innerHTML = i < this.maps.length ? this.shape(i) : '';
-    for (const e of [this.el.info, this.el.map]) { e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); }
+    if (this.shape) this.el.map.innerHTML = i < this.items.length ? this.shape(i) : '';
+    for (const e of [this.el.info, this.el.map].filter(Boolean)) { e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); }
   }
 
   run() { if (!this.raf && this.open) { this.last = performance.now(); this.raf = requestAnimationFrame((t) => { this.raf = 0; this.frame(t); }); } }
@@ -338,7 +345,7 @@ export class TrackWheel {
   // --- mouse and touch ----------------------------------------------------------------------------
   bind() {
     const el = this.root;
-    const stepPx = () => R * this.step * this.size.vh; // a track's length along the tyre
+    const stepPx = () => R * this.step * this.size.vh; // a window's length along the tyre
     el.addEventListener('pointerdown', (e) => {
       if (!this.size || e.button > 0 || e.target.closest('.tnav') || el.classList.contains('go')) return;
       this.drag = { id: e.pointerId, y: e.clientY, from: this.pos, moved: false, v: 0, ly: e.clientY, lt: performance.now() };
@@ -349,7 +356,7 @@ export class TrackWheel {
       if (!D.moved && Math.abs(e.clientY - D.y) < 8) return;
       if (!D.moved) { D.moved = true; D.y = e.clientY; D.from = this.pos; }
       const t = performance.now(), dt = Math.max(1, t - D.lt);
-      D.v = D.v * 0.6 + (-(e.clientY - D.ly) / stepPx() / dt) * 0.4; // tracks per ms
+      D.v = D.v * 0.6 + (-(e.clientY - D.ly) / stepPx() / dt) * 0.4; // windows per ms
       D.ly = e.clientY; D.lt = t;
       this.pos = D.from - (e.clientY - D.y) / stepPx();
       this.turnTo(Math.round(this.pos));

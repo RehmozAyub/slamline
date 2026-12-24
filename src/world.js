@@ -111,6 +111,8 @@ export async function buildWorld(def, glRenderer, quality, { asphalt, step = asy
     // the map's hazards on the road (hazards.js), and its hook for wrecks (an avalanche ...)
     obstacles: scenery.obstacles || [], onWreck: scenery.onWreck || null, sun, hemi, weather, landmark: scenery.landmark || null,
     flash: 0,
+    // the car screen: light the car like in a studio, from over the camera's shoulder, day or night
+    studio: false,
     // split screen: a second weather box that only player 2's camera sees
     setViewCount(n) {
       while (def.weather && weathers.length < n) weathers.push(new Weather(scene, def.weather, weathers.length + 1));
@@ -123,6 +125,12 @@ export async function buildWorld(def, glRenderer, quality, { asphalt, step = asy
       sky.position.copy(camera.position);
       const fx = Math.round(focus.x / snap) * snap, fz = Math.round(focus.z / snap) * snap;
       sun.position.set(fx + sunDir.x * 350, focus.y + sunDir.y * 350, fz + sunDir.z * 350);
+      if (world.studio) {
+        const a = Math.atan2(camera.position.x - focus.x, camera.position.z - focus.z) + 0.65;
+        sun.position.set(fx + Math.sin(a) * 22, focus.y + 20, fz + Math.cos(a) * 22); // (so near that no building stands in between)
+        sun.intensity = Math.max(sunBase, 2.6);
+        hemi.intensity = hemiBase + 0.5;
+      }
       sun.target.position.set(fx, focus.y, fz);
       sun.target.updateMatrixWorld();
     },

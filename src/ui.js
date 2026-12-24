@@ -61,19 +61,17 @@ export class UI {
       </section>
 
       <section id="s-cars" class="screen">
+        <canvas class="tw-bg"></canvas>
+        <div class="tw-wheel"><canvas class="tw-rim"></canvas><canvas class="tw-lens"></canvas></div>
+        <div class="tw-names"></div>
+        <div class="tw-info"></div>
         <h1 class="head"><b>SELECT</b> CAR</h1>
-        <div class="carpanel">
-          <div class="carnav"><span class="arrow">◀</span><div class="carname" id="carname"></div><span class="arrow">▶</span></div>
-          <div class="carcount" id="carcount"></div>
-          <div class="cardesc" id="cardesc"></div>
-          <div class="stats" id="stats"></div>
-        </div>
         <div class="paintshop">
-          <div class="pshead"><span class="plabel">PAINT</span><b id="paintname"></b><em id="paintfinish"></em></div>
+          <div class="pshead"><span class="arrow">◀</span><b id="paintname"></b><em id="paintfinish"></em><span class="arrow">▶</span></div>
           <div class="swatches" id="swatches"></div>
           <div class="plock" id="paintlock"></div>
         </div>
-        <div class="hints">← → CAR &nbsp;·&nbsp; ↑ ↓ PAINT &nbsp;·&nbsp; ENTER RACE &nbsp;·&nbsp; ESC BACK</div>
+        <div class="hints">↑ ↓ CAR &nbsp;·&nbsp; ← → PAINT &nbsp;·&nbsp; ENTER RACE &nbsp;·&nbsp; ESC BACK</div>
         ${tnav('RACE')}
       </section>
 
@@ -236,7 +234,7 @@ export class UI {
 
   overlay(name, on) { this.screens[name].classList.toggle('show', on); }
 
-  // ms: how long the bar takes to get there (see TrackWheel.progress)
+  // ms: how long the bar takes to get there (see PickWheel.progress)
   loading(p, text, ms = 400) {
     $('.loadbar i', this.screens.loading).style.transitionDuration = `${ms}ms`;
     $('.loadbar i', this.screens.loading).style.transform = `scaleX(${p})`;
@@ -259,7 +257,7 @@ export class UI {
     });
   }
 
-  // the name block beside the wheel (trackWheel.js). m: the map, null for RANDOM (one of `count`);
+  // the name block beside the wheel (pickWheel.js). m: the map, null for RANDOM (one of `count`);
   // length in m; prog: { stars: [bool x3], sigs: found, sigTotal }; best: best lap in s
   trackInfo(m, i, count, { length, prog, cars, best }) {
     if (!m) return `<div class="num">ANY OF THE ${count}</div><div class="name">RANDOM</div><div class="tag">Picked at the start line</div><div class="meta"><span>${cars} CARS</span></div>`;
@@ -269,37 +267,26 @@ export class UI {
       <div class="prog"><span class="stars">${stars}</span><span>SIGNATURES ${prog.sigs}/${prog.sigTotal}</span></div>`;
   }
 
-  // unlocked[i]: paint i is available; lockText(p): what unlocks it; progressOf(p): { have, need }
-  carPanel(car, paints, paintIndex, index = 0, total = 1, who = '', unlocked = null, lockText = () => '', progressOf = () => null) {
-    $('#s-cars .head').innerHTML = who ? `<b>${who}</b> SELECT CAR` : '<b>SELECT</b> CAR';
-    $('#carcount').textContent = `${String(index + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
-    const nameEl = $('#carname');
-    nameEl.textContent = car.name;
-    let size = 10;
-    nameEl.style.fontSize = `${size}vh`;
-    while (nameEl.scrollWidth > nameEl.clientWidth + 1 && size > 4) {
-      size -= 0.5;
-      nameEl.style.fontSize = `${size}vh`;
-    }
-    $('#cardesc').textContent = car.desc;
-    $('#stats').innerHTML = [['SPEED', car.stats.speed], ['ACCEL', car.stats.accel], ['HANDLING', car.stats.handling], ['STRENGTH', car.stats.strength]]
+  // the same for a car
+  carInfo(car, i, count) {
+    const bars = [['SPEED', car.stats.speed], ['ACCEL', car.stats.accel], ['HANDLING', car.stats.handling], ['STRENGTH', car.stats.strength]]
       .map(([k, v]) => `<div class="stat"><span>${k}</span><div class="sbar"><i style="width:${Math.round(v * 100)}%"></i></div></div>`).join('');
-    this.paintPanel(paints, paintIndex, unlocked, lockText, progressOf);
+    return `<div class="num">${String(i + 1).padStart(2, '0')} / ${String(count).padStart(2, '0')}</div><div class="name">${car.name}</div><div class="tag">${car.desc}</div><div class="stats">${bars}</div>`;
   }
 
-  // The paint row: open paints, then the ones still to earn (each with its progress bar)
+  // whose car is being picked (split screen)
+  carHead(who = '') { $('#s-cars .head').innerHTML = who ? `<b>${who}</b> SELECT CAR` : '<b>SELECT</b> CAR'; }
+
+  // The paints in two rows: the ones everybody has, and under them the ones to earn (dark, with a
+  // corner of the colour and a bar that fills up, until they are). unlocked[i]: paint i is available;
+  // lockText(p): what unlocks it; progressOf(p): { have, need }
   paintPanel(paints, paintIndex, unlocked = null, lockText = () => '', progressOf = () => null) {
     const open = (i) => !unlocked || unlocked[i];
-    const css = (p) => `#${p.hex.toString(16).padStart(6, '0')}`;
-    const chip = (p, i) => {
+    $('#swatches').innerHTML = paints.map((p, i) => {
       const pr = open(i) ? null : progressOf(p);
       const bar = pr ? `<u><span style="width:${Math.round((pr.have / pr.need) * 100)}%"></span></u>` : '';
-      return `<i class="${i === paintIndex ? 'sel' : ''}${open(i) ? '' : ' locked'}${p.finish ? ' ' + p.finish : ''}" data-i="${i}" style="--c:${css(p)}">${bar}</i>`;
-    };
-    const idx = paints.map((p, i) => i);
-    const earn = idx.filter((i) => !open(i));
-    $('#swatches').innerHTML = idx.filter(open).map((i) => chip(paints[i], i)).join('')
-      + (earn.length ? `<em class="earn">EARN</em>${earn.map((i) => chip(paints[i], i)).join('')}` : '');
+      return `<i class="${i === paintIndex ? 'sel' : ''}${open(i) ? '' : ' locked'}${p.finish ? ' ' + p.finish : ''}" data-i="${i}" style="--c:#${p.hex.toString(16).padStart(6, '0')}">${bar}</i>`;
+    }).join('');
     this.paintInfo(paints, paintIndex, open(paintIndex), lockText, progressOf);
   }
 

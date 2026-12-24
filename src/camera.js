@@ -56,14 +56,16 @@ export class CameraRig {
   updateOrbit(dt, car, time, side = 0) {
     this.orbit += dt * 0.22;
     this.orbitSide = (this.orbitSide ?? side) + (side - (this.orbitSide ?? side)) * Math.min(1, dt * 3);
-    const a = car.heading + 2.3 + Math.sin(this.orbit) * 1.1;
-    const r = 7.2 + Math.sin(this.orbit * 0.7) * 1.2 + this.orbitSide * 0.6;
+    // the title: mostly from behind; the car screen: closer, from the nose round to the tail lights
+    const k1 = this.orbitSide;
+    const a = car.heading + 2.3 + Math.sin(this.orbit) * 1.1 + k1 * (Math.sin(this.orbit) * 0.25 - 1.0);
+    const r = 7.2 + Math.sin(this.orbit * 0.7) * 1.2 * (1 - k1 * 0.7) + k1 * 0.7;
     this.cam.position.set(car.x + Math.sin(a) * r, car.y + 1.7 + Math.sin(this.orbit * 0.5) * 0.5, car.z + Math.cos(a) * r);
     this.up.set(0, 1, 0);
     this.cam.up.set(0, 1, 0);
     // aim to the left of the car (screen right = (-fz, fx) for a camera looking along (fx, fz))
     const fx = car.x - this.cam.position.x, fz = car.z - this.cam.position.z, fl = Math.hypot(fx, fz) || 1;
-    const k = this.orbitSide * r * 0.3;
+    const k = this.orbitSide * r * 0.32;
     this.cam.lookAt(car.x + (fz / fl) * k, car.y + 0.7, car.z - (fx / fl) * k);
     this.cam.fov = 45;
     this.cam.updateProjectionMatrix();
@@ -94,7 +96,8 @@ export class CameraRig {
       const m = MODES[this.mode], P = car.pose;
       this.heading = car.heading; // so the normal chase picks up smoothly at the exit
       if (m.hood) {
-        this.pos.set(P.x + P.ux * 1.22 + P.tx * 0.4, P.y + P.uy * 1.22 + P.ty * 0.4, P.z + P.uz * 1.22 + P.tz * 0.4);
+        const [ahead, up] = car.eye || [0.4, 1.22];
+        this.pos.set(P.x + P.ux * up + P.tx * ahead, P.y + P.uy * up + P.ty * ahead, P.z + P.uz * up + P.tz * ahead);
         this.look.set(P.x + P.tx * 30 + P.ux, P.y + P.ty * 30 + P.uy, P.z + P.tz * 30 + P.uz);
       } else {
         const dist = m.dist + speedRatio * 1.3 - boost * 0.6, h = m.height + speedRatio * 0.2;
@@ -124,8 +127,9 @@ export class CameraRig {
       const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
       if (m.hood) {
         const hx = Math.sin(car.heading), hz = Math.cos(car.heading);
-        this.pos.set(car.x + hx * 0.4, car.y + 1.22, car.z + hz * 0.4);
-        this.look.set(car.x + hx * 30, car.y + 1.0 - car.pitch * 30, car.z + hz * 30);
+        const [ahead, up] = car.eye || [0.4, 1.22]; // (each car's own: carBodies.js)
+        this.pos.set(car.x + hx * ahead, car.y + up, car.z + hz * ahead);
+        this.look.set(car.x + hx * 30, car.y + up - 0.22 - car.pitch * 30, car.z + hz * 30);
         cam.position.copy(this.pos);
       } else {
         const dist = m.dist + speedRatio * 1.3 - boost * 0.6;

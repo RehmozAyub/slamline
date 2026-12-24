@@ -15,14 +15,14 @@ export function carPhysics({ speed, accel, handling, strength }) {
 }
 
 const CAR_DEFS = [
-  { id: 'viper', name: 'VIPER', desc: 'Wedge supercar. Explosive launch.', style: 'wedge', points: { speed: 6, accel: 9, handling: 6, strength: 3 } },
-  { id: 'bolt', name: 'BOLT', desc: 'Chrome-trimmed grand tourer. Stable at speed.', style: 'gt', points: { speed: 8, accel: 5, handling: 6, strength: 5 } },
-  { id: 'raptor', name: 'RAPTOR', desc: 'Compact hot hatch. Razor handling.', style: 'hatch', points: { speed: 5, accel: 7, handling: 9, strength: 3 } },
-  { id: 'titan', name: 'TITAN', desc: 'Muscle brute. Wins every shoving match.', style: 'muscle', points: { speed: 7, accel: 6, handling: 5, strength: 7 } },
-  { id: 'phantom', name: 'PHANTOM', desc: 'Hypercar. Blistering top end, light on its feet.', style: 'hyper', points: { speed: 9, accel: 7, handling: 6, strength: 3 } },
-  { id: 'rogue', name: 'ROGUE', desc: 'Lifted rally hatch. Loves to slide.', style: 'rally', points: { speed: 6, accel: 7, handling: 7, strength: 4 } },
-  { id: 'jetstream', name: 'JETSTREAM', desc: 'Fighter-jet styling. Owns the long straights.', style: 'jet', points: { speed: 9, accel: 6, handling: 5, strength: 4 } },
-  { id: 'pulsar', name: 'PULSAR', desc: 'Starfighter on wheels. Glides through fast bends.', style: 'star', points: { speed: 7, accel: 7, handling: 7, strength: 3 } },
+  { id: 'viper', name: 'VIPER', desc: 'Folded-steel wedge. Explosive launch.', style: 'wedge', points: { speed: 6, accel: 9, handling: 6, strength: 3 } },
+  { id: 'bolt', name: 'BOLT', desc: 'Sixties grand tourer. Stable at speed.', style: 'gt', points: { speed: 8, accel: 5, handling: 6, strength: 5 } },
+  { id: 'raptor', name: 'RAPTOR', desc: 'Pocket-sized hot hatch. Razor handling.', style: 'hatch', points: { speed: 5, accel: 7, handling: 9, strength: 3 } },
+  { id: 'titan', name: 'TITAN', desc: 'Blown muscle brute. Wins every shoving match.', style: 'muscle', points: { speed: 7, accel: 6, handling: 5, strength: 7 } },
+  { id: 'phantom', name: 'PHANTOM', desc: 'Le Mans prototype. Blistering top end.', style: 'hyper', points: { speed: 9, accel: 7, handling: 6, strength: 3 } },
+  { id: 'rogue', name: 'ROGUE', desc: 'Desert race truck. Loves to slide.', style: 'rally', points: { speed: 6, accel: 7, handling: 7, strength: 4 } },
+  { id: 'jetstream', name: 'JETSTREAM', desc: 'Grounded fighter jet. Owns the long straights.', style: 'jet', points: { speed: 9, accel: 6, handling: 5, strength: 4 } },
+  { id: 'pulsar', name: 'PULSAR', desc: 'Twin-hull starfighter. Glides through fast bends.', style: 'star', points: { speed: 7, accel: 7, handling: 7, strength: 3 } },
 ];
 
 export const CARS = CAR_DEFS.map((d) => {
