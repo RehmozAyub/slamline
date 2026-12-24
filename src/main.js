@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { Renderer } from './renderer.js';
 import { Input, keyPlayer } from './input.js';
 import { AudioEngine } from './audio.js';
-import { UI } from './ui.js';
+import { UI, trackShape } from './ui.js';
+import { TrackWheel } from './trackWheel.js';
 import { Minimap } from './minimap.js';
 import { CameraRig } from './camera.js';
 import { buildWorld } from './world.js';
@@ -25,7 +26,6 @@ import { Recorder } from './recorder.js';
 
 // setTimeout (not rAF) so loading also progresses when the window is hidden
 const IS_DESKTOP = /Electron/i.test(navigator.userAgent);
-const TRACK_COLS = 5; // track cards per row (style.css .cards)
 const nextFrame = () => new Promise((r) => setTimeout(r, 20));
 
 // the GPU's name (for GRAPHICS AUTO), from a throwaway context
@@ -100,6 +100,7 @@ class Game {
     this.ui.loading(1, 'READY');
     await nextFrame();
     this.showTitle();
+    this.wheel.preload(this.sel.track);
 
     this.time = 0;
     this.fpsAcc = 0; this.fpsFrames = 0; this.slowTime = 0;
@@ -252,24 +253,49 @@ class Game {
   showTracks() {
     this.state = 'tracks';
     this.ui.show('tracks');
-    this.ui.trackCards(MAPS, this.sel.track, this.trackLengths, this.trackProgress(), this.carCount());
+    this.wheel.show(this.sel.track);
+  }
+
+  // the track screen's wheel (trackWheel.js)
+  buildWheel() {
+    const cars = () => (this.onlineFlow.active ? this.onlineFlow.roomCars() : this.carCount());
+    return new TrackWheel(document.getElementById('s-tracks'), MAPS, {
+      info: (i) => this.ui.trackInfo(MAPS[i], i, MAPS.length, { length: this.trackLengths[i], prog: this.trackProgress()[i], cars: cars(), best: MAPS[i] && this.settings.bestLaps[MAPS[i].id] }),
+      shape: (i) => trackShape(MAPS[i]),
+      onSelect: (i) => {
+        this.sel.track = i;
+        this.audio.blip(600, 0.03, 0.06);
+        if (this.input.lastDevice === 'touch' && this.settings.vibration) this.buzz(6, 60);
+        this.previewMusic();
+      },
+      onConfirm: () => this.confirmTrack(),
+    });
+  }
+
+  confirmTrack() {
+    if (this.state !== 'tracks') return;
+    this.audio.blip(900, 0.06, 0.1);
+    if (this.onlineFlow.active) { this.wheel.hide(); this.onlineFlow.trackChosen(); }
+    else this.showCars();
   }
 
   // cars per race (Settings); online races use the host's choice
   carCount() { return clampCars(this.settings.cars); }
 
   async showCars(pick = 0) {
-    // the picked track's scenery is built once, on the way into the car screen (browsing the
-    // track cards never reloads anything); RANDOM keeps the current scenery
+    // the picked track's scenery is built once, on the way into the car screen, behind the track's
+    // picture (browsing the wheel never loads anything); RANDOM keeps the current scenery
     const want = MAPS[this.sel.track];
     if (pick === 0 && want && !this.onlineFlow.active && (!this.world || this.world.def !== want)) {
+      const wheel = this.state === 'tracks';
       this.state = 'loading';
-      this.ui.fade(true);
+      if (wheel) this.wheel.leave(); else this.ui.fade(true);
       await new Promise((r) => setTimeout(r, 300));
       await this.loadWorld(this.sel.track);
       this.audio.playMusic(want.id);
-      this.ui.fade(false);
+      if (!wheel) this.ui.fade(false);
     }
+    this.wheel.hide();
     this.state = 'cars';
     this.carPick = pick;
     this.ui.show('cars');
@@ -551,19 +577,10 @@ class Game {
       if (a === 'up' || a === 'down') { move('title', this.titleItems().length, a === 'up' ? -1 : 1); this.renderTitle(); }
       if (a === 'confirm') this.titleSelect(this.menuIndex.title);
     } else if (st === 'tracks') {
-      if (a === 'left' || a === 'right' || a === 'up' || a === 'down') {
-        // the cards in a grid of COLS columns, then the RANDOM bar underneath (index MAPS.length)
-        const n = MAPS.length, t = this.sel.track, C = TRACK_COLS;
-        if (a === 'left' || a === 'right') this.sel.track = (t + (a === 'left' ? -1 : 1) + n + 1) % (n + 1);
-        else if (t === n) this.sel.track = a === 'up' ? n - C + 1 : 1;
-        else if (a === 'down') this.sel.track = t + C < n ? t + C : n;
-        else this.sel.track = t - C >= 0 ? t - C : n;
-        this.ui.trackCards(MAPS, this.sel.track, this.trackLengths, this.trackProgress(), this.carCount());
-        this.audio.blip(600, 0.03, 0.06);
-        this.previewMusic();
-      }
-      if (a === 'confirm') { this.audio.blip(900, 0.06, 0.1); this.showCars(); }
-      if (a === 'back') this.showTitle();
+      if (a === 'left' || a === 'up') this.wheel.spin(-1);
+      if (a === 'right' || a === 'down') this.wheel.spin(1);
+      if (a === 'confirm') this.confirmTrack();
+      if (a === 'back') { this.wheel.hide(); if (this.onlineFlow.active) this.onlineFlow.trackChosen(true); else this.showTitle(); }
     } else if (st === 'cars') {
       const pick = this.pickSel();
       if (a === 'left' || a === 'right') { pick.car = (pick.car + (a === 'left' ? -1 : 1) + CARS.length) % CARS.length; this.refreshCar(); }
@@ -649,13 +666,13 @@ class Game {
     if (this.session && this.session.online) { this.onlineFlow.resultsSelect(i); return; }
     if (i === 0) this.startRace(false);
     else if (i === 1) {
-      // NEXT TRACK: the next card, or another random track when RANDOM was picked
+      // NEXT TRACK: the next one round the wheel, or another random track when RANDOM was picked
       if (!this.randomPick()) this.sel.track = (this.raceTrack + 1) % MAPS.length;
       this.startRace(true);
     } else this.quitToMenu();
   }
 
-  // browsing the track cards: the highlighted track's music comes in once you settle on it
+  // browsing the tracks: the picked one's music comes in once you settle on it
   previewMusic() {
     clearTimeout(this.previewTimer);
     if (this.randomPick()) return;
@@ -707,13 +724,7 @@ class Game {
       const b = e.target.closest('.tnav b');
       if (b) this.onAction(b.dataset.a, 'touch');
     });
-    document.getElementById('cards').addEventListener('click', (e) => {
-      const c = e.target.closest('.card');
-      if (!c) return;
-      const i = Number(c.dataset.i);
-      if (i === this.sel.track) this.showCars();
-      else { this.sel.track = i; this.ui.trackCards(MAPS, i, this.trackLengths, this.trackProgress(), this.carCount()); this.audio.blip(600, 0.03, 0.06); this.previewMusic(); }
-    });
+    this.wheel = this.buildWheel();
     // paint chips: click (tap) picks one; with a mouse, hovering one shows it on the car
     const swatches = document.getElementById('swatches');
     const chipOf = (e) => { const s = e.target.closest('i'); return s ? Number(s.dataset.i) : null; };
@@ -842,7 +853,7 @@ class Game {
         if (this.session.online && this.onlineFlow.role === 'host') this.onlineFlow.sendResults(list);
         if (!(this.session.online && this.onlineFlow.lastResults)) this.ui.resultRows(list);
       }
-    } else if (this.world && this.showroomCar) {
+    } else if (this.world && this.showroomCar && this.state !== 'tracks') {
       // on the car screen the car sits to the right of the panel
       this.rig.updateOrbit(realDt, this.showroomCar, this.time, this.state === 'cars' ? 1 : 0);
       if (this.showroom && this.paintFlash > 0.01) {
@@ -862,7 +873,7 @@ class Game {
     }
     for (const fx of this.renderer.fxs) fx.weather = this.world ? this.world.flash : 0;
     if (this.session) this.session.fx.setScale(this.renderer.height / (2 * Math.tan((cam.fov * Math.PI) / 360)));
-    this.renderer.render(this.time);
+    if (this.state !== 'tracks') this.renderer.render(this.time); // (the track screen's picture covers the 3D view)
     this.renderer.updateDynamic(realDt);
     this.recorder.frame(realDt);
     const shot = this.pendingShot;
