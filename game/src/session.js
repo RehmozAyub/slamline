@@ -272,6 +272,10 @@ export class RaceSession {
     // countdown
     if (this.state === 'countdown') {
       this.countdown -= realDt;
+      // the track's song starts with the countdown (online: once everyone has loaded) and drops at GO;
+      // a moment in, as the very first frame can take long
+      if (!this.songOn && this.countdown < 3.55) { this.songOn = true; game.audio.raceMusic(this.world.def.id, Math.max(0, this.countdown - 0.6)); }
+      if (this.songOn && this.countdown > 0.6) game.audio.raceAim(this.countdown - 0.6);
       const n = Math.ceil(this.countdown - 0.6);
       if (n < this.lastCount && n >= 1) { this.lastCount = n; game.ui.countdown(String(n)); game.audio.blip(520, 0.12, 0.25); for (const H of this.humans) game.haptic(H, 0.12); }
       if (this.countdown <= 0.6 && this.lastCount > 0) {

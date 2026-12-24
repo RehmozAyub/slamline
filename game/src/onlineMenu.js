@@ -493,6 +493,7 @@ export class OnlineFlow {
     g.setViews(1);
     g.buildShowroom();
     g.ui.overlay('hud', false);
+    g.audio.menuMusic();
     g.audio.setMenuMode(true);
     this.openLobby();
     g.ui.fade(false);

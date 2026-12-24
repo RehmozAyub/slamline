@@ -26,6 +26,10 @@ import { Recorder } from './recorder.js';
 
 // setTimeout (not rAF) so loading also progresses when the window is hidden
 const IS_DESKTOP = /Electron/i.test(navigator.userAgent);
+// what the loading screen says, and how long (ms) that step usually takes
+const BUILD_STEPS = { road: ['LAYING THE ROAD', 900], scenery: ['BUILDING THE SCENERY', 2200], light: ['SETTING THE LIGHT', 500] };
+// let the browser draw a frame (a hidden tab draws none: don't wait for it)
+const painted = () => new Promise((r) => { let n = 0; const go = () => { if (!n++) setTimeout(r, 0); }; requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 100); });
 const nextFrame = () => new Promise((r) => setTimeout(r, 20));
 
 // the GPU's name (for GRAPHICS AUTO), from a throwaway context
@@ -94,13 +98,14 @@ class Game {
 
     this.ui.loading(0.1, 'BUILDING SUNSET COAST');
     await nextFrame();
-    await this.loadWorld(0, (p, t) => this.ui.loading(0.1 + p * 0.85, t));
+    await this.loadWorld(0, (p, t, ms) => this.ui.loading(0.1 + p * 0.85, t, ms));
     // generate every other track's asphalt on the worker while the player is in the menus
     prewarm(MAPS.map((m) => m.trackStyle.road), this.asphaltSize());
     this.ui.loading(1, 'READY');
     await nextFrame();
     this.showTitle();
     this.wheel.preload(this.sel.track);
+    this.audio.prepareMusic('menu', true);
 
     this.time = 0;
     this.fpsAcc = 0; this.fpsFrames = 0; this.slowTime = 0;
@@ -111,16 +116,21 @@ class Game {
   // --- worlds -------------------------------------------------------------------
   async loadWorld(i, progress = () => {}) {
     if (this.world && this.world.def === MAPS[i]) return;
+    this.building = true; // (nothing 3D is drawn meanwhile)
     this.removeShowroom();
     if (this.world) this.world.dispose();
     this.world = null;
-    progress(0.1, `BUILDING ${MAPS[i].name}`);
+    progress(0.12, 'LAYING THE ROAD', 700);
+    await painted();
+    this.audio.bridge(14); // the music plays on while this blocks
+    this.audio.prepareMusic(MAPS[i].id);
     const asphalt = await getAsphalt(MAPS[i].trackStyle.road, this.asphaltSize());
-    progress(0.4, `BUILDING ${MAPS[i].name}`);
-    await nextFrame();
-    const world = buildWorld(MAPS[i], this.renderer.renderer, this.renderer.quality, { asphalt });
-    progress(0.8, 'COMPILING SHADERS');
-    await nextFrame();
+    // (the bar runs on to where the coming step ends)
+    const ends = { road: 0.3, scenery: 0.68, light: 0.76 };
+    const step = async (p, what) => { progress(ends[what], ...BUILD_STEPS[what]); await painted(); };
+    const world = await buildWorld(MAPS[i], this.renderer.renderer, this.renderer.quality, { asphalt, step });
+    progress(0.97, 'WARMING UP THE ENGINES', 2200);
+    await painted();
     this.world = world;
     if (world.weather) world.weather.onThunder = (v) => this.audio.thunder(Math.max(0.3, v));
     const w = MAPS[i].weather;
@@ -130,7 +140,8 @@ class Game {
     this.buildShowroom();
     this.world.update(0, 0, this.showroomCar, this.renderer.camera);
     await this.warmShaders(world.scene);
-    progress(1, 'READY');
+    this.building = false;
+    progress(1, 'READY', 200);
   }
 
   // what the renderer needs from a map: bloom, exposure and (ULTRA's light shafts) the sun
@@ -246,7 +257,7 @@ class Game {
     this.state = 'title';
     this.ui.show('title');
     this.renderTitle();
-    this.audio.playMusic(this.shownMap().id);
+    this.audio.menuMusic();
     this.audio.setMenuMode(true);
   }
 
@@ -276,7 +287,6 @@ class Game {
         this.sel.track = i;
         this.audio.blip(600, 0.03, 0.06);
         if (this.input.lastDevice === 'touch' && this.settings.vibration) this.buzz(6, 60);
-        this.previewMusic();
       },
       onConfirm: () => this.confirmTrack(),
     });
@@ -292,6 +302,13 @@ class Game {
   // cars per race (Settings); online races use the host's choice
   carCount() { return clampCars(this.settings.cars); }
 
+  // the loading screen of track i: its picture, the spinning wheel and a bar (trackWheel.js)
+  showLoading(i) {
+    this.wheel.show(i);
+    this.wheel.load();
+    this.ui.show('tracks');
+  }
+
   async showCars(pick = 0) {
     // the picked track's scenery is built once, on the way into the car screen, behind the track's
     // picture (browsing the wheel never loads anything); RANDOM keeps the current scenery
@@ -299,11 +316,9 @@ class Game {
     if (pick === 0 && want && !this.onlineFlow.active && (!this.world || this.world.def !== want)) {
       const wheel = this.state === 'tracks';
       this.state = 'loading';
-      if (wheel) this.wheel.leave(); else this.ui.fade(true);
-      await new Promise((r) => setTimeout(r, 300));
-      await this.loadWorld(this.sel.track);
-      this.audio.playMusic(want.id);
-      if (!wheel) this.ui.fade(false);
+      if (wheel) this.wheel.load(); else this.showLoading(this.sel.track);
+      await new Promise((r) => setTimeout(r, 350));
+      await this.loadWorld(this.sel.track, (p, t, ms) => this.wheel.progress(p, t, ms));
     }
     this.wheel.hide();
     this.state = 'cars';
@@ -469,10 +484,13 @@ class Game {
   // online: { net: { role, seed }, players: [host pick, guest pick], random } (see onlineMenu.js)
   async startRace(reroll = true, online = null) {
     if (reroll) this.raceTrack = this.randomPick() ? this.rollTrack() : this.sel.track;
-    this.ui.fade(true);
+    // a track's first race takes a while to get ready: its loading screen; again on the same one: a short fade
+    const shown = !this.world || this.world.def !== MAPS[this.raceTrack] || !this.world.raced;
+    if (shown) this.showLoading(this.raceTrack); else this.ui.fade(true);
     await new Promise((r) => setTimeout(r, 350));
     this.state = 'loading'; // nothing touches the old session / world while the next one loads
-    await this.loadWorld(this.raceTrack);
+    await this.loadWorld(this.raceTrack, (p, t, ms) => this.wheel.progress(p * 0.8, t, ms));
+    if (shown) { this.wheel.progress(0.98, 'LINING UP THE CARS', 1800); await painted(); }
     this.endSession();
     this.removeShowroom();
     this.carPick = 0;
@@ -484,14 +502,15 @@ class Game {
     const session = this.session = new RaceSession(this, this.world, { players, net: online ? online.net : null, cars: online ? online.cars : this.carCount(), mirror: this.settings.mirror !== false });
     this.setMirror(this.session.mirrored);
     await this.warmShaders(this.world.scene);
+    if (shown) this.wheel.hide();
     if (this.session !== session) return; // (the room closed meanwhile)
+    this.world.raced = true;
     this.stats.raceStarted(MAPS[this.raceTrack].id, online ? 'online' : this.players > 1 ? 'split' : 'solo', this.session.mirrored, this.sel.car, this.session.cars.length);
     if (online && this.onlineFlow.role === 'host' && !this.onlineFlow.counted) { this.onlineFlow.counted = true; this.stats.roomPlayers(online.players.length); }
     this.ui.clearPopups();
     this.state = 'race';
     this.ui.show('hud');
     this.audio.setMenuMode(false);
-    this.audio.playMusic(MAPS[this.raceTrack].id);
     this.slowTime = 0; this.autoDrops = 0; this.raceFps = { sum: 0, n: 0, res: 0 };
     this.session.update(0.001);
     if (online ? online.random : this.randomPick()) this.session.popupAll(MAPS[this.raceTrack].name, 'RANDOM TRACK', 'hot');
@@ -683,14 +702,6 @@ class Game {
     } else this.quitToMenu();
   }
 
-  // browsing the tracks: the picked one's music comes in once you settle on it
-  previewMusic() {
-    clearTimeout(this.previewTimer);
-    if (this.randomPick()) return;
-    this.previewTimer = setTimeout(() => {
-      if (this.state === 'tracks' && !this.randomPick()) this.audio.playMusic(MAPS[this.sel.track].id);
-    }, 450);
-  }
   refreshCar(sound = true) {
     if (sound) this.audio.blip(600, 0.03, 0.06);
     const pick = this.pickSel();
@@ -884,7 +895,7 @@ class Game {
     }
     for (const fx of this.renderer.fxs) fx.weather = this.world ? this.world.flash : 0;
     if (this.session) this.session.fx.setScale(this.renderer.height / (2 * Math.tan((cam.fov * Math.PI) / 360)));
-    if (this.state !== 'tracks' && !this.warming) this.renderer.render(this.time); // (the track screen's picture covers the 3D view)
+    if (this.state !== 'tracks' && !this.warming && !this.building) this.renderer.render(this.time); // (the track screen's picture covers the 3D view)
     this.renderer.updateDynamic(realDt);
     this.recorder.frame(realDt);
     const shot = this.pendingShot;

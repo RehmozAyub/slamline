@@ -28,7 +28,9 @@ import { addWorldDetail } from './detail.js';
 import { environmentProbe } from './envlight.js';
 import { chunkInstances } from './scenery.js';
 
-export function buildWorld(def, glRenderer, quality, { asphalt }) {
+// step(p, what): called between the big pieces, so the loading screen can say what is going on
+export async function buildWorld(def, glRenderer, quality, { asphalt, step = async () => {} }) {
+  await step(0, 'road');
   const scene = new THREE.Scene();
   const track = new TrackPath(def.layout.points, { width: def.layout.width });
   // set pieces (features.js): rails (loops, corkscrews, helixes), jumps, wall-rides, tunnels
@@ -69,6 +71,7 @@ export function buildWorld(def, glRenderer, quality, { asphalt }) {
   scene.add(trackGroup);
   const tunnelGroup = tunnels.length ? buildTunnels(track, tunnels, def.tunnels || {}) : null;
   if (tunnelGroup) scene.add(tunnelGroup);
+  await step(0.35, 'scenery');
 
   const envScene = new THREE.Scene();
   envScene.add(createSky(def.sky, 400));
@@ -84,6 +87,7 @@ export function buildWorld(def, glRenderer, quality, { asphalt }) {
   });
 
   chunkInstances(scene);
+  await step(0.9, 'light');
 
   const pmrem = new THREE.PMREMGenerator(glRenderer);
   const envRT = pmrem.fromScene(envScene, 0.04, 0.1, 1000);

@@ -3,7 +3,10 @@
 // Spinning the wheel (keys, stick, mouse wheel, a swipe, a click on a name) crossfades that picture.
 // Nothing is built while browsing: the pictures (game/pics/<map id>.webp, taken in the game) are
 // decoded once while the player is still on the title screen, and the 3D world is built on the way
-// into the car screen, with the track's picture still up.
+// into the car screen, with the track's picture still up: load() turns this into the loading screen of
+// every track, wherever it is loaded from. The browser is busy then and can't redraw for seconds, so
+// everything that moves there (the spinning wheel, the picture, the bar) is a transform animation: the
+// graphics chip runs those by itself.
 // Pictures and shading are painted into canvases, never CSS gradients or <img>: Samsung Internet's
 // forced dark mode flattens the one and recolours the other, and leaves canvases alone.
 import { IS_MOBILE } from './config.js';
@@ -39,7 +42,8 @@ export class TrackWheel {
     this.pics = new Array(this.n).fill(null);
     this.open = false;
     const q = (s) => root.querySelector(s);
-    this.el = { bg: q('.tw-bg'), rim: q('.tw-rim'), lens: q('.tw-lens'), names: q('.tw-names'), info: q('.tw-info'), map: q('.tw-map') };
+    this.el = { bg: q('.tw-bg'), rim: q('.tw-rim'), lens: q('.tw-lens'), names: q('.tw-names'), info: q('.tw-info'), map: q('.tw-map'), bar: q('.tw-load i'), step: q('.tw-load span') };
+    this.spins = [];
     this.el.names.innerHTML = [...maps.map((m) => m.name), 'RANDOM'].map((t, i) => `<div class="tw-name" data-i="${i}">${t}</div>`).join('');
     this.names = [...this.el.names.children];
     this.mix = canvas(1, 1); // the background without its shading
@@ -107,7 +111,7 @@ export class TrackWheel {
     if (pic) cover(x, pic, w, h, fade.dir * 0.035 * (1 - ease(t)), 1.07);
     else {
       const g = x.createLinearGradient(0, 0, 0, h), m = this.maps[fade.i];
-      const tint = m && m.trackStyle && m.trackStyle.accent !== undefined ? `#${Number(m.trackStyle.accent).toString(16).padStart(6, '0')}` : HOT;
+      const c = m && m.trackStyle && m.trackStyle.accent, tint = typeof c === 'number' ? `#${c.toString(16).padStart(6, '0')}` : c || HOT;
       g.addColorStop(0, '#0a0b12'); g.addColorStop(1, tint);
       x.fillStyle = '#0a0b12'; x.fillRect(0, 0, w, h);
       x.globalAlpha = t * 0.35; x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -242,7 +246,7 @@ export class TrackWheel {
   // --- turning ----------------------------------------------------------------------------------
   show(index) {
     this.open = true;
-    this.root.classList.remove('go');
+    this.stop();
     this.pos = this.target = index;
     this.layout();
     this.fade = { i: index, t0: -1e9, dir: 0 };
@@ -250,10 +254,44 @@ export class TrackWheel {
     this.frame(performance.now());
   }
 
-  // confirmed: the wheel rolls away, the picture stays up while the track is built
-  leave() { this.root.classList.add('go'); }
+  // the track is being built: the wheel spins up as if the car pulled away, the picture moves in
+  // slowly, and a bar follows the work (progress)
+  load() {
+    if (this.root.classList.contains('go')) return;
+    this.pos = this.target;
+    this.place();
+    this.progress(0, '', 0);
+    void this.el.bar.offsetWidth;
+    this.root.classList.add('go');
+    const rim = this.el.rim, a = -this.pos * this.step, at = (turns) => ({ transform: `rotate(${a + turns * TAU}rad)` });
+    if (!rim.animate) return;
+    // from standing to one turn in 1.1 s, then on at that speed
+    this.spins = [
+      rim.animate([at(0), at(0.6)], { duration: 1500, easing: 'cubic-bezier(.4,0,.73,.4)', fill: 'forwards' }),
+      rim.animate([at(0.6), at(1.6)], { duration: 1100, delay: 1500, iterations: Infinity }),
+    ];
+  }
 
-  hide() { this.open = false; }
+  // p: how far the work is (0 - 1); ms: the bar takes that long to get there, so that it keeps moving
+  // through a step that blocks the browser
+  progress(p, text, ms = 300) {
+    this.el.bar.style.transitionDuration = `${ms}ms`;
+    this.el.bar.style.transform = `scaleX(${p})`;
+    this.el.step.textContent = text;
+  }
+
+  // back to the still wheel
+  stop() {
+    for (const s of this.spins) s.cancel();
+    this.spins = [];
+    this.root.classList.remove('go');
+  }
+
+  // another screen comes up (what is moving stops once it has faded out)
+  hide() {
+    this.open = false;
+    setTimeout(() => { if (!this.open) this.stop(); }, 400);
+  }
 
   // turn by d tracks (down the list: positive)
   spin(d) { this.turnTo(Math.round(this.target) + d); }

@@ -791,3 +791,28 @@ test('every track has its picture for the track screen', () => {
     assert.ok(f.size < 200000, `game/pics/${id}.webp is ${Math.round(f.size / 1024)} KB: keep it under 200`);
   }
 });
+
+// --- music ----------------------------------------------------------------------------------------
+import { SONGS, parseMelody, degree } from '../game/src/music.js';
+
+test('every track has its own song, written out correctly', () => {
+  for (const id of [...Object.keys(LAYOUTS), 'menu']) assert.ok(SONGS[id], `no song for ${id}`);
+  const tunes = new Set();
+  for (const [id, s] of Object.entries(SONGS)) {
+    for (const row of [s.bass, s.arp, ...Object.values(s.drums)]) assert.equal(row.length, 16, `${id}: "${row}" is not a bar of 16ths`);
+    for (const p of [s.A, s.B]) {
+      const bars = parseMelody(p.mel);
+      assert.equal(p.ch.length % bars.length, 0, `${id}: tune and chords have different lengths`);
+      for (const n of bars.flat()) {
+        assert.ok(Number.isFinite(n.d) && Number.isInteger(n.at), `${id}: a note off the 16ths`);
+        const midi = s.root + (p.oct || 0) + degree(s.scale, n.d);
+        assert.ok(midi >= 36 && midi <= 88, `${id}: note ${midi} is out of reach`);
+      }
+      tunes.add(p.mel);
+    }
+    // the chorus starts on a note of its chord
+    const first = parseMelody(s.B.mel)[0][0];
+    assert.ok([0, 2, 4].includes((((first.d - s.B.ch[0]) % 7) + 7) % 7), `${id}: the chorus starts off its chord`);
+  }
+  assert.equal(tunes.size, Object.keys(SONGS).length * 2, 'two songs share a tune');
+});

@@ -37,7 +37,10 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 
 #s-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vh; background: radial-gradient(ellipse at 50% 60%, #22101c, #000 70%); }
 .loadbar { width: 34vw; height: 0.6vh; background: rgba(255,255,255,0.12); transform: skewX(-20deg); overflow: hidden; }
-.loadbar i { display: block; height: 100%; width: 0; background: var(--grad); transition: width 0.2s; }
+/* (only transforms: they keep moving while the browser is busy building a track) */
+.loadbar i { display: block; height: 100%; transform: scaleX(0); transform-origin: 0 0; background: var(--grad); transition: transform 0.4s cubic-bezier(.2,.6,.4,1); }
+.loadbar::after { content: ''; display: block; width: 30%; height: 100%; margin-top: -0.6vh; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.75), transparent); animation: sheen 1.3s linear infinite; }
+@keyframes sheen { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .loadtext { font-size: 1.8vh; letter-spacing: 0.5em; opacity: 0.7; }
 
 /* ---------- title ---------- */
@@ -71,10 +74,11 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 #s-tracks > canvas, .tw-wheel canvas { position: absolute; display: block; }
 .tw-bg { left: calc(-1 * var(--sl, 0px)); top: 0; width: 100vw; height: 100%; animation: twDrift 26s ease-in-out infinite alternate; }
 @keyframes twDrift { to { transform: scale(1.05); } }
-#s-tracks:not(.show) .tw-bg, #s-tracks.go .tw-bg { animation-play-state: paused; }
+#s-tracks:not(.show) .tw-bg { animation-play-state: paused; }
 #s-tracks .head { left: auto; right: 5vw; top: 5vh; font-size: 5vh; }
 .tw-wheel, .tw-names { position: absolute; left: 0; top: 0; width: 0; height: 100%; transition: transform 0.42s cubic-bezier(.5,0,.75,.3), opacity 0.3s; }
 .tw-rim { will-change: transform; }
+.tw-lens { transition: opacity 0.25s; }
 .tw-name { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 3.3vh; font-style: italic; font-variation-settings: 'wdth' 75, 'wght' 700; letter-spacing: 0.03em; padding: 1.4vh 2vh 1.4vh 1vh; cursor: pointer; visibility: hidden; text-shadow: 0 0.2vh 1.2vh rgba(0,0,0,0.85); }
 .tw-name:hover { color: var(--yellow); }
 .tw-info { position: absolute; left: 45vh; top: 50%; transform: translateY(-50%); cursor: pointer; text-shadow: 0 0.2vh 1.6vh rgba(0,0,0,0.8); transition: opacity 0.3s; }
@@ -99,13 +103,17 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 .tw-map .st { fill: var(--hot); stroke: #000; stroke-width: 0.5; }
 .tw-map .lp { fill: rgba(0,0,0,0.5); stroke: #ffd400; stroke-width: 1; }
 .tw-map .go { fill: var(--cyan); }
-.tw-load { position: absolute; left: 6vw; bottom: 8vh; font-size: 2.2vh; letter-spacing: 0.5em; opacity: 0; }
-/* confirmed: the wheel rolls off, the picture and the name stay while the track is built */
+.tw-load { position: absolute; left: 45vh; top: 75vh; width: 44vh; opacity: 0; transition: opacity 0.3s; }
+.tw-load .loadbar { width: 100%; height: 0.9vh; background: rgba(255,255,255,0.18); }
+.tw-load .loadbar::after { margin-top: -0.9vh; }
+.tw-load span { display: block; margin-top: 1.6vh; font-size: 1.9vh; letter-spacing: 0.3em; white-space: nowrap; opacity: 0.85; text-shadow: 0 0.2vh 1vh rgba(0,0,0,0.8); }
+/* a track is being built: the wheel spins (trackWheel.js, load), the picture and the name stay */
 #s-tracks.go { cursor: default; }
-#s-tracks.go .tw-wheel { transform: translateX(-52vh); }
-#s-tracks.go .tw-names, #s-tracks.go .tw-map, #s-tracks.go .hints, #s-tracks.go .head, #s-tracks.go .tnav { opacity: 0; pointer-events: none; }
+#s-tracks.go .tw-bg { scale: 1.14; transition: scale 14s cubic-bezier(.15,.5,.5,1); }
+#s-tracks.go .tw-lens { opacity: 0; }
+#s-tracks.go .tw-names, #s-tracks.go .hints, #s-tracks.go .head, #s-tracks.go .tnav { opacity: 0; pointer-events: none; }
 #s-tracks.go .tw-info { cursor: default; }
-#s-tracks.go .tw-load { animation: blink 1.4s infinite; opacity: 0.85; }
+#s-tracks.go .tw-load { opacity: 1; }
 
 /* ---------- car select ---------- */
 #s-cars { background: linear-gradient(90deg, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.4) 35%, rgba(0,0,0,0) 55%); }
@@ -359,6 +367,7 @@ body.touch .tw-info .meta span, body.touch .tw-info .prog { font-size: 2.7vh; }
 body.touch .tw-info .stars i { font-size: 4vh; }
 body.touch #s-tracks .head { display: none; }
 body.touch .tw-map { bottom: 6vh; }
+body.touch .tw-load span { font-size: 2.8vh; }
 body.touch .carpanel { top: 20vh; width: 60vh; }
 body.touch .carnav .arrow { font-size: 6vh; padding: 0.5vh 2vh; background: rgba(8, 9, 14, 0.6); transform: skewX(-14deg); cursor: pointer; }
 body.touch .carcount { font-size: 2.4vh; }
