@@ -2,16 +2,15 @@
 import { formatTime } from './race.js';
 import { POWERS, POWER_IDS } from './powerups.js';
 import { powerIconURL } from './powerIcons.js';
-import { paintCardArt } from './cardArt.js';
 
 const icon = (id) => `<img class="picon" src="${powerIconURL(id)}" alt="">`;
 
 const $ = (sel, el = document) => el.querySelector(sel);
 
-// The shape of a track for its card (inline SVG, drawn once per map): the road, the start line
-// and any loop-the-loop. No scenery is built for it, so browsing the cards is instant.
+// The shape of a track for the track screen (inline SVG, worked out once per map): the road, the
+// start line, any set pieces and a light running round it. No scenery is built for it.
 const shapes = new Map();
-function trackShape(m) {
+export function trackShape(m) {
   if (shapes.has(m.id)) return shapes.get(m.id);
   const pts = m.layout.points;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -23,7 +22,7 @@ function trackShape(m) {
   const [sx, sy] = map(pts[0][0], pts[0][2]);
   // set pieces (loops, corkscrews, helixes, jumps, wall-rides) get a marker
   const loops = (m.layout.features || []).filter((f) => f.type !== 'tunnel').map((f) => { const c = f.at || [(f.from[0] + f.to[0]) / 2, (f.from[1] + f.to[1]) / 2]; const [lx, ly] = map(c[0], c[1]); return `<circle class="lp" cx="${lx}" cy="${ly}" r="3.4"/>`; }).join('');
-  const svg = `<svg class="tmap" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><path class="rd0" d="${d}"/><path class="rd" d="${d}"/>${loops}<rect class="st" x="${sx - 1.8}" y="${sy - 1.8}" width="3.6" height="3.6"/></svg>`;
+  const svg = `<svg class="tmap" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><path class="rd0" d="${d}"/><path class="rd" pathLength="1" d="${d}"/>${loops}<rect class="st" x="${sx - 1.8}" y="${sy - 1.8}" width="3.6" height="3.6"/><circle class="go" r="1.7"><animateMotion dur="11s" repeatCount="indefinite" path="${d}"/></circle></svg>`;
   shapes.set(m.id, svg);
   return svg;
 }
@@ -50,9 +49,14 @@ export class UI {
       </section>
 
       <section id="s-tracks" class="screen">
+        <canvas class="tw-bg"></canvas>
+        <div class="tw-map"></div>
+        <div class="tw-wheel"><canvas class="tw-rim"></canvas><canvas class="tw-lens"></canvas></div>
+        <div class="tw-names"></div>
+        <div class="tw-info"></div>
+        <div class="tw-load">BUILDING THE TRACK</div>
         <h1 class="head"><b>SELECT</b> TRACK</h1>
-        <div class="cards" id="cards"></div>
-        <div class="hints">← → ↑ ↓ CHOOSE &nbsp;·&nbsp; ENTER CONFIRM &nbsp;·&nbsp; ESC BACK</div>
+        <div class="hints">↑ ↓ TURN &nbsp;·&nbsp; ENTER CONFIRM &nbsp;·&nbsp; ESC BACK</div>
         ${tnav('NEXT')}
       </section>
 
@@ -253,24 +257,14 @@ export class UI {
     });
   }
 
-  // prog[i]: { stars: [bool x3], sigs: found, sigTotal } for each map
-  trackCards(maps, index, lengths, prog = [], cars = 8) {
-    const el = $('#cards');
-    const n = maps.length;
-    const random = `
-      <div class="card random${index === n ? ' sel' : ''}" data-i="${n}">
-        <div class="art">${maps.map((m) => `<i class="c-${m.id}"><b class="art"></b></i>`).join('')}</div>
-        <div class="info"><div class="name">RANDOM TRACK</div><div class="tag">Any of the ${n}, picked at the start line</div></div>
-      </div>`;
-    el.innerHTML = maps.map((m, i) => `
-      <div class="card c-${m.id}${i === index ? ' sel' : ''}" data-i="${i}">
-        <div class="art"></div>${trackShape(m)}
-        <div class="info"><div class="num">${String(i + 1).padStart(2, '0')}</div><div class="name">${m.name}</div><div class="tag">${m.tagline}</div>
-          <div class="meta"><span class="wx">${m.weatherLabel || ''}</span><span>${(lengths[i] / 1000).toFixed(2)} KM</span><span>${cars} CARS</span></div>
-          ${prog[i] ? `<div class="prog"><span class="stars">${prog[i].stars.map((s) => `<i class="${s ? 'on' : ''}">★</i>`).join('')}</span><span class="sigs">SIGNATURES ${prog[i].sigs}/${prog[i].sigTotal}</span></div>` : ''}</div>
-      </div>`).join('') + random;
-    paintCardArt(el);
-    return el;
+  // the name block beside the wheel (trackWheel.js). m: the map, null for RANDOM (one of `count`);
+  // length in m; prog: { stars: [bool x3], sigs: found, sigTotal }; best: best lap in s
+  trackInfo(m, i, count, { length, prog, cars, best }) {
+    if (!m) return `<div class="num">ANY OF THE ${count}</div><div class="name">RANDOM</div><div class="tag">Picked at the start line</div><div class="meta"><span>${cars} CARS</span></div>`;
+    const stars = prog.stars.map((s) => `<i class="${s ? 'on' : ''}">★</i>`).join('');
+    return `<div class="num">${String(i + 1).padStart(2, '0')} / ${count}</div><div class="name">${m.name}</div><div class="tag">${m.tagline}</div>
+      <div class="meta"><span class="wx">${m.weatherLabel || ''}</span><span>${(length / 1000).toFixed(2)} KM</span><span>${cars} CARS</span>${best ? `<span>BEST ${formatTime(best)}</span>` : ''}</div>
+      <div class="prog"><span class="stars">${stars}</span><span>SIGNATURES ${prog.sigs}/${prog.sigTotal}</span></div>`;
   }
 
   // unlocked[i]: paint i is available; lockText(p): what unlocks it; progressOf(p): { have, need }

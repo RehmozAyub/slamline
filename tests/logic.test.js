@@ -780,3 +780,14 @@ test('a player wrecked by a boulder comes back past the rockfall, not into it', 
   assert.equal(clearOfRocks(t, [{ kind: 'snow', s: 402, r: 2.6 }], 400), 400);
   assert.equal(clearOfRocks(t, [], 400), 400);
 });
+
+// --- the track select screen's pictures -----------------------------------------------------------
+import { statSync } from 'node:fs';
+
+test('every track has its picture for the track screen', () => {
+  for (const id of Object.keys(LAYOUTS)) {
+    const f = statSync(new URL(`../game/pics/${id}.webp`, import.meta.url), { throwIfNoEntry: false });
+    assert.ok(f && f.size > 10000, `game/pics/${id}.webp is missing`);
+    assert.ok(f.size < 200000, `game/pics/${id}.webp is ${Math.round(f.size / 1024)} KB: keep it under 200`);
+  }
+});

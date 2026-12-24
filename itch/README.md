@@ -15,7 +15,7 @@ platform on the dashboard).
 |---|---|
 | Title | SLAMLINE |
 | Project URL | `slamline` |
-| Short description or tagline | Arcade takedown racing in your browser: boost, wreck your rivals, ten wild tracks. |
+| Short description or tagline | Arcade takedown racing in your browser: boost, wreck your rivals, eleven wild tracks. |
 | Classification | Games |
 | Kind of project | **HTML** |
 | Release status | Released (or In development, if you'd rather) |
@@ -83,7 +83,7 @@ One-time setup:
 > **SLAMLINE** is arcade takedown racing: floor it, fill your boost by drifting, near misses and
 > slipstreams, then slam your rivals into the walls.
 >
-> **Ten tracks, each with its own trick:** a car-park spiral with a roof jump in Neon City, a ski
+> **Eleven tracks, each with its own trick:** a car-park spiral with a roof jump in Neon City, a ski
 > jump over a ravine on Alpine Pass, a frozen lake where your tyres barely grip, a jet taking off
 > beside you at Skyport, a loop-the-loop inside a live volcano, and a low-gravity gap above a ringed
 > gas giant.

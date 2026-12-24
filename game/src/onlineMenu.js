@@ -295,7 +295,11 @@ export class OnlineFlow {
       this.hostStart(g.sel.track);
     } else if (key === 'track') {
       if (this.role !== 'host') return;
-      this.cycleTrack(half());
+      if (e && e.target.closest('em')) { this.cycleTrack(half()); return; }
+      // the track screen's wheel; carChosen's twin brings the pick back here
+      this.trackBefore = g.sel.track;
+      g.audio.blip(900, 0.06, 0.1);
+      g.showTracks();
     } else if (key === 'cars') {
       if (this.role !== 'host') return;
       this.cycleCars(half());
@@ -324,6 +328,12 @@ export class OnlineFlow {
     this.game.audio.blip(600, 0.03, 0.06);
     this.renderLobby();
     this.broadcastRoster();
+  }
+
+  // the track screen was confirmed, or backed out of (the track stays as it was), while online
+  trackChosen(cancelled = false) {
+    if (cancelled) this.game.sel.track = this.trackBefore;
+    this.openLobby();
   }
 
   // the car screen was confirmed (or backed out of) while online
@@ -447,7 +457,7 @@ export class OnlineFlow {
     if (this.role === 'host') {
       if (i === 0) this.hostStart(g.raceTrack);
       else if (i === 1) {
-        // NEXT TRACK: the next card, or another random one when RANDOM was picked
+        // NEXT TRACK: the next one round the wheel, or another random one when RANDOM was picked
         if (g.sel.track < MAPS.length) g.sel.track = (g.raceTrack + 1) % MAPS.length;
         this.hostStart(g.sel.track);
       }
