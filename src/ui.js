@@ -54,7 +54,7 @@ export class UI {
         <div class="tw-wheel"><canvas class="tw-rim"></canvas><canvas class="tw-lens"></canvas></div>
         <div class="tw-names"></div>
         <div class="tw-info"></div>
-        <div class="tw-load">BUILDING THE TRACK</div>
+        <div class="tw-load"><div class="loadbar"><i></i></div><span></span></div>
         <h1 class="head"><b>SELECT</b> TRACK</h1>
         <div class="hints">↑ ↓ TURN &nbsp;·&nbsp; ENTER CONFIRM &nbsp;·&nbsp; ESC BACK</div>
         ${tnav('NEXT')}
@@ -236,8 +236,10 @@ export class UI {
 
   overlay(name, on) { this.screens[name].classList.toggle('show', on); }
 
-  loading(p, text) {
-    $('.loadbar i', this.screens.loading).style.width = `${Math.round(p * 100)}%`;
+  // ms: how long the bar takes to get there (see TrackWheel.progress)
+  loading(p, text, ms = 400) {
+    $('.loadbar i', this.screens.loading).style.transitionDuration = `${ms}ms`;
+    $('.loadbar i', this.screens.loading).style.transform = `scaleX(${p})`;
     if (text) $('.loadtext', this.screens.loading).textContent = text;
   }
 

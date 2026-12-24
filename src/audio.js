@@ -1,8 +1,8 @@
-// Web Audio synthesis: engine, tyre squeal, wind, impacts, boost, UI blips and a synthwave
-// music sequencer. No audio files.
+// Web Audio synthesis: engine, tyre squeal, wind, impacts, boost and UI blips; the music is in
+// music.js. No audio files.
+import { SONGS, Deck, Kit, LEAD_IN } from './music.js';
 
-const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
-const RACE_CUTOFF = 4200; // music low-pass in races (the menus use 1400)
+const RACE_CUTOFF = 11000, MENU_CUTOFF = 7000; // music low-pass: the menus are a little softer
 // engine character per car style: pitch and how throaty the firing pulses are
 const ENGINE_TONE = {
   wedge: { pitch: 1.0, burble: 0.35 }, gt: { pitch: 0.9, burble: 0.3 }, hatch: { pitch: 1.14, burble: 0.25 },
@@ -11,36 +11,21 @@ const ENGINE_TONE = {
   jet: { pitch: 1.32, burble: 0.06 }, // JETSTREAM: a jet engine scream
 };
 
-// Each track: tempo, root note and four 7th chords (semitones from the root), one per bar.
-const SONGS = {
-  coast: { bpm: 100, root: 53, chords: [[0, 4, 7, 11], [-3, 0, 4, 7], [5, 9, 12, 16], [7, 11, 14, 17]], bright: 0.8 }, // F: Imaj7 vi7 IVmaj7 V7
-  city: { bpm: 116, root: 54, chords: [[0, 3, 7, 10], [-4, 0, 3, 7], [3, 7, 10, 14], [-2, 2, 5, 9]], bright: 0.9 }, // F#m: i7 VImaj7 IIImaj7 VII
-  alpine: { bpm: 110, root: 50, chords: [[0, 4, 7, 11], [-5, -1, 2, 6], [-3, 0, 4, 7], [5, 9, 12, 16]], bright: 0.9 }, // D: I V vi IV
-  snow: { bpm: 100, root: 52, chords: [[0, 3, 7, 10], [-4, 0, 3, 7], [5, 8, 12, 15], [-2, 2, 5, 9]], bright: 0.7 }, // Em: i7 VImaj7 iv7 VII
-  canyon: { bpm: 106, root: 55, chords: [[0, 4, 7, 11], [-2, 2, 5, 9], [5, 9, 12, 16], [0, 4, 7, 11]], bright: 0.8 }, // G: I bVII IV I
-  jungle: { bpm: 118, root: 50, chords: [[0, 3, 7, 10], [5, 9, 12, 15], [0, 3, 7, 10], [-2, 2, 5, 9]], bright: 0.75 }, // D dorian: i7 IV7 i7 VII
-  canal: { bpm: 104, root: 57, chords: [[0, 4, 7, 11], [5, 9, 12, 16], [4, 7, 11, 14], [-3, 0, 4, 7]], bright: 0.85 }, // A: Imaj7 IVmaj7 iii7 vi7
-  airport: { bpm: 112, root: 52, chords: [[0, 4, 7, 11], [2, 5, 9, 12], [5, 9, 12, 16], [7, 11, 14, 17]], bright: 0.9 }, // E: Imaj7 ii7 IVmaj7 V7
-  space: { bpm: 122, root: 49, chords: [[0, 3, 7, 10], [-4, 0, 3, 7], [-2, 2, 5, 9], [5, 8, 12, 15]], bright: 0.95 }, // C#m: i7 VImaj7 VII iv7
-  volcano: { bpm: 128, root: 50, chords: [[0, 3, 7, 10], [1, 5, 8, 12], [-2, 2, 5, 8], [-4, 0, 3, 7]], bright: 0.7 }, // D phrygian: i7 bIImaj7 bVII7 bVImaj7
-  mirage: { bpm: 114, root: 51, chords: [[0, 4, 7, 10], [1, 5, 8, 12], [-2, 1, 5, 8], [0, 4, 7, 10]], bright: 0.85 }, // Eb phrygian dominant: I7 bIImaj7 bvii I7
-};
-
 export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.master = 0.8;
     this.musicVol = 0.55;
-    this.song = SONGS.coast;
-    this.musicOn = false;
-    this.step = 0;
-    this.nextTime = 0;
+    this.song = null; // the song playing, or to play once sound is allowed
+    this.deck = null;
+    this.kit = new Kit();
     this.intensity = 0; // final lap: faster, busier music
   }
 
   setIntensity(k) {
     if (k === this.intensity) return;
     this.intensity = k;
+    if (this.deck) this.deck.setFinal(k > 0);
     if (k > 0) this.whoosh(true, 0.35);
   }
 
@@ -67,19 +52,12 @@ export class AudioEngine {
     this.sfx.connect(this.masterGain);
     this.musicFilter = ctx.createBiquadFilter();
     this.musicFilter.type = 'lowpass';
-    this.musicFilter.frequency.value = 18000;
+    this.musicFilter.frequency.value = this.menuMode ? MENU_CUTOFF : RACE_CUTOFF;
     this.musicGain = ctx.createGain();
     this.musicGain.gain.value = this.musicVol * 0.5;
     this.musicFilter.connect(this.musicGain);
     this.musicGain.connect(this.masterGain);
-    // echo for the arp
-    this.delay = ctx.createDelay(1);
-    this.delayFb = ctx.createGain();
-    this.delayFb.gain.value = 0.3;
-    this.delay.connect(this.delayFb);
-    this.delayFb.connect(this.delay);
-    this.delay.connect(this.musicFilter);
-    // small synthetic room reverb for the pads and lead
+    // small synthetic room reverb for the music
     this.reverb = ctx.createConvolver();
     const rl = Math.floor(ctx.sampleRate * 2.2);
     const ir = ctx.createBuffer(2, rl, ctx.sampleRate);
@@ -99,6 +77,8 @@ export class AudioEngine {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
 
     this.engines = [];
+    const song = Object.keys(SONGS).find((id) => SONGS[id] === this.song);
+    if (song) this.playMusic(song, { again: true });
     this.timer = setInterval(() => this.schedule(), 25);
     if (this.pendingAmbience) { this.setAmbience(this.pendingAmbience); this.pendingAmbience = null; }
   }
@@ -448,20 +428,13 @@ export class AudioEngine {
   setSlowmo(k) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.musicFilter.frequency.setTargetAtTime(k > 0.01 ? 500 : this.menuMode ? 1400 : RACE_CUTOFF, t, 0.15);
+    this.musicFilter.frequency.setTargetAtTime(k > 0.01 ? 500 : this.menuMode ? MENU_CUTOFF : RACE_CUTOFF, t, 0.15);
   }
 
   setMenuMode(on) {
     this.menuMode = on;
     if (!this.ctx) return;
-    this.musicFilter.frequency.setTargetAtTime(on ? 1400 : RACE_CUTOFF, this.ctx.currentTime, 0.4);
-  }
-
-  playMusic(songId) {
-    this.song = SONGS[songId] || SONGS.coast;
-    this.musicOn = true;
-    if (this.ctx) this.nextTime = this.ctx.currentTime + 0.1;
-    this.step = 0;
+    this.musicFilter.frequency.setTargetAtTime(on ? MENU_CUTOFF : RACE_CUTOFF, this.ctx.currentTime, 0.4);
   }
 
   pickup(power = false) {
@@ -555,119 +528,50 @@ export class AudioEngine {
     this.amb = { src, gain: g };
   }
 
-  // --- music ------------------------------------------------------------------
+  // --- music (the songs and the synth that plays them are in music.js) ----------
+  // the menus' theme: it plays on, untouched, from the title to the car screen
+  menuMusic() { this.playMusic('menu'); }
+
+  // a race's song: it builds up during the countdown, and its first chorus drops at GO (in goIn s)
+  raceMusic(id, goIn) {
+    const song = SONGS[id] || SONGS.coast, step = 15 / song.bpm;
+    const lead = Math.max(0, Math.min(LEAD_IN, Math.floor(goIn / step / 4) * 4)); // from a beat on
+    this.playMusic(id, { from: LEAD_IN - lead, startIn: goIn - lead * step, again: true });
+  }
+
+  // the countdown goes on: GO is in goIn seconds
+  raceAim(goIn) { if (this.deck && !this.song.menu) this.deck.aim(this.ctx.currentTime + goIn); }
+
+  // work out a song's instruments ahead of time: at once, or (idle) one by one in quiet moments
+  prepareMusic(id, idle = false) {
+    const song = SONGS[id] || SONGS.coast;
+    if (!idle) { Deck.prepare(this.kit, song); return; }
+    const names = [...Deck.instruments(song)], next = () => { if (names.length) { this.kit.get(names.shift()); setTimeout(next, 60); } };
+    next();
+  }
+
+  // a song that is already playing is left alone (again: start it over)
+  playMusic(id, { from = 0, startIn = 0.1, again = false } = {}) {
+    const song = SONGS[id] || SONGS.coast;
+    if (song === this.song && !again) return;
+    this.song = song;
+    if (!this.ctx) return; // (before the first click or key press: init starts it)
+    const t = this.ctx.currentTime;
+    if (this.deck) this.deck.stop(0.7);
+    Deck.prepare(this.kit, song);
+    this.deck = new Deck(this.ctx, this.kit, song, this.musicFilter, { reverb: this.reverb, startAt: Math.max(this.ctx.currentTime + 0.05, t + startIn), from, fadeIn: this.deck ? 0.25 : 0 });
+    this.deck.setFinal(this.intensity > 0);
+  }
+
   schedule() {
-    if (!this.ctx || !this.musicOn || this.ctx.state !== 'running') return;
-    const spb = 60 / (this.song.bpm * (1 + 0.06 * this.intensity)) / 4; // 16th notes
-    if (this.nextTime < this.ctx.currentTime - 0.2) this.nextTime = this.ctx.currentTime + 0.05;
-    while (this.nextTime < this.ctx.currentTime + 0.15) {
-      this.playStep(this.step, this.nextTime, spb);
-      this.nextTime += spb;
-      this.step++;
-    }
+    if (!this.deck || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    this.deck.schedule(t + 0.18, t);
   }
 
-  playStep(step, t, spb) {
-    const s = this.song;
-    const bar = Math.floor(step / 16) % 4;
-    const i = step % 16;
-    const chord = s.chords[bar];
-    const hot = this.intensity > 0;
-    const section = hot ? 3 : Math.floor(step / 64) % 4; // variation every 4 bars (final lap: full arrangement)
-    if (i % 4 === 0) this.kick(t);
-    if (i === 4 || i === 12) this.snare(t);
-    if (hot && bar === 3 && i >= 12) this.snare(t, 0.45 + (i - 12) * 0.15); // fill into each phrase
-    if (hot && i % 2 === 0 && i % 4 !== 0) this.hat(t, 0.028);
-    if (i % 4 === 2 || (section > 1 && i % 2 === 1)) this.hat(t, i % 4 === 2 ? 0.035 : 0.018);
-    // bass: 8ths, root with a fifth / octave now and then
-    if (i % 2 === 0) this.bass(midi(s.root - 12 + chord[0] + (i === 6 ? 7 : i === 14 ? 12 : 0)), t, spb * 1.7);
-    if (i === 0) this.pad(chord.map((n) => midi(s.root + n)), t, spb * 16);
-    if (section !== 0 && i % 2 === 0) {
-      // gentle arpeggio in 8ths over the chord's four notes
-      const arp = [0, 1, 2, 3, 2, 1, 2, 3];
-      const note = s.root + 12 + chord[arp[(i / 2) % 8]] + (i >= 8 && section === 3 ? 12 : 0);
-      this.lead(midi(note), t, spb * 1.8);
-    }
-  }
-
-  kick(t) {
-    const ctx = this.ctx;
-    const o = ctx.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
-    const g = ctx.createGain();
-    o.connect(g); g.connect(this.musicFilter);
-    this.env(g, t, 0.002, 0.7, 0.26);
-    o.start(t); o.stop(t + 0.35);
-  }
-
-  snare(t, level = 1) {
-    const ctx = this.ctx;
-    const n = this.noise(false);
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 0.7;
-    const g = ctx.createGain();
-    n.connect(f); f.connect(g); g.connect(this.musicFilter); g.connect(this.reverb);
-    this.env(g, t, 0.002, 0.2 * level, 0.16);
-    n.start(t, Math.random()); n.stop(t + 0.25);
-    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 190;
-    const og = ctx.createGain();
-    o.connect(og); og.connect(this.musicFilter);
-    this.env(og, t, 0.002, 0.18, 0.09);
-    o.start(t); o.stop(t + 0.15);
-  }
-
-  hat(t, vol) {
-    const ctx = this.ctx;
-    const n = this.noise(false);
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 8000; f.Q.value = 0.8;
-    const g = ctx.createGain();
-    n.connect(f); f.connect(g); g.connect(this.musicFilter);
-    this.env(g, t, 0.001, vol * 2, 0.035);
-    n.start(t, Math.random()); n.stop(t + 0.08);
-  }
-
-  bass(freq, t, dur) {
-    const ctx = this.ctx;
-    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq;
-    const sub = ctx.createOscillator(); sub.type = 'sine'; sub.frequency.value = freq;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 1.2;
-    f.frequency.setValueAtTime(700 * this.song.bright, t); f.frequency.exponentialRampToValueAtTime(160, t + dur);
-    const g = ctx.createGain();
-    o.connect(f); sub.connect(f); f.connect(g); g.connect(this.musicFilter);
-    this.env(g, t, 0.006, 0.24, dur);
-    sub.start(t); sub.stop(t + dur + 0.05);
-    o.start(t); o.stop(t + dur + 0.05);
-  }
-
-  pad(freqs, t, dur) {
-    const ctx = this.ctx;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1100 * this.song.bright;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.04, t + dur * 0.3);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 1.05);
-    f.connect(g); g.connect(this.musicFilter); g.connect(this.reverb);
-    for (const fr of freqs) {
-      for (const det of [-7, 7]) {
-        const o = ctx.createOscillator(); o.type = det < 0 ? 'sawtooth' : 'triangle'; o.frequency.value = fr; o.detune.value = det;
-        o.connect(f);
-        o.start(t); o.stop(t + dur + 0.05);
-      }
-    }
-  }
-
-  lead(freq, t, dur) {
-    const ctx = this.ctx;
-    // soft pluck: triangle plus a quiet sine an octave up, into echo and reverb
-    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
-    const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2;
-    const g2 = ctx.createGain(); g2.gain.value = 0.3;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2000 * this.song.bright;
-    const g = ctx.createGain();
-    o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g);
-    g.connect(this.musicFilter); g.connect(this.delay); g.connect(this.reverb);
-    this.delay.delayTime.value = (60 / this.song.bpm) * 0.75;
-    this.env(g, t, 0.008, 0.07, dur);
-    o2.start(t); o2.stop(t + dur + 0.05);
-    o.start(t); o.stop(t + dur + 0.05);
+  // the browser is about to be busy (a track being built): write the next seconds of music now, so
+  // it doesn't stop meanwhile
+  bridge(sec) {
+    if (this.deck && this.ctx.state === 'running') this.deck.schedule(this.ctx.currentTime + sec, this.ctx.currentTime);
   }
 }
