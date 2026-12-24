@@ -11,14 +11,14 @@ export const HAZARD = {
 };
 
 export class RoadHazards {
-  constructor(scene, track) {
+  constructor(scene, track, { drift = 0xf4f8ff, glow = 0 } = {}) { // the colour of a 'snow' drift (sand in the desert)
     this.scene = scene;
     this.track = track;
     this.list = []; // live: { kind, s, lat, x, y, z, r, active, t, life, mesh }
     this.rockGeo = colored(new THREE.DodecahedronGeometry(1, 0), 0x8a5a3a, 0xb07a52);
     this.rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
     this.snowGeo = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-    this.snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.9 });
+    this.snowMat = new THREE.MeshStandardMaterial({ color: drift, emissive: glow, roughness: 0.9 });
   }
 
   // a boulder dropping out of the sky at (s, lat) from \`from\` (a point up on the cliff); a drift

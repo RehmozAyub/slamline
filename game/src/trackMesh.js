@@ -744,7 +744,7 @@ function buildRail(rail, style, roadMat) {
     bm.castShadow = true;
     group.add(bm);
   };
-  if (rail.kind === 'loop') {
+  if (rail.kind === 'loop' && look.towers !== false) { // (a map may hang its loop from something of its own)
     // two towers and a beam over the top, struts down to the loop
     const uTop = lead + mid / 2;
     rail.pose(uTop, 0, P);

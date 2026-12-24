@@ -60,6 +60,12 @@ export const SIGNATURES = {
     hairpin: { name: 'MELTDOWN', line: 'Too hot to handle that bend.' },
     line: { name: 'ERUPTION', line: 'Blew up right at the finish.' },
   },
+  mirage: {
+    landmark: { name: 'PICTURE PERFECT', line: 'Framed. And hung out to dry.' },
+    shortcut: { name: 'SHIFTING SANDS', line: 'The short way round. The long way down.' },
+    hairpin: { name: 'GOLD RUSH', line: 'All that glitters is broken glass.' },
+    line: { name: 'JUST A MIRAGE', line: 'The finish line was never really there.' },
+  },
   space: {
     landmark: { name: 'GATE CRASHER', line: 'Wrong way through the stargate.' },
     shortcut: { name: 'WORMHOLE', line: 'In through the wormhole, out of the race.' },

@@ -99,6 +99,28 @@ function volcanoY(x, z) {
   return VOLCANO.roadY + (2.5 * Math.sin(x * 0.006 + 0.8) + 1.8 * Math.cos(z * 0.007)) * w;
 }
 
+// MIRAGE BAY (design-size coordinates): the boulevard runs north to the great tower, over the
+// lagoon at its foot, along the corniche by the sea (north) through the big wheel, down through
+// the old town and home through the dunes (south). The wheel's loop needs a jog like MAGMA CORE's.
+export const MIRAGE = {
+  sea: -440, // the corniche's sea wall runs along this z
+  desert: 205, // south of this z the streets end and the dunes begin
+};
+const WHEEL_JOG = { x: -70, z: -372 }; // first corner of the jog (the road runs east here)
+const wheelTo = { x: WHEEL_JOG.x + LOOP_JOG.along / LAYOUT_SCALE, z: WHEEL_JOG.z + LOOP_JOG.offset / LAYOUT_SCALE };
+function mirageY(x, z) {
+  // dead flat streets, long swells through the dunes
+  let t = Math.max(0, Math.min(1, (z - MIRAGE.desert - 15) / 90));
+  t = t * t * (3 - 2 * t);
+  return t * (4.2 + 2.6 * Math.sin(x * 0.0115 + 0.6) + 1.4 * Math.cos(z * 0.012));
+}
+// a closed loop of points starting from the one nearest (x, z) instead (that's the start line)
+function startAt(points, x, z) {
+  let k = 0;
+  points.forEach((p, i) => { if (Math.hypot(p[0] - x, p[2] - z) < Math.hypot(points[k][0] - x, points[k][2] - z)) k = i; });
+  return [...points.slice(k), ...points.slice(0, k)];
+}
+
 const LAYOUTS_BASE = {
   coast: {
     width: 20,
@@ -270,6 +292,25 @@ const LAYOUTS_BASE = {
     features: [
       { type: 'loop', from: [JOG.x, JOG.z], to: [jogTo.x, jogTo.z] },
       ...VOLCANO.tunnels.map(([from, to]) => ({ type: 'tunnel', from, to, style: 'lava' })),
+    ],
+  },
+  // MIRAGE BAY: a desert megacity between the sea and the dunes
+  mirage: {
+    width: 20,
+    points: startAt(filleted(
+      [[-560, 400], [-560, -130], [-250, -130], [-250, -372], [WHEEL_JOG.x, WHEEL_JOG.z], [wheelTo.x, wheelTo.z], [470, -352],
+        [560, -120], [420, 20], [560, 190], [470, 400], [170, 300], [-150, 420]],
+      [95, 62, 60, 55, 3, 3, 80, 85, 70, 85, 100, 95, 95],
+      mirageY,
+      12,
+    ), -560, 60),
+    // over the lagoon through the fountains, the loop inside the big wheel, the covered bazaar,
+    // the wall-ride up the side of a great dune
+    features: [
+      { type: 'jump', at: [-416.8, -130.0], gap: 52, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, bridge: 14, sign: 'FOUNTAINS' },
+      { type: 'loop', from: [WHEEL_JOG.x, WHEEL_JOG.z], to: [wheelTo.x, wheelTo.z] },
+      { type: 'tunnel', from: [470.4, 81.2], to: [520.7, 142.3], style: 'bazaar' },
+      { type: 'bank', from: [-458.7, 405.0], to: [-559.6, 314.9], side: -1, angle: 1.35, look: { wall: 0xc9975e, back: 0xb98650, glow: 0xffb050, strips: false } },
     ],
   },
 };

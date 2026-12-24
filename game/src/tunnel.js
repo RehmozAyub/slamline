@@ -8,6 +8,7 @@
 //   wormhole - a tube of swirling light hanging in space (no hull: the swirl shows outside too)
 //   brick   - a brick-vaulted passage under a building (the map dresses the building round it)
 //   arcade  - a market hall: a glass and iron barrel roof on columns, open on both sides
+//   bazaar  - a covered bazaar: a sandstone vault, lit shops along both sides, star lattices above
 //   gallery - an avalanche gallery: a concrete roof against the mountain (spec.side: the mountain's
 //             side of the road, default -1), open to the valley between pillars, snow on top
 // Each is a shell along the road: the inside, the outside (a rock hull or a street-level slab)
@@ -28,6 +29,7 @@ export const TUNNEL_STYLES = {
   wormhole: { profile: 'arch', width: 4, height: 14, jitter: 0, hull: 'none', inner: 'wormhole', gutter: null, lamps: null, shade: 0.85 },
   brick: { profile: 'arch', width: 2.5, height: 9, hull: 'slab', top: 17, inner: 'brick', glow: 0xffb060, glowI: 0.5, gutter: null, lamps: 'warm', slab: 0x6e3226 },
   arcade: { profile: 'vault', width: 2.5, height: 9.5, hull: 'vault', inner: 'ironglass', glow: 0xfff0d8, glowI: 0.55, gutter: null, lamps: null, slab: 0x2a3230, pillars: 6, open: 'both', shade: 0.3 },
+  bazaar: { profile: 'arch', width: 3, height: 10.5, jitter: 0, hull: 'slab', top: 13.5, inner: 'bazaar', wrap: 1, glow: 0xffffff, glowI: 1.1, gutter: null, lamps: 'warm', slab: 0xcaa272, shade: 0.8 },
   gallery: { profile: 'gallery', width: 3, height: 8, hull: 'gallery', inner: 'concrete', gutter: null, lamps: 'warm', slab: 0xa8a49c, roof: 0xf2f5fa, pillars: 7, shade: 0.45 },
 };
 
@@ -124,6 +126,41 @@ const innerTextures = {
       grd.addColorStop(0, '#d8e8ec'); grd.addColorStop(1, '#a8c0c8');
       g.fillStyle = grd; g.fillRect(x + 5, y + 4, 118, 56);
       e.fillStyle = '#c8c0b0'; e.fillRect(x + 5, y + 4, 118, 56);
+    }
+    return { map: tex(wall), emissive: tex(glow) };
+  },
+  // a bazaar's vault, foot to foot across the texture: shops with their goods lit up at both feet,
+  // a carved band over them, stars cut through the plaster of the vault
+  bazaar() {
+    const S = 1024, wall = canvas(S), glow = canvas(S);
+    const g = wall.getContext('2d'), e = glow.getContext('2d');
+    noiseFill(g, S, [176, 134, 88], 44, 40);
+    e.fillStyle = '#000'; e.fillRect(0, 0, S, S);
+    const rand = rng(67), CLOTH = ['#c8322a', '#1f8a86', '#e8a020', '#7a3a9a', '#2a5ab0', '#d8562a'];
+    // both(f): draw at the left foot and mirrored at the right one (x runs up from the foot)
+    const both = (f) => { for (const c of [g, e]) { c.save(); f(c); c.restore(); c.save(); c.translate(S, 0); c.scale(-1, 1); f(c); c.restore(); } };
+    for (let y = 0; y < S; y += 256) {
+      const cloth = CLOTH[Math.floor(rand() * 6)], goods = Array.from({ length: 34 }, () => [30 + rand() * 128, y + 34 + rand() * 188, 3 + rand() * 7, rand()]);
+      both((c) => {
+        const lit = c === e;
+        const grd = c.createLinearGradient(20, 0, 190, 0);
+        grd.addColorStop(0, lit ? '#5a2c0a' : '#6a3c18'); grd.addColorStop(1, lit ? '#ffb858' : '#ffd890');
+        c.fillStyle = grd;
+        c.beginPath(); c.moveTo(24, y + 24); c.lineTo(150, y + 24); c.quadraticCurveTo(196, y + 60, 214, y + 128); c.quadraticCurveTo(196, y + 196, 150, y + 232); c.lineTo(24, y + 232); c.fill();
+        for (const [x, gy, r, h] of goods) { c.fillStyle = h < 0.55 ? (lit ? '#ffd060' : '#ffd24a') : lit ? '#40240c' : CLOTH[Math.floor(h * 50) % 6]; c.beginPath(); c.arc(x, gy, r, 0, 6.29); c.fill(); }
+        if (!lit) { for (let k = 0; k < 8; k++) { c.fillStyle = k % 2 ? '#f0e2c4' : cloth; c.fillRect(150, y + 16 + k * 28, 34, 28); } }
+      });
+    }
+    both((c) => {
+      if (c === e) return;
+      c.fillStyle = '#8a5a30'; c.fillRect(232, 0, 34, S);
+      c.fillStyle = '#e8c890'; for (let y = 0; y < S; y += 32) { c.beginPath(); c.moveTo(236, y + 16); c.lineTo(249, y + 2); c.lineTo(262, y + 16); c.lineTo(249, y + 30); c.fill(); }
+    });
+    const star = (c, x, y, r) => { c.beginPath(); for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, q = k % 2 ? r * 0.62 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.fill(); };
+    for (let y = 0; y < S; y += 128) for (let x = 320; x <= 704; x += 64) {
+      const r = (x / 64) % 2 ? 15 : 23;
+      g.fillStyle = '#5a3a20'; star(g, x, y + 64, r + 4);
+      for (const c of [g, e]) { c.fillStyle = c === e ? '#e89a4a' : '#ffd9a0'; star(c, x, y + 64, r); }
     }
     return { map: tex(wall), emissive: tex(glow) };
   },
@@ -320,7 +357,7 @@ export function buildTunnels(track, tunnels, overrides = {}) {
         }
         inner.push(x + rx * li, y + hi, z + rz * li);
         if (k) { const [pl, ph] = innerAt(st, hw, k - 1); along += Math.hypot(li - pl, hi - ph); }
-        inUv.push(st.profile === 'box' ? along / 8 : (k / N) * 2.5, (r * 2 * track.step) / (st.profile === 'box' ? 8 : 16));
+        inUv.push(st.profile === 'box' ? along / 8 : (k / N) * (st.wrap ?? 2.5), (r * 2 * track.step) / (st.profile === 'box' ? 8 : 16));
         let [lo, ho] = outerAt(st, hw, k, (st.top ?? 0) - y);
         lo *= flip;
         // a hill can sink toward its ends (swell) and be craggy (crag) instead of smooth
