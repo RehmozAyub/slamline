@@ -2,6 +2,7 @@
 
 One line per version, newest first. Each version links to its full release notes.
 
+- **[v3.0](https://github.com/RehmozAyub/slamline/releases/tag/v3.0)** (2026-12-25): Five new tracks, final laps that change every track, an ability for each car, six stars per track with achievements, flames, wheels and horns to earn, and the game now updates itself
 - **[v2.27](https://github.com/RehmozAyub/slamline/releases/tag/v2.27)** (2026-12-25): The same game as v3.0, first released under this number
 - **[v2.26](https://github.com/RehmozAyub/slamline/releases/tag/v2.26)** (2026-12-25): How to Play is shorter and fits on one page; it gives the right length for room codes
 - **[v2.25](https://github.com/RehmozAyub/slamline/releases/tag/v2.25)** (2026-12-24): Eight redesigned cars, each its own kind of machine; a new car select with the big wheel; new music with a song for every track; a loading screen that keeps moving
