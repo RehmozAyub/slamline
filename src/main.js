@@ -22,6 +22,7 @@ import { TouchControls } from './touch.js';
 import { setTextMirror } from './textures.js';
 import { PlayStats } from './stats.js';
 import { Feedback } from './feedback.js';
+import { Updates } from './updates.js';
 import { Recorder } from './recorder.js';
 
 // setTimeout (not rAF) so loading also progresses when the window is hidden
@@ -66,6 +67,7 @@ class Game {
     this.onlineFlow = new OnlineFlow(this);
     this.stats = new PlayStats(this);
     this.feedback = new Feedback(this);
+    this.updates = new Updates(this);
     this.recorder = new Recorder(this);
     const canvas = document.getElementById('gl');
     this.gpu = gpuName();
@@ -259,6 +261,7 @@ class Game {
     this.renderTitle();
     this.audio.menuMusic();
     this.audio.setMenuMode(true);
+    this.updates.onTitle();
   }
 
   titleItems() {
@@ -639,6 +642,8 @@ class Game {
       if (a === 'back') { if (this.onlineFlow.active) this.onlineFlow.carChosen(); else if (this.carPick === 1) this.showCars(0); else this.showTracks(); }
     } else if (st === 'howto') {
       if (a === 'confirm' || a === 'back') this.showTitle();
+    } else if (st === 'update') {
+      this.updates.onAction(a);
     } else if (st === 'feedback') {
       if (a === 'back') this.feedback.close();
     } else if (st === 'settings') {
