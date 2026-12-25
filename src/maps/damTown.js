@@ -236,7 +236,7 @@ export function damTown(env) {
     for (const g of p) g.translate(x, y, z); put(p);
     // (alpine huts up on both slopes)
     const huts = [];
-    for (const [s, l] of [[1990, -34], [2160, 30], [2330, -38], [3560, 34], [3680, -36], [3890, -40], [1840, -34], [4080, -30]]) { const q = V(s, l); if (off(q.x, q.z) > 12) huts.push({ x: q.x, y: low(q.x, q.z, 5) + 0.6, z: q.z, ry: q.heading + Math.PI / 2 + (l < 0 ? Math.PI : 0), s: 0.95 }); }
+    for (const [s, l] of [[1990, -34], [2160, 30], [2430, -36], [3560, 34], [3680, -36], [3890, -40], [1840, -34], [4080, -30]]) { const q = V(s, l); if (off(q.x, q.z) > 12) huts.push({ x: q.x, y: low(q.x, q.z, 5) + 0.6, z: q.z, ry: q.heading + Math.PI / 2 + (l < 0 ? Math.PI : 0), s: 0.95 }); }
     const hut = houseParts(0xb8ab94, 0x5a3c26, 0x6a6258, 0x9c3030); hut.solid.computeBoundingBox();
     scene.add(instanced(merge([hut.solid, box(9.2, 6, 10.2, 0x8a8274, 0, -3, 0)]), vc, huts, { receive: true }), instanced(hut.glass, glass, huts, { cast: false }));
     env.huts = huts;
@@ -245,6 +245,15 @@ export function damTown(env) {
   // --- woods, bushes, stones -------------------------------------------------------------------------------
   const free = (x, z, r) => off(x, z) > r && laneDist(x, z) > 5 && !spots.some((h) => Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9) && !taken.some(([a, b, c]) => Math.hypot(a - x, b - z) < c) && Math.hypot(x - FARM[0], z - FARM[1]) > 24 && Math.hypot(x + 222, z + 196) > 24 && !(x < -300 && x > -440 && z > 112 && z < 188) && !env.huts.some((h) => Math.hypot(h.x - x, h.z - z) < 13);
   const clearPipes = (x, z) => !(x > -575 && x < -340 && z > 175 && z < 285 && Math.abs((z - 262) * 188 + (x + 560) * 76) / 203 < 20) && Math.hypot(x + 270, z + 255) > 34 && Math.hypot(x + 245, z + 215) > 24;
+  // a brook down the cliffs on the outside of each slope road, into a pool beside it
+  const brooks = [[2330, -1], [3610, -1], [3980, -1]].map(([s, sd]) => {
+    const rows = [], q = V(s, sd * (hw + 15)), px = q.x, pz = q.z, nx = q.rx * sd, nz = q.rz * sd;
+    for (let k = 34; k >= 0; k--) { const d = k * 5, w = 2.2 + 1.8 * (1 - k / 34), wob = Math.sin(k * 0.6 + s) * 3 * (k / 34); rows.push(Array.from({ length: 5 }, (_, i) => { const o = (i / 2 - 1) * w + wob, x = px + nx * d + q.tx * o, z = pz + nz * d + q.tz * o; return [x, ground(x, z) + 0.45 + (i % 4 ? 0.35 : -0.3), z]; })); }
+    env.fall(rows);
+    taken.push([px, pz, 12], [px + nx * 25, pz + nz * 25, 10], [px + nx * 50, pz + nz * 50, 9], [px + nx * 80, pz + nz * 80, 9], [px + nx * 110, pz + nz * 110, 9]);
+    return [px, ground(px, pz) + 0.35, pz];
+  });
+  for (const [x, y, z] of brooks) { const m = new THREE.Mesh(new THREE.CircleGeometry(5.5, 18).rotateX(-Math.PI / 2).translate(x, y, z), new THREE.MeshStandardMaterial({ color: 0x4a8a94, roughness: 0.08, metalness: 0.2 })); m.receiveShadow = true; scene.add(m); }
   const steep = (x, z) => Math.hypot(ground(x + 4, z) - ground(x - 4, z), ground(x, z + 4) - ground(x, z - 4)) / 8;
   const pines = scatter(Math.round(1500 * density), rand, [-560, 620, -640, 640], (x, z) => {
     if (Math.abs(z) < 168 || !free(x, z, 9) || !clearPipes(x, z)) return null;
@@ -284,13 +293,13 @@ export function damTown(env) {
     for (const [s, l] of [[1335, 14.5], [1335, -14.5], [120, 14.5], [120, -14.5]]) {
       const q = V(s, l); p.push(turn(merge([box(0.3, 7, 0.3, 0x4a5258, -2.2, 2.5, 0), box(0.3, 7, 0.3, 0x4a5258, 2.2, 2.5, 0), box(6, 3, 0.24, 0x23282c, 0, 5.4, 0)]), q.heading, q.x, q.y, q.z));
       env.warn.push({ x: q.x, y: q.y + 7.3, z: q.z, h: q.heading, s });
-      env.board('WATER ON ROAD', s - 0.2, l, 5.4, 5.6, 2.6, { w: 512, bg: '#f2b41c', fg: '#1a1a1a', font: '900 62px Bahnschrift, "Segoe UI", sans-serif' });
+      env.board('FLOOD', s - 0.2, l, 5.4, 5.6, 2.6, { w: 512, bg: '#f2b41c', fg: '#1a1a1a', font: '900 158px Bahnschrift, "Segoe UI", sans-serif' });
     }
     // the town is having its fete: a banner over the road, bunting along it
     for (const sd of [-1, 1]) { const q = V(238, sd * 12.6); p.push(tube(0.3, 0.24, 13, 0xe8e0d0, q.x, q.y + 5, q.z, 8)); }
     put(p);
-    env.board('100 YEARS WITHOUT A CRACK', 238, 0, 9.4, 24.6, 2.8, { w: 1536, bg: '#b8232a', fg: '#fff6e0', font: '900 62px Bahnschrift, "Segoe UI", sans-serif' });
-    env.board('DAYS SINCE LAST LEAK: 0', 912, 17, 4.6, 11, 2.6, { bg: '#f4efe2', fg: '#22303a', font: '900 70px Bahnschrift, "Segoe UI", sans-serif' });
+    env.board('100 YEARS WITHOUT A CRACK', 238, 0, 9.4, 24.6, 2.8, { w: 1536, bg: '#b8232a', fg: '#fff6e0', font: '900 96px Bahnschrift, "Segoe UI", sans-serif' });
+    env.board('DAYS SINCE LAST LEAK: 0', 905, 17.5, 4.6, 10, 2.4, { bg: '#f4efe2', fg: '#22303a', font: '900 70px Bahnschrift, "Segoe UI", sans-serif' });
     const flags = [], COL = [0xd8323a, 0xf4c430, 0x2f7fc4, 0xf6f0e2, 0x3f9a54];
     for (let s = 20; s < 400; s += 38) if (Math.abs(s - 238) > 20) for (let k = 0; k <= 22; k++) { const f = k / 11 - 1, q = V(s + f * 3, f * 13), g = new THREE.BufferGeometry(), y = q.y + 8.4 + f * f * 2.6; g.setAttribute('position', new THREE.Float32BufferAttribute([q.x + q.rx * 0.45, y, q.z + q.rz * 0.45, q.x - q.rx * 0.45, y, q.z - q.rz * 0.45, q.x, y - 1.1, q.z], 3)); g.computeVertexNormals(); flags.push(colored(g, COL[k % 5])); }
     const fm = mesh(merge(flags), new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }), scene, false);

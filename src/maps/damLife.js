@@ -42,7 +42,7 @@ function rescueHelicopter() {
 export function damLife(env) {
   const { scene, track, rand, density, ground, level, town, bed, crest, sMid, at } = env, { vc, steel, free, off, houses } = town;
   const hw = track.halfWidth, V = (s, l) => track.pointAt(track.wrapS(s), l, {});
-  const float = (x, z, rest, draft = 0) => { const l = level(x, z) - draft; return l > rest ? { y: l, on: smooth(0, 0.5, l - rest) } : { y: rest, on: 0 }; };
+  const F = { y: 0, on: 0 }, float = (x, z, rest, draft = 0) => { const l = level(x, z) - draft; F.y = Math.max(l, rest); F.on = l > rest ? smooth(0, 0.5, l - rest) : 0; return F; };
   const many = (n) => Math.max(3, Math.round(n * (0.4 + 0.6 * density)));
 
   // --- people: by the road and in the lanes, later on the roofs ----------------------------------------
@@ -67,7 +67,7 @@ export function damLife(env) {
   const herd = [];
   for (const [box4, n, dz] of [[[-160, 110, -206, -178], 12, -52], [[-190, 40, 268, 330], 12, 22], [[110, 170, 230, 330], 6, 26]]) for (const q of scatter(many(n), rand, box4, (x, z) => (free(x, z, 7) ? { x, z } : null))) {
     let k = 1; while (k > 0 && !free(q.x + 14 * k, q.z + dz * k, 6)) k -= 0.25;
-    herd.push({ ...q, bx: q.x + 14 * Math.max(0, k), bz: q.z + dz * Math.max(0, k), ry: rand() * 6.3, late: rand() * 9, ph: rand() * 6 });
+    herd.push({ ...q, bx: q.x + 14 * Math.max(0, k), bz: q.z + dz * Math.max(0, k), y: ground(q.x, q.z), by: ground(q.x + 14 * Math.max(0, k), q.z + dz * Math.max(0, k)), ry: rand() * 6.3, late: rand() * 9, ph: rand() * 6 });
   }
   const cows = crowd(scene, cowGeo(), vc, herd.length);
 
@@ -76,7 +76,7 @@ export function damLife(env) {
   tractor.add(new THREE.Mesh(merge([box(1.5, 1.3, 3.4, 0x2f8a3a, 0, 1.6, 0.8), box(1.9, 0.25, 1.9, 0x2f8a3a, 0, 3.4, -0.9), box(1.6, 1.4, 1.5, 0x26323c, 0, 2.6, -0.9), tube(0.1, 0.1, 1.5, 0x30343a, 0.5, 2.9, 1.8, 6), box(2.6, 0.3, 4.4, 0x8a5a30, 0, 1.2, -5), box(2.3, 1.6, 3.9, 0xd8b848, 0, 2.1, -5)]), vc));
   for (const [x, y, z, r] of [[-1.1, 1, -0.9, 1], [1.1, 1, -0.9, 1], [-0.95, 0.6, 1.9, 0.6], [0.95, 0.6, 1.9, 0.6], [-1.4, 0.55, -5.4, 0.55], [1.4, 0.55, -5.4, 0.55]]) { const w = new THREE.Mesh(merge([colored(new THREE.CylinderGeometry(r, r, 0.45, 14).rotateZ(Math.PI / 2), 0x1a1a1c), colored(new THREE.CylinderGeometry(r * 0.5, r * 0.5, 0.48, 8).rotateZ(Math.PI / 2), 0xe8c030)]), vc); w.position.set(x, y, z); tractor.add(w); wheels.push(w); }
   scene.add(tractor);
-  const drive = (t, t2) => { const k = smooth(0, 14, t2), a = t * 0.16; return [lerp(66 + Math.cos(a) * 46, 40, k), lerp(-74 + Math.sin(a) * 15, -128, k)]; };
+  const drive = (t, t2, out) => { const k = smooth(0, 14, t2), a = t * 0.16; out[0] = lerp(66 + Math.cos(a) * 46, 40, k); out[1] = lerp(-74 + Math.sin(a) * 15, -128, k); return out; }, D0 = [0, 0], D1 = [0, 0], CP = [0, 0, 0], SP = [0, 0, 0];
 
   // --- loose things: in the river (they come out of the spillway's mist and pass) and lying about ----------------
   const wood = [box(1, 1, 1, 0x9a6a3c), box(1.06, 0.14, 1.06, 0x6a4424, 0, 0.4, 0), box(1.06, 0.14, 1.06, 0x6a4424, 0, -0.4, 0)];
@@ -130,7 +130,7 @@ export function damLife(env) {
     const m = new THREE.Mesh(merge(p), vc); m.castShadow = true; scene.add(m);
     for (const s of [-1, 1]) { const c = new THREE.Group(), k = new THREE.Mesh(merge([box(3.2, 2.8, 4.6, s > 0 ? 0xd8323a : 0x2f7fc4, 0, -5.6, 0), box(3.26, 1.1, 4.66, 0x20303c, 0, -5.1, 0), box(0.2, 4, 0.2, 0x3a4248, 0, -2.2, 0), box(0.6, 0.5, 2, 0x3a4248, 0, 0, 0)]), vc); k.castShadow = true; c.add(k); scene.add(c); cabins.push({ c, s }); }
   }
-  function cableAt(t, o) { const { a, b } = wire; return [lerp(a[0], b[0], t) + o, lerp(a[1], b[1], t) - 18 * 4 * t * (1 - t), lerp(a[2], b[2], t)]; }
+  function cableAt(t, o, out = []) { const { a, b } = wire; out[0] = lerp(a[0], b[0], t) + o; out[1] = lerp(a[1], b[1], t) - 18 * 4 * t * (1 - t); out[2] = lerp(a[2], b[2], t); return out; }
 
   // --- sirens, warning lamps ------------------------------------------------------------------------------------------------
   const lampMat = new THREE.MeshBasicMaterial({ color: 0x55210c }), amber = new THREE.MeshBasicMaterial({ color: 0x5a3c08 });
@@ -166,7 +166,6 @@ export function damLife(env) {
   scene.add(heli.g, rope, saved);
   const hover = [env.church.x, env.church.ridge + 24, env.church.z + 2];
 
-  const q = {}, st = { cars: 0 };
   let crossed = new WeakMap();
   return {
     reset() { crossed = new WeakMap(); },
@@ -193,10 +192,11 @@ export function damLife(env) {
       people.instanceMatrix.needsUpdate = true;
       herd.forEach((c, i) => {
         const u = t2 < 0 ? 0 : smooth(0, 1, (t2 - c.late) / 22), walk = u > 0 && u < 1, x = lerp(c.x, c.bx, u), z = lerp(c.z, c.bz, u);
-        cows.set(i, x, (ground(x, z) ?? 0) + (walk ? Math.abs(Math.sin(time * 5 + c.ph)) * 0.12 : 0), z, walk ? Math.atan2(c.bx - c.x, c.bz - c.z) : c.ry + Math.sin(time * 0.13 + c.ph) * 0.5, walk ? 0 : Math.max(0, Math.sin(time * 0.4 + c.ph)) * 0.1, 0, 1.15);
+        cows.set(i, x, (walk ? ground(x, z) : u ? c.by : c.y) + (walk ? Math.abs(Math.sin(time * 5 + c.ph)) * 0.12 : 0), z, walk ? Math.atan2(c.bx - c.x, c.bz - c.z) : c.ry + Math.sin(time * 0.13 + c.ph) * 0.5, walk ? 0 : Math.max(0, Math.sin(time * 0.4 + c.ph)) * 0.1, 0, 1.15);
       });
       cows.instanceMatrix.needsUpdate = true;
-      const [tx, tz] = drive(time, t2), [nx, nz] = drive(time + 0.12, t2 < 0 ? t2 : t2 + 0.12), mv = Math.hypot(nx - tx, nz - tz) / 0.12;
+      drive(time, t2, D0); drive(time + 0.12, t2 < 0 ? t2 : t2 + 0.12, D1);
+      const tx = D0[0], tz = D0[1], nx = D1[0], nz = D1[1], mv = Math.hypot(nx - tx, nz - tz) / 0.12;
       tractor.position.set(tx, ground(tx, tz), tz);
       if (mv > 0.05 && t2 < 13) tractor.rotation.y = Math.atan2(nx - tx, nz - tz);
       for (const w of wheels) w.rotation.x += mv * dt;
@@ -222,7 +222,7 @@ export function damLife(env) {
         m.instanceMatrix.needsUpdate = true;
       }
       for (let i = 0; i < 14; i++) {
-        const f = i < 7 ? 0 : 1, k = i % 7, a = time * 0.05 + f * 2.4 - k * 0.022, x0 = [-300, 40][f] + Math.sin(a) * [90, 70][f], z0 = riverZ(x0) + Math.sin(a * 3.1) * 5 + (f ? -1 : -1) * (t2 > 0 ? 22 * flood.wet : 0) - (f ? 0 : 20 * g3(x0)), dir = Math.cos(a) >= 0 ? 1 : -1;
+        const f = i < 7 ? 0 : 1, k = i % 7, a = time * 0.05 + f * 2.4 - k * 0.022, x0 = [-300, 40][f] + Math.sin(a) * [90, 70][f], z0 = riverZ(x0) + Math.sin(a * 3.1) * 5 - (t2 > 0 ? 22 * flood.wet : 0) - (f ? 0 : 20 * g3(x0)), dir = Math.cos(a) >= 0 ? 1 : -1;
         ducks.set(i, x0, level(x0, z0) + Math.sin(time * 2 + i) * 0.05, z0 + (k ? Math.sin(k * 2.1) * 0.7 : 0), (dir * Math.PI) / 2, 0, 0, k ? 0.72 : 1.35);
       }
       ducks.instanceMatrix.needsUpdate = true;
@@ -233,7 +233,7 @@ export function damLife(env) {
       else { cb.position.set(bx, lerp(4.4, level(bx, riverZ(bx)) - 0.6, smooth(0, 1.2, hit)) + Math.sin(time * 1.1) * 0.25, lerp(zb, riverZ(bx) - 6, smooth(0, 6, hit))); cb.rotation.set(Math.sin(time * 0.7) * 0.03, 1.25 * smooth(0, 9, hit), smooth(0, 1.5, hit) * (0.16 + Math.sin(time * 0.9) * 0.05)); }
       wheel.rotation.x -= dt * (t2 < 0 ? 0.7 : t3 > 0 && fx > MILL[0] ? 4.2 : 1.8);
 
-      for (const { c, s } of cabins) { const t = 0.5 + s * 0.47 * Math.sin(time * 0.045), p = cableAt(t, s * 3.4); c.position.set(p[0], p[1], p[2]); c.rotation.x = Math.sin(time * 1.1 + s) * (0.03 + 0.12 * state.storm); c.rotation.z = Math.sin(time * 0.8 + s * 2) * (0.02 + 0.12 * state.storm); }
+      for (const { c, s } of cabins) { const t = 0.5 + s * 0.47 * Math.sin(time * 0.045), p = cableAt(t, s * 3.4, CP); c.position.set(p[0], p[1], p[2]); c.rotation.x = Math.sin(time * 1.1 + s) * (0.03 + 0.12 * state.storm); c.rotation.z = Math.sin(time * 0.8 + s * 2) * (0.02 + 0.12 * state.storm); }
 
       // sirens and lamps
       const alarm = smooth(0, 1.2, t2), blink = Math.sin(time * 7) > 0 ? 1 : 0;
@@ -241,7 +241,7 @@ export function damLife(env) {
       if (beams.visible) { lampList.forEach((p, i) => { for (const k of [0, 1]) beams.set(i * 2 + k, p.x, p.y, p.z, time * 3.6 + i + k * Math.PI); }); beams.instanceMatrix.needsUpdate = true; }
       amber.color.setRGB(0.35 + alarm * blink * 6, 0.2 + alarm * blink * 3, 0.03);
       sparks.forEach((s, i) => { s.u.uTime.value = time; s.u.uPx.value = innerHeight * 0.9; const w = Math.sin(time * (1.3 + i * 0.4) + i * 2) * Math.sin(time * 0.7 + i); s.u.uAmt.value = i === 0 ? state.gloom * (w > 0.1 ? 1 : 0) : state.storm * (w > 0 ? 1 : 0); });
-      bow.material.uniforms.uK.value = 0.34 * (1 - state.gloom) + (t2 >= 0 ? 0.3 * (1 - state.storm) * smooth(1, 5, t2) : 0) * state.gloom;
+      bow.material.uniforms.uK.value = 0.26 * (1 - state.gloom) + (t2 >= 0 ? 0.2 * (1 - state.storm) * smooth(1, 5, t2) : 0) * state.gloom;
 
       for (let i = 0; i < 18; i++) {
         const a = time * (0.16 + (i % 5) * 0.012) + i * 0.7, r = 46 + (i % 6) * 12 + 120 * state.storm, x = -640 + Math.cos(a) * r, z = Math.sin(a) * r * 1.2;
@@ -250,7 +250,7 @@ export function damLife(env) {
       birds.instanceMatrix.needsUpdate = true;
       sails.forEach(([u, a, i]) => {
         // the nearest one is drawn to the breach and hangs there
-        const pull = i ? 0 : smooth(2, 20, tb), p = at(lerp(u, 14, pull), lerp(a, -21, pull) + Math.sin(time * 0.06 + i) * 9 * (1 - pull), 0);
+        const pull = i ? 0 : smooth(2, 20, tb), p = at(lerp(u, 14, pull), lerp(a, -21, pull) + Math.sin(time * 0.06 + i) * 9 * (1 - pull), 0, SP);
         boats.set(i, p[0], lakeY - 5.5 * pull + Math.sin(time * 1.1 + i) * 0.12, p[2], i * 1.1 + time * 0.02 * (1 - pull) + pull, 0.3 * pull, Math.sin(time * 0.8 + i) * 0.06 + pull * 0.35);
       });
       boats.instanceMatrix.needsUpdate = true;
