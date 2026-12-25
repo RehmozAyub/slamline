@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { colored, merge, scatter } from '../scenery.js';
 import { DAM, LEVEL, riverZ } from './dam.data.js';
-import { smooth, spray, waveX, WAVE_SPEED, FROM } from './damWater.js';
+import { smooth, spray, waveX, frontAt, WAVE_SPEED, FROM } from './damWater.js';
 import { box, tube, HOUSE_RIDGE, CHURCH, MILL, COVERED } from './damTown.js';
 
 const O = new THREE.Object3D();
@@ -87,13 +87,22 @@ export function damLife(env) {
     merge([box(1.9, 3.2, 1.9, 0x8a5a34, 0, 0.6, 0), box(2.3, 0.2, 2.5, 0x5a3a24, 0, 2.3, 0), box(1.2, 2.3, 0.1, 0x6a4024, 0, 0.5, 0.98), box(0.3, 0.3, 0.12, 0x1a1a1a, 0, 1.3, 1)]), // (somebody's privy)
   ];
   const drifters = KINDS.map((g, k) => { const n = [8, 7, 7, 6, 1][k], m = crowd(scene, g, vc, n); m.list = Array.from({ length: n }, () => ({ off: (rand() - 0.5) * 34, from: rand(), v: 7 + rand() * 3, ph: rand() * 6, spin: (rand() - 0.5) * 0.5 })); return m; });
+  // what the wave tears along: whole trees, sheds, boats, cars, tumbling in its face and behind it
+  const tree = merge([tube(0.5, 0.3, 9, 0x5a4630, 0, 0, 0, 6), ...[[0, 5.4, 0, 2.6], [1.4, 4.2, 0.8, 1.9], [-1.4, 4.6, -0.7, 2]].map(([x, y, z, r]) => colored(new THREE.IcosahedronGeometry(r, 0).translate(x, y, z), 0x3c5a26, 0x6f8a3c)), ...[0, 1, 2].map((k) => box(0.24, 2.4, 0.24, 0x4a3826).rotateZ(1.1).rotateY(k * 2.1).translate(Math.cos(k * 2.1) * -1, -4.6, Math.sin(k * 2.1)))]).rotateX(Math.PI / 2);
+  const shed = merge([box(4.4, 3.4, 5.4, 0x8a5a34, 0, 0, 0), ...[-1, 1].map((s) => colored(new THREE.BoxGeometry(3.2, 0.25, 6.2).rotateZ(-s * 0.6).translate(s * 1.3, 2.4, 0), 0x7a3a2a)), box(1.4, 2.4, 0.1, 0x4a2e18, 0, -0.4, 2.74)]);
+  const torn = [[tree, 15], [shed, 5], [rowboatGeo().scale(1.35, 1.35, 1.35), 6], [carGeo().scale(1.15, 1.15, 1.15), 7]].map(([g, n], k) => { const m = crowd(scene, g, vc, many(n)); m.list = Array.from({ length: m.count }, (_, i) => ({ z: ((i + rand()) / m.count * 2 - 1) * 74, lag: rand() < 0.55 ? -3 + rand() * 9 : 10 + rand() * 90, ph: rand() * 6.3, v: 0.6 + rand() * 1.1 })); if (k === 3) m.list.forEach((_, i) => m.setColorAt(i, new THREE.Color([0xd8e0e8, 0xd84a3a, 0x3a6aa8, 0xe8c860][i % 4]))); return m; });
+  // (a camp site in the meadow by the south road)
+  const vanGeo = merge([box(2.4, 2.2, 5.2, 0xf4f0e6, 0, 1.6, 0), box(2.46, 0.5, 5.26, 0xffffff, 0, 1.2, 0), box(2.5, 0.8, 1.6, 0x2c3a48, 0, 2, 0.8), box(0.14, 0.14, 1.6, 0x4a5258, 0, 0.7, 3.2), ...[-1, 1].map((s) => colored(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 10).rotateZ(Math.PI / 2).translate(s * 1.1, 0.4, -0.2), 0x1a1a1c))]);
   const RUN = 1500;
   const rests = [], rest = (kind, x, z, ry, lift, draft, go = 0) => { if (off(x, z) > 3) rests.push({ kind, x, z, ry, y: ground(x, z) + lift, lift, draft: draft - lift, go, ph: rand() * 6 }); };
   for (let i = 0; i < 4; i++) rest(0, -292 + i * 15, riverZ(-292 + i * 15) - 21 - rand() * 2, 1.5 + rand() * 0.4, 0.1, 0.25, 6);
   rest(0, -74, 142, 0.7, 0.1, 0.25, 8); rest(0, -196, 128, 2.2, 0.1, 0.25, 8);
   for (let i = 0; i < 14; i++) { const h = houses[(i * 7) % houses.length], d = 7.4, x = h.x + Math.cos(h.ry) * d + Math.sin(h.ry) * 4, z = h.z - Math.sin(h.ry) * d + Math.cos(h.ry) * 4; if (!houses.some((q) => q !== h && Math.hypot(q.x - x, q.z - z) < 7.5)) rest(1, x, z, h.ry, 0, 0.75, 10); }
   for (let i = 0; i < 16; i++) { const x = -20 + rand() * 180, z = i % 2 ? 72 + rand() * 40 : -100 + rand() * 40; if (free(x, z, 6)) rest(2, x, z, rand() * 3, 0.95, 0.4, 22); }
-  const restMesh = [[rowboatGeo(), vc], [carGeo(), vc], [KINDS[3], vc]].map(([g, m], k) => { const list = rests.filter((r) => r.kind === k), q = crowd(scene, g, m, Math.max(1, list.length)); q.list = list; if (!list.length) q.visible = false; if (k === 1) list.forEach((_, i) => q.setColorAt(i, c3.set([0xd8e0e8, 0xd84a3a, 0x3a6aa8, 0xe8c860, 0x4a8a5a][i % 5]))); return q; });
+  for (const [x0, x1, z0, z1, n] of [[-40, 170, 88, 128, 16], [-20, 190, -122, -84, 12]]) for (let i = 0; i < n; i++) { const x = x0 + ((x1 - x0) * (i + 0.5)) / n, z = z0 + (z1 - z0) * (i % 2 ? 0.2 : 0.85) + rand() * 5; if (free(x, z, 6)) rest(3, x, z, 0.4 * (rand() - 0.5) + (i % 2 ? 1.4 : -1.6), 0, 0.85, 5 + rand() * 9); }
+  for (const [s, l] of [[1375, -19], [1430, -20], [1500, -21], [1290, -24], [4340, 24], [4395, 22], [30, -24], [95, -23], [4235, 26]]) { const p = V(s, l); rest(4, p.x, p.z, p.heading + rand(), 0.6, 0.35, 7); }
+  const restMesh = [[rowboatGeo(), vc], [carGeo(), vc], [KINDS[3], vc], [vanGeo, vc], [merge([0, 1, 2].map((k) => colored(new THREE.CylinderGeometry(0.5, 0.56, 9, 8).rotateX(Math.PI / 2).translate((k - 1) * 1.1, (k % 2) * 0.1, 0), k % 2 ? 0x7a5530 : 0x8a6238)).concat([box(3.6, 0.2, 0.4, 0x4a3826, 0, 0.55, 2.6), box(3.6, 0.2, 0.4, 0x4a3826, 0, 0.55, -2.6)])), vc]].map(([g, m], k) => { const list = rests.filter((r) => r.kind === k), q = crowd(scene, g, m, Math.max(1, list.length)); q.list = list; if (!list.length) q.visible = false; if (k === 3) list.forEach((_, i) => q.setColorAt(i, c3.set([0xffffff, 0xf4e0a8, 0xb8dcd4, 0xf4c0b0][i % 4])));
+    if (k === 1) list.forEach((_, i) => q.setColorAt(i, c3.set([0xd8e0e8, 0xd84a3a, 0x3a6aa8, 0xe8c860, 0x4a8a5a][i % 5]))); return q; });
 
   // --- ducks: two families, wherever the water is ---------------------------------------------------------------
   const ducks = crowd(scene, duckGeo(), vc, 14, false);
@@ -184,7 +193,8 @@ export function damLife(env) {
     update(dt, time, camera, focus, { flood, tb, state, light, lakeY }) {
       const t2 = flood.t2, t3 = flood.t3, broke = state.tBreak, fx = waveX(t3), g3 = (x) => smooth(0, 26, fx - x);
       // people: cheering, then up to the roofs, waving for help
-      folk.forEach((p, i) => {
+      people.visible = !focus || (focus.y < 60 && focus.x < 330); // (too small to see from up the slopes)
+      if (people.visible) folk.forEach((p, i) => {
         const u = Math.max(0, Math.min(1, ((p.early ? t2 : broke) - p.late * 0.6) / 4.6)), run = smooth(0, 0.62, u), climb = smooth(0.6, 1, u), x = lerp(p.a[0], p.b[0], run), z = lerp(p.a[2], p.b[2], run);
         const near = focus && Math.abs(p.a[0] - focus.x) < 60 && Math.abs(p.a[2] - focus.z) < 60, hop = (u > 0 && u < 1 ? 0.22 : near || u >= 1 ? 0.3 : 0.05) * Math.abs(Math.sin(time * (near ? 9 : 5) + p.ph));
         const y = u > 0 && u < 1 && p.b !== p.a ? lerp(Math.max(p.a[1], lerp(p.a[1], ground(x, z) ?? p.a[1], run)), p.b[1], climb) : u >= 1 ? p.b[1] : p.a[1];
@@ -212,6 +222,11 @@ export function damLife(env) {
           m.set(i, x, level(x, z) - 0.1 + Math.sin(time * 1.7 + d.ph) * 0.2, z, d.ph + time * d.spin, Math.sin(time * 1.3 + d.ph) * 0.2, Math.sin(time * 1.1 + d.ph * 2) * 0.18);
         });
         m.instanceMatrix.needsUpdate = true;
+      }
+      const rush = t3 > 0.6 && fx < 1250;
+      for (const m of torn) {
+        m.visible = rush;
+        if (rush) { m.list.forEach((d, i) => { const x = fx - d.lag - (d.lag > 9 ? t3 * d.v * 3 : 0), rz = riverZ(x), top = d.lag < 9 ? frontAt(d.z) * (0.55 + 0.4 * Math.sin(time * 1.9 * d.v + d.ph)) : 0.4, y = level(x, rz + d.z) + top * smooth(0.6, 2.4, t3) * smooth(1080, 800, fx), w = d.lag < 9 ? 1 : 0.16; m.set(i, x, y, rz + d.z, d.ph + time * 0.5 * d.v * w, w * (time * d.v + d.ph) + Math.sin(time + d.ph) * 0.2, Math.sin(time * 1.3 + d.ph) * 0.4 * w + 0.1); }); m.instanceMatrix.needsUpdate = true; }
       }
       // what lay about: lifts off where it is, drifts a little way, bobs
       for (const m of restMesh) {
@@ -251,7 +266,7 @@ export function damLife(env) {
       birds.instanceMatrix.needsUpdate = true;
       sails.forEach(([u, a, i]) => {
         // the nearest one is drawn to the breach and hangs there
-        const pull = i ? 0 : smooth(2, 20, tb), p = at(lerp(u, 14, pull), lerp(a, -21, pull) + Math.sin(time * 0.06 + i) * 9 * (1 - pull), 0, SP);
+        const pull = i ? 0 : smooth(2, 20, tb), p = at(lerp(u, env.B + 14, pull), lerp(a, -21, pull) + Math.sin(time * 0.06 + i) * 9 * (1 - pull), 0, SP);
         boats.set(i, p[0], lakeY - 5.5 * pull + Math.sin(time * 1.1 + i) * 0.12, p[2], i * 1.1 + time * 0.02 * (1 - pull) + pull, 0.3 * pull, Math.sin(time * 0.8 + i) * 0.06 + pull * 0.35);
       });
       boats.instanceMatrix.needsUpdate = true;
