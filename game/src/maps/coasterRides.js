@@ -266,10 +266,16 @@ export function clownGate(K, p, w = 14.2) {
   const parts = [colored(new THREE.ExtrudeGeometry(face, { depth: 7, bevelEnabled: true, bevelSize: 2.2, bevelThickness: 2.4, bevelSegments: 4, curveSegments: 20 }).translate(0, 0, -3.5), SKIN)];
   const lip = new THREE.CatmullRomCurve3([[-w - 1.6, -1], [-w - 1.9, 6], [-w * 0.86, 13.6], [-6.5, 15.6], [0, 15], [6.5, 15.6], [w * 0.86, 13.6], [w + 1.9, 6], [w + 1.6, -1]].map(([x, y]) => new THREE.Vector3(x, y, -6)));
   parts.push(colored(new THREE.TubeGeometry(lip, 50, 1.6, 8), RED));
-  for (let k = -5; k <= 5; k++) { const x = k * 2.35; parts.push(box(2.1, 2.9, 1.6, x, 13.6 - Math.abs(k) * 0.05, -4.6, WHITE)); } // teeth
-  parts.push(ball(4.6, 0, 21.4, -8.4, 0xff1e2e, 20), ball(5, -17, 15.5, -5.2, 0xff9aa8, 14, 1, 1, 0.4), ball(5, 17, 15.5, -5.2, 0xff9aa8, 14, 1, 1, 0.4));
+  // the corners of the grin, curling up over the cheeks
   for (const sd of [-1, 1]) {
-    parts.push(ball(6.4, sd * 9.6, 30.5, -4.2, WHITE, 18, 1, 1.2, 0.55), colored(new THREE.TorusGeometry(7, 0.9, 6, 18, 1.9).rotateZ(0.62).scale(1, 1.25, 1).translate(sd * 9.6, 31.5, -7.4), 0x2a50e8)); // eyes and brows
+    const grin = new THREE.CatmullRomCurve3([[w + 1.4, 3], [w + 4.2, 4.4], [w + 7.6, 8.4], [w + 9.4, 14], [w + 9.2, 19]].map(([x, y], i) => new THREE.Vector3(sd * x, y, -5.8 + i * 0.35)));
+    parts.push(colored(new THREE.TubeGeometry(grin, 20, 1.25, 8), RED), ball(1.7, sd * (w + 9.2), 19.4, -4.4, RED, 10));
+    for (let k = 1; k <= 16; k++) { const c = grin.getPoint(k / 16); b.add(c.x, c.y, c.z - 1.6, k % 2 ? 0xffd070 : 0xffffff, { ph: k / 7, size: 0.5, rate: 1.3 }); }
+  }
+  for (let k = -5; k <= 5; k++) { const x = k * 2.35; parts.push(box(2.1, 2.9, 1.6, x, 13.6 - Math.abs(k) * 0.05, -4.6, WHITE)); } // teeth
+  parts.push(ball(4.6, 0, 21.4, -8.4, 0xff1e2e, 20), ball(4.6, -16.6, 17.5, -5.2, 0xff9aa8, 14, 1, 1, 0.4), ball(4.6, 16.6, 17.5, -5.2, 0xff9aa8, 14, 1, 1, 0.4));
+  for (const sd of [-1, 1]) {
+    parts.push(ball(8, sd * 9.8, 30.8, -3.6, 0x58bcf4, 18, 1, 1.12, 0.45), ball(6.4, sd * 9.6, 30.5, -4.2, WHITE, 18, 1, 1.2, 0.55), colored(new THREE.TorusGeometry(7, 0.9, 6, 18, 1.9).rotateZ(0.62).scale(1, 1.25, 1).translate(sd * 9.6, 31.5, -7.4), 0x2a50e8)); // eyes and brows
     parts.push(colored(new THREE.ConeGeometry(2.4, 7.5, 4).rotateZ(Math.PI).translate(sd * 9.6, 20.6, -5.4), 0x2a50e8)); // the painted tears
     for (const [hx, hy, r] of [[27, 32, 7.6], [31, 24, 7], [30, 15, 6], [24, 39, 6.4], [35, 30, 5.4]]) parts.push(ball(r, sd * hx, hy, 1, hx % 2 ? 0xff7a1e : 0xff9a2e, 12)); // hair
   }

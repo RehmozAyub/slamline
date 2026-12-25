@@ -182,10 +182,12 @@ export function hauntedHouse({ scene, track, tunnel, K, top, free, U }) {
   for (let k = 0; k < 4; k++) sk.push(box(0.95 - k * 0.12, 0.09, 0.42, 0, 2.05 - k * 0.24, 0, bone));
   for (const sd of [-1, 1]) sk.push(bar([sd * 0.45, 2.1, 0], [sd * 1.05, 2.5, 0.3], 0.07, bone, 4), bar([sd * 1.05, 2.5, 0.3], [sd * 0.95, 3.2, 0.5], 0.07, bone, 4), bar([sd * 0.25, 1, 0], [sd * 0.3, 0, 0], 0.08, bone, 4), ball(0.12, sd * 0.16, 2.75, 0.36, 0x101010, 5));
   // lanterns under the ceiling, green and violet by turns, and what else hangs there: spiders on threads
-  const hang = [], webs = [], S8 = [ball(0.75, 0, 0, -0.5, 0x2a1c3c, 10, 1, 0.8, 1.2), ball(0.42, 0, 0, 0.55, 0x3a2850, 8), cyl(0.03, 0.03, 9, 0, 4.9, 0, 0xd8d8f0, 3)];
+  const hang = [], webs = [], beams = [], S8 = [ball(0.75, 0, 0, -0.5, 0x2a1c3c, 10, 1, 0.8, 1.2), ball(0.42, 0, 0, 0.55, 0x3a2850, 8), cyl(0.03, 0.03, 9, 0, 4.9, 0, 0xd8d8f0, 3)];
   for (const sd of [-1, 1]) { S8.push(ball(0.13, sd * 0.17, 0.12, 0.92, 0x9dff5a, 5)); for (let k = 0; k < 4; k++) { const z = 0.7 - k * 0.42; S8.push(bar([sd * 0.4, 0, z * 0.4], [sd * 1.3, 0.8, z * 1.5], 0.06, 0x2a1c3c, 4), bar([sd * 1.3, 0.8, z * 1.5], [sd * 1.9, -0.7, z * 2.2], 0.05, 0x2a1c3c, 4)); } }
   for (let s = a + 8, k = 0; s < z1 - 4; s += 9, k++) { track.pointAt(s, k % 2 ? 5.5 : -5.5, P); hang.push({ x: P.x, y: P.y + 8.6, z: P.z, ry: P.heading, color: k % 2 ? 0x8dff4a : 0xb070ff }); if (k % 3 === 1) webs.push({ x: P.x - P.rx * (k % 2 ? 5.5 : -5.5), y: P.y + 6.4, z: P.z - P.rz * (k % 2 ? 5.5 : -5.5), ry: P.heading + Math.PI }); }
   scene.add(instanced(merge([cyl(0.5, 0.36, 1.1, 0, 0, 0, 0xffffff, 8), ball(0.3, 0, -0.75, 0, 0xffffff, 6)]), K.lamp, hang, { cast: false }), instanced(merge([cyl(0.62, 0.62, 0.16, 0, 0.6, 0, 0x1a1428, 8), cyl(0.05, 0.05, 1.6, 0, 1.3, 0, 0x1a1428, 4)]), K.paint, hang, { cast: false }));
+  for (let s = a + 3.5; s < z1 - 2; s += 9) { track.pointAt(s, 0, P); beams.push({ x: P.x, y: P.y + 9.9, z: P.z, ry: P.heading }); }
+  scene.add(instanced(merge([box(hw * 2 + 6, 0.6, 0.9, 0, 0, 0, 0x7a4ac0), ...[-1, 1].map((sd) => bar([sd * (hw + 3), -3.4, 0], [sd * (hw - 1.4), 0, 0], 0.32, 0x7a4ac0, 5))]), K.paint, beams, { cast: false }));
   const glare = new THREE.Mesh(merge(hang.flatMap((h) => { const c = new THREE.PlaneGeometry(15, 15).rotateX(-Math.PI / 2); return [colored(c.clone().translate(h.x, h.y - 8.2, h.z), h.color), colored(c.translate(h.x, h.y + 0.9, h.z), h.color)]; })), new THREE.MeshBasicMaterial({ vertexColors: true, map: softTexture(true), transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   glare.renderOrder = 2;
   const spiders = new THREE.InstancedMesh(merge(S8), K.paint, webs.length);
@@ -218,7 +220,7 @@ export function hauntedHouse({ scene, track, tunnel, K, top, free, U }) {
     for (let i = 0; i < 14; i++) {
       const f = (time * 0.05 * (1 + (i % 3) * 0.4) + i / 14) % 1;
       track.pointAt(a + 6 + f * (z1 - a - 12), Math.sin(time * 0.8 + i * 2.2) * 7.5, P);
-      ghosts.setMatrixAt(i, m4.compose(v.set(P.x, P.y + 7.4 + Math.sin(time * 1.6 + i) * 0.9, P.z), q.setFromAxisAngle(Y, P.heading + Math.PI + Math.sin(time + i) * 0.6), one.setScalar(1.15)));
+      ghosts.setMatrixAt(i, m4.compose(v.set(P.x, P.y + 4.6 + Math.sin(time * 1.6 + i) * 0.8, P.z), q.setFromAxisAngle(Y, P.heading + Math.PI + Math.sin(time + i) * 0.6), one.setScalar(1.15)));
     }
     one.setScalar(1);
     skel.instanceMatrix.needsUpdate = ghosts.instanceMatrix.needsUpdate = true;

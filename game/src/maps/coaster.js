@@ -203,7 +203,7 @@ export default {
     for (let k = 0; k < 16; k++) jets.push({ x: 410 - k * 3.4, y: WATER, z: 496, dx: -7 + (rand() - 0.5) * 5, dy: 15 + rand() * 4, dz: k % 3 ? -13 - rand() * 9 : 5, spread: 2.4, life: 2.5, id: 0 });
     for (let k = 0; k < 12; k++) for (const sd of [-1, 1]) jets.push({ x: 290 - k * 2.6, y: WATER, z: 414, dx: -12, dy: 9, dz: sd * 9, spread: 2, life: 1.5, id: 1 });
     for (const [x, y, z] of [[528, 32, 500], [520, 30.4, 500], [512, 28.4, 499]]) for (let k = 0; k < 5; k++) jets.push({ x, y, z, dx: (rand() - 0.5) * 9, dy: 3 + rand() * 5, dz: -13 - rand() * 7, spread: 2.6, life: 2.9, id: 2 });
-    const wash = spray(jets, Math.round(26 + 34 * density), U, { size: 1.25, gravity: 13, glow: 0.42 }, rand);
+    const wash = spray(jets, Math.round(26 + 34 * density), U, { size: 1.25, gravity: 13, glow: 0.3 }, rand);
     scene.add(wash);
     const sheet = (a, b, w, y) => { const pos = [], uv = [], idx = [], n = Math.round((b - a) / 4); for (let i = 0; i <= n; i++) { const s = a + ((b - a) * i) / n; for (let j = 0; j <= 4; j++) { track.pointAt(s, -w + (j / 4) * 2 * w, P); pos.push(P.x, P.y + y, P.z); uv.push(j / 4, s / (2 * w)); if (i < n && j < 4) { const q = i * 5 + j; idx.push(q, q + 1, q + 5, q + 1, q + 6, q + 5); } } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
     const puddleMat = (hue, k) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, side: THREE.DoubleSide, uniforms: { uTime: U.uTime, uOn: { value: 0 }, uCol: { value: new THREE.Color(hue) } },
