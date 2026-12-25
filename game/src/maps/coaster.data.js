@@ -37,7 +37,7 @@ export default {
   },
   objectives: [
     { id: 'thunder', name: 'UNDER THE THUNDER', desc: 'Drive under a coaster train 8 times in one race', deed: 'map:train', need: 8 },
-    { id: 'twins', name: 'LOOP TWINS', desc: 'Loop the loop next to a looping train twice in one race', deed: 'map:twins', need: 2 },
+    { id: 'slide', name: 'TAIL OUT, HANDS UP', desc: 'Drift under a coaster train 3 times in one race', deed: 'map:slide', need: 3 },
     { id: 'station', name: 'MIND THE GAP', desc: 'Race through the coaster station on the last lap', deed: 'map:station', need: 1 },
   ],
   // a fairground organ at full gallop: oom-pah in the bass, a tune that runs up and falls over itself

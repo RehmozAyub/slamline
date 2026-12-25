@@ -20,6 +20,7 @@ const SPOOK_TOP = 14;
 TUNNEL_STYLES.spook = { profile: 'box', width: 3.4, height: 10.5, hull: 'slab', top: SPOOK_TOP, inner: spookTexture, glow: 0xffffff, glowI: 1.6, gutter: 'lava', lamps: null, slab: 0x3a3052, shade: 0.75 };
 
 const CLOWN = 216; // where the clown stands over the road
+const SHOW = 7.4; // seconds until the finale's shells go up again
 const TRAINS = { usual: 8, last: 16 };
 // where the road meets the coaster: [road s, the coaster's tag or metres along]: trains are timed to be there with the race
 const MEETS = [[489, 'over'], [812, 'loop'], [1153, 1742], [2118, 2388], [2272, 2549], [2872, 'splash']];
@@ -222,8 +223,10 @@ export default {
     // --- searchlights, fireworks, balloons that got away, hot-air balloons ----------------------------------------------
     const beams = [[-350, -150], [-60, -250], [330, 40], [-300, 210], [470, 60]].map(([x, z], k) => { const m = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20, 1, true).rotateX(Math.PI).translate(0, 0.5, 0), beamMaterial([0xbfd0ff, 0xffb0d8, 0xffe0a0, 0xa8f0ff, 0xd0b0ff][k], 0.16)); m.position.set(x, ground(x, z), z); m.scale.set(26, 420, 26); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; });
     const spots = [[-300, -230], [-120, -180], [60, -200], [240, 90], [0, 60], [-200, 170], [360, 180], [-620, -330], [-640, 260], [150, -520], [400, -430], [760, 40], [700, 420]];
+    const big = []; // the finale's bigger shells, for the sound of them: [x, y, z, when]
     const shell = (k, i, spread) => { const [x, z] = spots[k % spots.length]; return [x + (rand() - 0.5) * 80, 5, z + (rand() - 0.5) * 80, 130 + rand() * 110, i % 4, i * spread + rand() * 0.3]; };
-    const small = fireworks(Array.from({ length: 9 }, (_, i) => shell(i * 3 + 1, i, 0.9)), Math.round(60 + 90 * density), 14, U, rand), grand = fireworks(Array.from({ length: 34 }, (_, i) => shell(i * 5, i, 0.21)), Math.round(60 + 90 * density), 7.4, U, rand);
+    const small = fireworks(Array.from({ length: 9 }, (_, i) => shell(i * 3 + 1, i, 0.9)), Math.round(60 + 90 * density), 14, U, rand), finale = Array.from({ length: 34 }, (_, i) => shell(i * 5, i, 0.21)), grand = fireworks(finale, Math.round(60 + 90 * density), SHOW, U, rand);
+    for (const [x, y, z, h, , late] of finale) if (h > 165) big.push([x, y + h, z, late + 1]);
     scene.add(small, grand);
     const loose = new THREE.InstancedMesh(merge([ball(0.62, 0, 0, 0, 0xffffff, 9, 1, 1.2, 1), cyl(0.02, 0.02, 2, 0, -1.7, 0, 0xffffff, 3)]), K.paint, 60), floats = Array.from({ length: 60 }, (_, i) => { const t = stands[Math.floor(rand() * stands.length)]; loose.setColorAt(i, new THREE.Color(HUES[i % 5])); return { x: t.x + (rand() - 0.5) * 8, z: t.z + (rand() - 0.5) * 8, ph: rand() * 60, v: 2.2 + rand() * 1.8 }; });
     loose.frustumCulled = false;
@@ -259,7 +262,7 @@ export default {
     // --- what changes: the clock of the coasters, night falling, the last ride --------------------------------------------
     const meets = MEETS.map(([s, u]) => ({ s, t: main.timeAt(main.u[u] ?? u) }));
     const next = meets.map(() => ({ t: 0, eta: 0 })), due = [];
-    const S = { clock: 0, slow: 0, wild: 0, dark: 0, final: false, lap: 1, floodT: -1, showT: -1, was: 0, water: 0, blaze: 0, fresh: true };
+    const S = { clock: 0, slow: 0, wild: 0, dark: 0, final: false, lap: 1, floodT: -1, showT: -1, was: 0, since: 9, dash: 0, bang: 0, laugh: -99, water: 0, blaze: 0, fresh: true };
     const near = {}, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), cA = new THREE.Color(), cB = new THREE.Color();
     const blend = (to, a, b, k) => to.copy(cA.set(a)).lerp(cB.set(b), k);
     let world = null, lastS = 0, speed = 60;
@@ -287,6 +290,18 @@ export default {
       });
     };
 
+    // what there is to hear (world.sound fades with the distance)
+    const at3 = { x: 0, y: 0, z: 0, vol: 1 }, say = (name, x, y, z, vol, far = 280) => { if (Math.hypot(x - U.uFocus.value.x, z - U.uFocus.value.z) > far) return; at3.x = x; at3.y = y; at3.z = z; at3.vol = vol; world.sound(name, at3); };
+    const noises = (dt, time, F, s, t, dash) => {
+      const a = star.passing(F, 62, time), b = a ? null : nugget.passing(F, 48, time);
+      if (a) say('coaster', a.x, a.y, a.z, 1); else if (b) say('coaster', b.x, b.y, b.z, 0.6);
+      if (t < S.since) say('splash', 412, 1, 498, 1); // a boat comes off the chute
+      if (dash && !S.dash) say('splash', 288, 1, 414, 0.9);
+      if (Math.abs(time - S.laugh) > 15 && within(spook.a - 6, spook.b - 60, s)) { S.laugh = time; track.pointAt(s + 45, 0, P); say('cackle', P.x, P.y + 6, P.z, 1); }
+      S.bang -= dt;
+      if (S.final && S.bang <= 0) for (const [x, y, z, late] of big) { const q = S.showT - late; if (q >= 0 && q % SHOW < dt) { say('firework', x, y, z, 1, 700); S.bang = 0.5; break; } }
+    };
+
     return {
       // small things far away are left out of the picture
       prepareView(focus, camera) {
@@ -295,12 +310,11 @@ export default {
       },
       landmark: { s: [CLOWN], range: 45 }, // in the clown's mouth
       zones: [wet, flood],
-      // what a car can be seen doing here: under a train, round the loop with one, through the station
-      deed(v) {
+      // what a car can be seen doing here: under a train, sideways under a train, through the station
+      deed(v, time) {
         if (halt && v.onSC && v.sc === halt) return 'station';
-        const r = v.ride;
-        if (r && r.rail === loop) return star.on(main.u.loop - 85, main.u.loop + 85) && r.u > 25 && r.u < loop.length - 25 ? 'twins' : null;
-        return !r && star.near(v.x, v.y + 13, v.z, 25) ? 'train' : null;
+        if (v.ride || v.air || !(star.near(v.x, v.y + 13, v.z, 25) || nugget.near(v.x, v.y + 13, v.z, 22))) return null;
+        return v.drifting && v.speed > 15 && Math.floor(time * 20) % 2 ? 'slide' : 'train'; // (by turns: a slide counts as both)
       },
       onLap({ lap, laps, final, reset, world: w }) {
         world = w;
@@ -360,6 +374,8 @@ export default {
         S.water += ((t > 0.7 && t < 3.6 ? 1 : 0) - S.water) * Math.min(1, dt * (t < 3.6 ? 5 : 0.8));
         wetMat.uniforms.uOn.value = S.water * 0.85; wetSheet.visible = S.water > 0.02;
         wet.on = S.water > 0.35;
+        if (dt > 0 && world && world.sound) noises(dt, time, F, s, t, dash);
+        S.since = t; S.dash = dash;
         // the burst flume: a jet of water first, then the road goes under
         if (S.floodT >= 0) S.floodT += dt;
         const f = smooth(2.5, 7, S.floodT);
