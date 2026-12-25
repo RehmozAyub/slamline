@@ -132,7 +132,7 @@ export function valleyWater({ bed, sunDir }) {
         foam = max(foam, inside * smoothstep(0.32, 0.0, depth) * smoothstep(0.48, 0.72, lace) * mix(0.4, 0.75, g2));
         col = mix(col, mix(vec3(0.93, 0.97, 0.98), vec3(0.8, 0.74, 0.64), g3 * 0.75) * (0.3 + 0.75 * light), clamp(foam, 0.0, 1.0) * 0.92);
         // (shallow water lets the road and the gravel through)
-        gl_FragColor = vec4(col, mix(1.0, mix(0.4, 1.0, smoothstep(0.05, mix(2.4, 1.5, g3), depth)), inside * (1.0 - foam * 0.6)) * mix(1.0, smoothstep(0.0, 0.12, depth), inside));
+        gl_FragColor = vec4(col, mix(1.0, mix(0.4, 1.0, smoothstep(0.05, mix(2.4, 1.0, g3), depth)), inside * (1.0 - foam * 0.6)) * mix(1.0, smoothstep(0.0, 0.12, depth), inside));
         #include <fog_fragment>
       }`,
   });
@@ -297,4 +297,61 @@ export function breakable(pieces, mat, key) {
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   return { mesh, uT };
+}
+
+// The front of the flood: a wall of brown water, breaking as it goes, across the middle of the valley.
+// uX: where it is, uY: the water's height there, uZ: the river's middle there, uUp: 0-1 its height
+const FRONT = { wide: 104, high: 12.5 };
+export const frontAt = (dz) => FRONT.high * (1 - smooth(34, FRONT.wide - 8, Math.abs(dz)));
+export function surf() {
+  // its cross-section, from its foot over the curling crest down the long back: [ahead, height 0-1]
+  const P = [[9, -0.12], [5.5, 0.02], [2.8, 0.2], [1.8, 0.45], [3.2, 0.7], [5.8, 0.86], [4.6, 1], [0, 1.03], [-7, 0.92], [-16, 0.68], [-30, 0.4], [-48, 0.14], [-60, -0.1]];
+  const N = 44, pos = [], along = [], idx = [];
+  for (let i = 0; i <= N; i++) P.forEach(([a, h], j) => {
+    const z = (i / N * 2 - 1) * FRONT.wide;
+    pos.push(a, h, z); along.push(j / (P.length - 1), frontAt(z));
+    if (i && j) { const m = P.length, k = (i - 1) * m + j - 1; idx.push(k, k + 1, k + m, k + 1, k + m + 1, k + m); }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 2));
+  g.setIndex(idx);
+  const mat = new THREE.ShaderMaterial({
+    fog: true, transparent: true, side: THREE.DoubleSide,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uX: { value: 0 }, uY: { value: 0 }, uZ: { value: 0 }, uUp: { value: 0 }, uLight: { value: 1 } }]),
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      attribute vec2 aAlong;
+      uniform float uTime, uX, uY, uZ, uUp;
+      varying vec3 vP; varying vec2 vA;
+      ${NOISE}
+      void main() {
+        // (no straight wall: parts of it run ahead, the crest heaves and drops)
+        float n = vnoise(vec2(position.z * 0.055, uTime * 0.5)), m = vnoise(vec2(position.z * 0.16 + 9.0, uTime * 1.3));
+        float h = aAlong.y * uUp * (0.72 + 0.5 * n + 0.18 * m), lump = (vnoise(vec2(position.z * 0.3 + aAlong.x * 7.0, uTime * 2.4 + aAlong.x * 9.0)) - 0.5) * min(1.0, h * 0.3);
+        vP = vec3(uX + (position.x * (0.35 + 0.65 * aAlong.y / ${FRONT.high.toFixed(1)}) + lump * 3.0) + (n - 0.5) * 16.0 - position.z * position.z * 0.0016, uY + position.y * h + lump * 1.6, uZ + position.z);
+        vA = vec2(aAlong.x, smoothstep(0.0, 1.6, h));
+        vec4 mvPosition = viewMatrix * vec4(vP, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
+      uniform float uTime, uX, uLight;
+      varying vec3 vP; varying vec2 vA;
+      ${NOISE}
+      void main() {
+        vec2 q = vec2(vP.z * 0.32, vA.x * 15.0 + uTime * 2.6);
+        float a = vnoise(q) * 0.55 + vnoise(q * 2.7 + 4.0) * 0.3 + vnoise(q * 6.1) * 0.15;
+        // the hollow face is dark brown water, the lip, the foot and the back boil white
+        float lip = smoothstep(0.26, 0.44, vA.x) * smoothstep(0.86, 0.5, vA.x), toe = smoothstep(0.2, 0.0, vA.x);
+        float white = smoothstep(0.62, 0.38, 1.0 - a - 0.34 * max(lip, toe) + 0.06);
+        vec3 col = mix(mix(vec3(0.2, 0.135, 0.075), vec3(0.4, 0.29, 0.17), a), vec3(0.95, 0.91, 0.84), white) * uLight;
+        gl_FragColor = vec4(col, vA.y * smoothstep(1.0, 0.8, vA.x));
+        #include <fog_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 2;
+  return { mesh, u: mat.uniforms };
 }
