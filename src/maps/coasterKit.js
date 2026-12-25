@@ -63,7 +63,7 @@ export function bulbMaterial(U) {
         vec3 c = mix(aCol, wild, uWild * 0.85);
         k = mix(k, 0.5 + 1.9 * step(0.4, fract(ph * 3.0 - uTime * 2.6)), uWild * 0.8);
         float d = -mv.z;
-        vC = c * k * 1.9 * exp(-pow(d * uFog, 2.0));
+        vC = c * k * 1.55 * exp(-pow(d * uFog, 2.0));
         gl_Position = projectionMatrix * mv;
         float px = uPx * aSet.x * 2.1 / max(1.0, d);
         gl_PointSize = clamp(px, 1.6, 40.0);
@@ -106,7 +106,7 @@ export class Bulbs {
 // (or anything else at uFocus) comes past; on the last ride they never stop
 export function crowd(people, U, rand) {
   const body = merge([
-    new THREE.BoxGeometry(0.46, 0.8, 0.3).translate(0, 1.15, 0), new THREE.BoxGeometry(0.4, 0.78, 0.26).translate(0, 0.39, 0), new THREE.OctahedronGeometry(0.2, 0).scale(1, 1.2, 1).translate(0, 1.76, 0),
+    new THREE.BoxGeometry(0.46, 0.8, 0.3).translate(0, 1.15, 0), new THREE.BoxGeometry(0.4, 0.78, 0.26).translate(0, 0.39, 0), new THREE.IcosahedronGeometry(0.21, 0).scale(1, 1.15, 1).translate(0, 1.78, 0),
     new THREE.BoxGeometry(0.12, 0.62, 0.12).translate(-0.3, 1.2, 0), new THREE.BoxGeometry(0.12, 0.62, 0.12).translate(0.3, 1.2, 0),
   ].map((g, i) => colored(g, [0xffffff, 0x30344a, 0xd8a078, 0xd8a078, 0xd8a078][i])));
   const arm = new Float32Array(body.attributes.position.count); // which vertices are arms, and on which side
@@ -117,6 +117,7 @@ export function crowd(people, U, rand) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTime: U.uTime, uFocus: U.uFocus, uWild: U.uWild });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aArm, aPh; uniform float uTime, uWild; uniform vec3 uFocus;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nif (color.b < 0.95) vColor.rgb = color.rgb; // (only the shirts differ)')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 at = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         float joy = max(uWild * 0.8, 1.0 - smoothstep(35.0, 95.0, distance(at.xz, uFocus.xz))) * step(0.12, aPh);
@@ -193,7 +194,7 @@ export function flames(points, per, U, rand, size = 1.5) {
         gl_PointSize = clamp(uPx * ${size.toFixed(2)} * (1.0 - t * 0.75) * (1.0 + uBoost * 0.5) / max(1.0, -mv.z), 1.5, 90.0);
       }`,
     fragmentShader: `varying float vT; void main() { float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5)) * (1.0 - vT);
-        vec3 c = mix(vec3(1.0, 0.62, 0.18), vec3(1.0, 0.13, 0.02), smoothstep(0.0, 0.6, vT)); gl_FragColor = vec4(c * a * 0.95, a); }`,
+        vec3 c = mix(vec3(1.0, 0.62, 0.18), vec3(1.0, 0.13, 0.02), smoothstep(0.0, 0.6, vT)); gl_FragColor = vec4(c * a * 0.62, a); }`,
   });
   const pts = new THREE.Points(g, mat);
   pts.renderOrder = 4;
