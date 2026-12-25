@@ -518,7 +518,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
         const { tr, fc } = rails; tr.setTime(time);
         tr.layout().forEach((u, i) => { const o = rails.units[i]; o.position.set(u.x, 0.05, u.z); o.rotation.y = u.heading + (u.back ? Math.PI : 0); if (u.kind === 'loco' && (u.back ? tr.dir < 0 : tr.dir > 0) && tr.v > 1 && time > rails.puff && Math.abs(u.x - F.x) < 420) { rails.puff = time + 0.11; const f = u.back ? -1 : 1; fx.one(PUFF, u.x + f * 3.6, 6.2, u.z, tr.dir * tr.v * 0.35, 6, (Math.random() - 0.5) * 2, 2.2, 3, 0xf4f0ea); } });
         tr.crossing(rails.entry.tc, rails.entry.w, fc, 8); const warn = fc.now || fc.tIn < 6, blink = Math.floor(time * 2.5) % 2;
-        if (warn && !coming) noise('whistle', { follow: rails.units[tr.dir > 0 ? 0 : rails.units.length - 1].position, vol: 1.2 });
+        if (warn && !coming) noise('whistle', { follow: rails.units[tr.dir > 0 ? 0 : rails.units.length - 1].position, vol: 1.5 });
         if (warn && dings(time)) noise('crossing', at(cross.s, 0, P));
         coming = warn;
         for (const l of rails.lamps) l.l.material = warn && blink === l.ph ? rails.on : rails.offM;
@@ -560,11 +560,11 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
       S.lapS = s;
 
       // the painted wall over the fork: a warning puff, then it comes down and there is a road behind it
-      if (wall && S.final && !wall.on) { wall.wait -= dt; const d = track.deltaS(s, scene12.a); if (wall.wait < 0 || (d > 0 && d < 125)) { wall.on = true; noise('creak', { ...scene12.path.pointAt(wall.u, 0), vol: 1.5 }); for (const l of [-9, 0, 9]) { const p = scene12.path.pointAt(wall.u + 2, l); fx.boom(p.x, 0.5, p.z, 0.55); } } }
+      if (wall && S.final && !wall.on) { wall.wait -= dt; const d = track.deltaS(s, scene12.a); if (wall.wait < 0 || (d > 0 && d < 125)) { wall.on = true; noise('creak', { ...scene12.path.pointAt(wall.u, 0), vol: 1.5, far: 0.15 }); for (const l of [-9, 0, 9]) { const p = scene12.path.pointAt(wall.u + 2, l); fx.boom(p.x, 0.5, p.z, 0.55); } } }
       if (wall && wall.on && wall.a < Math.PI / 2) {
         wall.v += (0.7 + Math.sin(wall.a) * 4.4) * dt; wall.a += wall.v * dt;
         if (wall.a > 0.45 && !wall.open) { wall.open = true; if (w) w.setShortcut(scene12, true); }
-        if (wall.a >= Math.PI / 2 - 0.004) { wall.a = Math.PI / 2; for (const n of ['thud', 'clatter']) noise(n, { ...scene12.path.pointAt(wall.u + 7, 0), vol: 1.4, pitch: 0.7 }); for (let k = 0; k < 16; k++) { const p = scene12.path.pointAt(wall.u + 1 + (k % 4) * 4, -12 + k * 1.6); fx.burst(PUFF, p.x, 0.4, p.z, 3, 10, 3, 1.8, 4.6, 0xd0b080); } }
+        if (wall.a >= Math.PI / 2 - 0.004) { wall.a = Math.PI / 2; for (const n of ['thud', 'clatter']) noise(n, { ...scene12.path.pointAt(wall.u + 7, 0), vol: 1.4, pitch: 0.7, far: 0.2 }); for (let k = 0; k < 16; k++) { const p = scene12.path.pointAt(wall.u + 1 + (k % 4) * 4, -12 + k * 1.6); fx.burst(PUFF, p.x, 0.4, p.z, 3, 10, 3, 1.8, 4.6, 0xd0b080); } }
         wall.g.rotation.x = Math.min(Math.PI / 2 - 0.004, wall.a); wall.g.position.y = wall.y + 0.13 * Math.sin(wall.g.rotation.x); // (it comes to lie on the road) wall.frame.scale.z = Math.max(0.02, 1 - wall.a / 1.2);
       }
     },

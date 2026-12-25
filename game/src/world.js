@@ -152,7 +152,7 @@ export async function buildWorld(def, glRenderer, quality, { asphalt, step = asy
     },
     onWeather: null, // (on): it has come in or cleared; main.js changes the sound of it
     rumble: null, // (volume 0-1): something heavy comes down; main.js makes the sound
-    sound: null, // (name, { x, y, z, vol, pitch, follow }): one of mapSounds.js's, out there in the world; main.js plays it
+    sound: null, // (name, { x, y, z, vol, pitch, follow, far }): one of mapSounds.js's, out there in the world; main.js plays it
     // the car screen: light the car like in a studio, from over the camera's shoulder, day or night
     studio: false,
     // split screen: a second weather box that only player 2's camera sees

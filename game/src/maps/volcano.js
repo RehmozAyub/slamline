@@ -321,7 +321,7 @@ export default {
           for (const m of marks) { m.t = -1; m.h = null; m.g.visible = m.trail.visible = false; }
         }
         plume.set(X.on, reset);
-        if (X.on) for (const n of ['explosion', 'burst']) world.sound?.(n, { ...up, vol: 1.5, pitch: 0.55 });
+        if (X.on) for (const n of ['explosion', 'burst']) world.sound?.(n, { ...up, vol: 1.5, pitch: 0.55, far: 0.3 });
         return X.on ? { title: 'NOW IT ERUPTS', sub: 'ONE SHORTCUT IS LAVA. ANOTHER JUST OPENED.' } : null;
       },
       landmark: loop ? { s: [track.wrapS(loop.sB + 25)], range: 55 } : null, // coming out of the loop

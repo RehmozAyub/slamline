@@ -143,7 +143,7 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
       water.material.uniforms.uLap.value = S.phase;
       if (reset) { S.wet = S.phase === 3 ? 1 : 0; if (gate) gate.open = S.wet; S.dropped = false; settle(); }
       if (reset) return null;
-      if (S.phase === 3 && gate) world.sound?.('creak', { x: gate.at.x, y: gate.at.y + 4, z: gate.at.z, vol: 1.5 });
+      if (S.phase === 3 && gate) world.sound?.('creak', { x: gate.at.x, y: gate.at.y + 4, z: gate.at.z, vol: 1.5, far: 0.15 });
       if (S.phase === 3) return { title: 'THE GLASS IS GOING', sub: 'FLOODGATE OPEN, SOUTH TUBE GONE' };
       return lap === 2 ? { title: 'CRACKS IN THE GLASS', sub: 'PROBABLY NOTHING' } : null;
     },

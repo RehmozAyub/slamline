@@ -275,12 +275,13 @@ export class MapSounds {
     return !!session && (state === 'race' || state === 'results') && !!audio.ctx && audio.ctx.state === 'running' && audio.master > 0;
   }
 
-  // true: you can hear it
-  play(name, { x = 0, y = 0, z = 0, vol = 1, pitch = 1, follow = null } = {}) {
+  // true: you can hear it. `follow`: a thing that moves, instead of x, y, z; `far`: the part of it (0-1) that carries all over the map
+  play(name, { x = 0, y = 0, z = 0, vol = 1, pitch = 1, follow = null, far = 0 } = {}) {
     const snd = SOUNDS[name];
     if (!snd || !this.live()) return false;
     const audio = this.game.audio, ctx = audio.ctx, now = ctx.currentTime, h = this.hear(follow ? follow.x : x, follow ? follow.y : y, follow ? follow.z : z, snd.reach);
     vol = Math.min(1.5, vol) * snd.vol;
+    h.gain = Math.max(h.gain, far);
     if (!(h.gain * vol > FAINT) || now - (this.last[name] ?? -99) < snd.gap) return false;
     this.sweep(now);
     if (this.voices.length >= MAX) {
@@ -292,7 +293,7 @@ export class MapSounds {
     const g = ctx.createGain(), f = ctx.createBiquadFilter(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null; // (none on old iPhones)
     g.gain.value = h.gain * vol; f.type = 'lowpass'; f.Q.value = 0.5; f.frequency.value = h.cut;
     f.connect(g); if (p) { p.pan.value = h.pan; g.connect(p); p.connect(audio.sfx); } else g.connect(audio.sfx);
-    this.voices.push({ name, g, f, p, last: p || g, x, y, z, vol, follow, reach: snd.reach, gain: h.gain * vol, end: playInto(audio, name, f, now + h.wait + 0.01, pitch) + 0.1 });
+    this.voices.push({ name, g, f, p, last: p || g, x, y, z, vol, follow, far, reach: snd.reach, gain: h.gain * vol, end: playInto(audio, name, f, now + h.wait + 0.01, pitch) + 0.1 });
     return true;
   }
 
@@ -304,7 +305,7 @@ export class MapSounds {
     this.sweep(now);
     for (const v of this.voices) {
       const at = v.follow || v, h = this.hear(at.x, at.y, at.z, v.reach);
-      v.gain = h.gain * v.vol;
+      v.gain = Math.max(h.gain, v.far) * v.vol;
       v.g.gain.setTargetAtTime(v.gain, now, 0.06); v.f.frequency.setTargetAtTime(h.cut, now, 0.1);
       if (v.p) v.p.pan.setTargetAtTime(h.pan, now, 0.06);
     }

@@ -664,7 +664,7 @@ export default {
     const emergency = (dt, time) => {
       const was = E.t, t = E.t += dt, x = Math.max(0, touch.t - t) * touch.v; // x: how far to go to the touch-down
       if (was < 3.6 && t >= 3.6) noise('jet', { follow: big.position, vol: 1.3, pitch: 0.85 });
-      if (was < touch.t && t >= touch.t) for (const [n, pitch] of [['thud', 0.8], ['crack', 0.6], ['explosion', 0.9]]) noise(n, { follow: big.position, vol: 1.3, pitch });
+      if (was < touch.t && t >= touch.t) for (const [n, pitch] of [['thud', 0.8], ['crack', 0.6], ['explosion', 0.9]]) noise(n, { follow: big.position, vol: 1.3, pitch, far: 0.25 });
       if (wail(time)) noise('siren', { follow: trucks[t < 12 ? 0 : 2].g.position });
       if (t < touch.t) { E.d = touch.d - x; E.v = touch.v; E.y = (0.19 * x * x) / (x + 30); } else { const u = Math.min(t - touch.t, touch.v / brake); E.v = touch.v - brake * u; E.d = touch.d + touch.v * u - (brake * u * u) / 2; E.y = 0; }
       const p = at(E.d, lane, big.userData), still = E.v < 1;
