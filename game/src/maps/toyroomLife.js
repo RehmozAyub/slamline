@@ -53,7 +53,7 @@ function catGeos() {
   const flank = (x, y, z) => band(z * 0.42 + Math.abs(x) * 0.1 + Math.sin(y * 0.2) * 0.5) * smooth((y - 14) / 16);
   const at = (g, x, y, z) => g.translate(x, y, z);
   const body = merge([
-    furry(at(ball(25, 1.04, 1, 1.95, 44, 30), 0, 25, -24), flank), ...[-1, 1].flatMap((s) => [furry(at(ball(19, 0.86, 1.02, 1.3, 30, 20), s * 19, 19, -46), flank), furry(at(ball(17, 0.8, 1.12, 0.95, 26, 18), s * 14, 24, 14), flank), part(ball(9, 0.95, 0.7, 1.9, 16, 10), Wh, s * 25, 6, -26)]),
+    furry(at(ball(25, 1.04, 1, 1.95, 34, 22), 0, 25, -24), flank), ...[-1, 1].flatMap((s) => [furry(at(ball(19, 0.86, 1.02, 1.3, 30, 20), s * 19, 19, -46), flank), furry(at(ball(17, 0.8, 1.12, 0.95, 26, 18), s * 14, 24, 14), flank), part(ball(9, 0.95, 0.7, 1.9, 16, 10), Wh, s * 25, 6, -26)]),
     part(ball(17, 0.95, 1.12, 0.8, 24, 16), Wh, 0, 25, 19), furry(limb([-13, 9, 16], [-13, 7, 46], 8, 0xffffff, 16), (x, y, z) => band(z * 0.55) * (z < 38 ? 1 : 0)), part(ball(9.4, 1, 0.8, 1.15, 18, 12), Wh, -13, 7.4, 54), ...[-4.6, 0, 4.6].map((k) => part(ball(3.7, 1, 0.9, 1, 10, 8), Wh, -13 + k, 5, 62)),
   ]);
   const crown = (x, y, z) => (y > 4 && z > -6 ? band(x * 0.9 + 1.57) * smooth((y - 5) / 6) : band(z * 0.5 + y * 0.12) * 0.9);
@@ -108,7 +108,7 @@ export function toyroomLife(env) {
       mesh(merge([part(rod(1.6, 1.6, 1, 16), 0x30323a, 0, 0.5, 0), part(rod(0.5, 0.5, 11, 10), 0xf6f1e6, 0, 5.5, 0), ...[-1, 1].map((k) => part(rbox(8, 1.1, 0.5, 0.2, 1), COL.red, 0, 12, 0.3, 0, 0, k * 0.7)), part(rbox(6, 2.2, 1, 0.5, 1), 0x24262e, 0, 8, 0)]), plastic, 0, 0, 0, 0, g);
       const mats2 = [-1, 1].map((k) => { const m = new THREE.MeshBasicMaterial({ color: 0x400808 }); mesh(ball(0.85, 1, 1, 0.6, 10, 8), m, k * 1.8, 8, -0.7, 0, g, false); mesh(ball(0.85, 1, 1, 0.6, 10, 8), m, k * 1.8, 8, 0.7, 0, g, false); return m; });
       mesh(merge([0, 1, 2, 3].map((k) => part(rbox(1.7, 0.6, 0.5, 0.2, 1), k % 2 ? 0xf6f1e6 : COL.red, sd * -(1 + k * 1.7), 0, 0))), plastic, 0, 0, 0, 0, a);
-      a.position.set(0, 3.4, 0); g.add(a); g.position.set(p.x, p.y - 0.8, p.z); g.rotation.y = p.heading + Math.PI; a.scale.x = -1; scene.add(g);
+      a.position.set(0, 3.4, 0); g.add(a); g.position.set(p.x, p.y - 0.8, p.z); g.rotation.y = p.heading + Math.PI; scene.add(g);
       signals.push({ mats: mats2, arm: a, sd, down: 0 });
     }
   }
@@ -133,13 +133,13 @@ export function toyroomLife(env) {
   for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; mr.push(part(rod(2.2, 2.2, 112, 12), HUES[k], Math.cos(a) * 33, 56, Math.sin(a) * 33), part(rbox(9, 3, 9, 1, 1), HUES[(k + 2) % 6], Math.cos(a) * 33, 1.5, Math.sin(a) * 33), limb([Math.cos(a) * 33, 108, Math.sin(a) * 33], [Math.cos(a + 1.047) * 33, 108, Math.sin(a + 1.047) * 33], 1.5, COL.cream, 8), limb([Math.cos(a) * 33, 56, Math.sin(a) * 33], [Math.cos(a + 1.047) * 33, 56, Math.sin(a + 1.047) * 33], 1.5, COL.cream, 8)); }
   mr.push(part(new THREE.CylinderGeometry(21, 5, 15, 24, 1, true), COL.orange, 14, 124, 0), part(rod(2, 2, 124, 10), COL.cream, 0, 62, 0));
   mesh(merge(mr), V({ roughness: 0.32, side: THREE.DoubleSide }), MR.x, 0, MR.z); shadeRound(MR.x, MR.z, 34, 0, 118);
-  const MARBLES = 14, marbles = mover(ball(2.5, 1, 1, 1, 16, 12), lit(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, emissive: 0x4ae0ff, emissiveIntensity: 0 }), 0, 1.5), MARBLES, true);
+  const MARBLES = 14, marbles = mover(ball(2.5, 1, 1, 1, 12, 8), lit(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, emissive: 0x4ae0ff, emissiveIntensity: 0 }), 0, 1.5), MARBLES, true);
   for (let k = 0; k < MARBLES; k++) marbles.setColorAt(k, new THREE.Color([0x5ad0ff, 0xff7ab0, 0x9af07a, 0xffd84a, 0xb48aff][k % 5]));
 
   // --- up in the air: the plane with its banner, balloons, the mobile, the lamp, stars that glow at night --
   const pl = T.plane(), plane = new THREE.Group(), body = new THREE.Group(); plane.add(body); scene.add(plane); mesh(pl.body, plastic, 0, 0, 0, 0, body); const prop = mesh(pl.prop, plastic, 0, 0, 11, 0, body);
   const banner = mesh(new THREE.PlaneGeometry(64, 12, 16, 1), new THREE.MeshStandardMaterial({ map: textTexture('BEDTIME? NEVER!', { w: 1024, h: 192, bg: '#f8f2e2', fg: '#d8342c', accent: '#2f6ad0', font: 'italic 900 112px Bahnschrift, "Segoe UI", sans-serif' }), side: THREE.DoubleSide, roughness: 0.9 }), 0, 0, -52, -Math.PI / 2, body); mesh(limb([0, 0, -10], [0, 0, -21], 0.15, 0xffffff, 4), plastic, 0, 0, 0, 0, body, false);
-  const envelope = merge([part(ball(12, 1, 1.18, 1, 22, 16), 0xffffff, 0, 0, 0), part(new THREE.ConeGeometry(2, 3, 10), 0xffffff, 0, -15, 0)]);
+  const envelope = merge([part(ball(12, 1, 1.18, 1, 18, 12), 0xffffff, 0, 0, 0), part(new THREE.ConeGeometry(2, 3, 10), 0xffffff, 0, -15, 0)]);
   const balloons = [[-1, -4, COL.red, 62], [1, -4, COL.blue, 54], [-1, 3, COL.yellow, 74], [1, 3, COL.green, 70]].map(([sd, ds, hex, h], i) => { const p = track.pointAt(ds, sd * (hw + 7), {}), g = new THREE.Group(); mesh(rod(0.16, 0.16, h, 4).translate(0, h / 2, 0), flat(0xffffff), 0, 0, 0, 0, g, false); mesh(envelope, flat(hex, { roughness: 0.16 }), 0, h + 15, 0, 0, g); g.position.set(p.x, 0.4, p.z); scene.add(g); return { g, i }; });
   const mobile = new THREE.Group(); mobile.position.set(-214, 0, 4);
   const mo = [part(rod(0.7, 0.7, 150, 6), 0xf0f0f0, 0, 355, 0)], arms = 6;
@@ -172,7 +172,7 @@ export function toyroomLife(env) {
   {
     const groups = new Map(); // (by place, so that only those in view are drawn)
     const seat = (s, lat) => { track.pointAt(s, lat, P); if (!env.place(P.x, P.z, 2.2)) return; const k = Math.floor(rand() * 3), ry = P.heading + (lat > 0 ? Math.PI / 2 : -Math.PI / 2) + (rand() - 0.5) * 0.7; const duck = rand() < 0.24, key = `${Math.floor(track.deltaS(0, s) / 95)},${lat > 0},${duck}`; if (!groups.has(key)) groups.set(key, { duck, k, list: [] }); groups.get(key).list.push({ x: P.x, y: 0.3, z: P.z, ry, s: 0.95 + rand() * 0.6, color: rand() < 0.5 ? HUES[Math.floor(rand() * 6)] : [COL.pink, COL.sky, COL.cream][Math.floor(rand() * 3)] }); };
-    for (let s = -110; s < 170; s += 3.6 / Math.max(0.5, density)) for (const sd of [-1, 1]) for (const row of [6.5, 11, 15.5]) if (rand() < 0.46) seat(track.wrapS(s + rand() * 2), sd * (hw + row + rand() * 2));
+    for (let s = -110; s < 170; s += 3.6 / Math.max(0.5, density)) for (const sd of [-1, 1]) for (const row of [6.5, 11, 15.5]) if (rand() < 0.42) seat(track.wrapS(s + rand() * 2), sd * (hw + row + rand() * 2));
     for (let s = 780; s < 900; s += 5 / Math.max(0.5, density)) seat(s, -(hw + 7 + rand() * 7));
     for (let s = 2560; s < 2660; s += 5 / Math.max(0.5, density)) seat(s, hw + 7 + rand() * 6);
     const geos = [T.pegDoll(), T.duck()];
