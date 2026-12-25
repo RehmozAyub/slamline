@@ -11,7 +11,7 @@ export function damHills(env) {
   const { scene, track, ground, rand, density, town, bright } = env, { vc, steel } = town, hw = track.halfWidth;
   const V = (s, l, o = {}) => track.pointAt(track.wrapS(s), l, o);
   const mesh = (g, m = vc) => { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; scene.add(q); return q; };
-  const crowd = (g, n, m = vc) => { const q = new THREE.InstancedMesh(g, m, n); q.castShadow = true; q.frustumCulled = false; scene.add(q); return q; };
+  const crowd = (g, n, m = vc) => { const q = new THREE.InstancedMesh(g, m, n); q.frustumCulled = false; scene.add(q); return q; };
   const put = (m, i, x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = sx, sz = sx) => { O.position.set(x, y, z); O.rotation.set(rx, ry, rz); O.scale.set(sx, sy, sz); O.updateMatrix(); m.setMatrixAt(i, O.matrix); };
   const c3 = new THREE.Color(), HUES = [0xe85a4a, 0x5aa0e8, 0xf4c84a, 0x6ac07a, 0xc88ae0, 0xf4f0e8, 0xf09a5a];
 
@@ -68,7 +68,7 @@ export function damHills(env) {
     for (let k = 26; k >= 1; k--) { const l = side * (hw + 4 + k * 5); up.push(Array.from({ length: N }, (_, i) => { const w = (i / (N - 1) * 2 - 1) * W * (0.55 + 0.45 * (1 - k / 26)) + Math.sin(k * 0.7) * 2 * (k / 26), p = V(S + w, l); return [p.x, Math.max(roofY + 0.3, ground(p.x, p.z) + 0.6 + (i % 4 ? 0.4 : 0)), p.z]; })); }
     for (const l of [-(hw + 3), -4, 5, hw + 3.4]) up.push(Array.from({ length: N }, (_, i) => { const p = V(S + (i / (N - 1) * 2 - 1) * W, l); return [p.x, roofY + 0.35, p.z]; }));
     for (let k = 1; k <= 7; k++) up.push(Array.from({ length: N }, (_, i) => { const p = V(S + (i / (N - 1) * 2 - 1) * (W + k * 0.2), hw + 3.4 + Math.sqrt(k) * 1.1); return [p.x, roofY - k * k * 0.36, p.z]; }));
-    env.fall(up, true);
+    env.fall(up, 'first');
   }
 
   // --- the rack railway beside the descent: a red train up and down ---------------------------------------------------------
