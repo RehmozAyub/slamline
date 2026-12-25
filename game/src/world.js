@@ -109,8 +109,34 @@ export async function buildWorld(def, glRenderer, quality, { asphalt, step = asy
     // trains running over level crossings: [{ train, s (main road), tc (along the line), w }]
     trains: scenery.trains || [], blasts: scenery.blasts || [],
     // the map's hazards on the road (hazards.js), and its hook for wrecks (an avalanche ...)
+    // stretches of flood water, sand ... (features.js, zoneAt), and what the map calls a deed of a
+    // player's (`deed(v, time)`: its name, or null) for its objectives (maps/objectives.js)
+    zones: scenery.zones || [], deed: scenery.deed || null,
     obstacles: scenery.obstacles || [], onWreck: scenery.onWreck || null, sun, hemi, weather, landmark: scenery.landmark || null,
     flash: 0,
+    // --- what changes during a race ---
+    // the leader starts lap `lap` of `laps` (reset: a race is about to begin, put everything back). The
+    // map answers in its scenery.onLap({ lap, laps, final, reset, world }) and may return { title, sub }
+    // for a banner; it can open and close shortcuts, switch zones, start its own show ...
+    startLap(lap, laps, reset = false) {
+      if (reset) {
+        for (const j of jumps) if (j.fromLap) world.dropJump(j, false);
+        for (const sc of shortcuts.list) world.setShortcut(sc, true);
+      }
+      const final = lap >= laps;
+      for (const j of jumps) if (j.fromLap && !j.on) j.due = j.fromLap === 'final' ? final : lap >= j.fromLap; // (session.js drops it once nobody is on it)
+      return scenery.onLap ? scenery.onLap({ lap, laps, final, reset, world }) || null : null;
+    },
+    // a stretch of road falls and is a jump from now on (on = false: whole again)
+    dropJump(j, on = true) {
+      j.on = on; j.due = false;
+      if (j.vis) { j.vis.before.visible = !on; j.vis.after.visible = on; }
+      if (scenery.onDrop) scenery.onDrop(j, on);
+    },
+    setShortcut(sc, open) {
+      sc.closed = !open;
+      if (sc.vis) { sc.vis.gate.visible = !open; sc.vis.guides.visible = open; }
+    },
     // the car screen: light the car like in a studio, from over the camera's shoulder, day or night
     studio: false,
     // split screen: a second weather box that only player 2's camera sees

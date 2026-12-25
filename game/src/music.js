@@ -9,8 +9,9 @@
 //                    a scale step, - holds the note, . is a rest
 //   bass, arp, drums 16 characters = the 16ths of a bar. bass: r root, o octave, f fifth, - hold.
 //                    arp: which note of the chord. drums: x hit, o soft hit
-const MAJ = [0, 2, 4, 5, 7, 9, 11], MIN = [0, 2, 3, 5, 7, 8, 10], DOR = [0, 2, 3, 5, 7, 9, 10];
-const PHR = [0, 1, 3, 5, 7, 8, 10], HIJ = [0, 1, 4, 5, 7, 8, 10];
+import { MAJ, MIN, DOR, PHR, HIJ } from './scales.js';
+import { MAP_DATA } from './maps/layouts.js';
+
 
 export const SONGS = {
   // the menus: a relaxed night-drive theme
@@ -110,6 +111,8 @@ export const SONGS = {
     drums: { kick: 'x...x...x...x...', snare: '....o.......x...', hat: '..o...o...o...o.', dum: 'x.......x.......', tek: '..x...xo....x.oo' }, kit: { kick: 'deep', snare: 'clap' },
   },
 };
+
+for (const [id, d] of Object.entries(MAP_DATA)) if (d) SONGS[id] = d.song;
 
 // The order the parts are played in; after the last one it goes back to `loop`. on: which
 // instruments play (k kick, s snare, h hats, b bass, p pad, m tune, a arpeggio, + tune thicker).

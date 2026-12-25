@@ -4,6 +4,8 @@
 //       a kicker ramp up to a lip at `at`, then `gap` metres with no road (a gorge, a cove).
 //       Cars fly it; one that falls short drops in and comes back past the gap. lowG (0-1):
 //       gravity in the air off this jump, as a share of the usual (a floaty low-gravity jump)
+//       fromLap ('final' or a lap number): an ordinary stretch of road (a bridge the map builds) until
+//       the leader starts that lap: then it falls, and from there on it is a jump (world.dropJump)
 //   { type: 'bank', from: [x, z], to: [x, z], side, angle }
 //       a wall-ride: across the road toward `side` (+1 right, -1 left) the surface curls up
 //       into a half-pipe, `angle` (radians) steep at the wall. The physics stays flat track
@@ -31,6 +33,8 @@ export class Jump {
     this.minSpeed = spec.minSpeed ?? 58; // the ramp brings anyone slower up to this (m/s)
     this.pit = spec.pit ?? 60; // how far below the road the gap goes (physics)
     this.gravity = spec.lowG ?? 1; // share of the usual gravity while flying off it
+    this.fromLap = spec.fromLap ?? null;
+    this.on = !this.fromLap; // false: still ordinary road (jumpAt skips it)
     this.sRamp = track.wrapS(this.sLip - this.ramp);
     this.sLand = track.wrapS(this.sLip + this.gap);
   }
@@ -146,7 +150,18 @@ export function layoutFeatures(track, layout) {
 
 // the jump whose ramp or gap is at s (with `margin` metres either side), or null
 export function jumpAt(jumps, s, margin = 0) {
-  for (const j of jumps) if (j.near(s, margin)) return j;
+  for (const j of jumps) if (j.on && j.near(s, margin)) return j;
+  return null;
+}
+
+// the stretch of flood water, sand ... a car is in (a map's `zones`), or null. A zone is
+// { a, b (main road, m) or sc (a shortcut: all of it), grip = 1, drag = 0 (share of the speed lost per
+// second), spray (colour [r, g, b] 0-1, or none), on = true }; maps switch and change them as they like
+export function zoneAt(zones, track, v) {
+  for (const z of zones) {
+    if (z.on === false) continue;
+    if (z.sc ? v.onSC && v.sc === z.sc : !v.onSC && track.deltaS(z.a, v.s) >= 0 && track.deltaS(v.s, z.b) >= 0) return z;
+  }
   return null;
 }
 

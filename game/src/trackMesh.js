@@ -64,10 +64,17 @@ export function buildTrackMeshes(track, style, maxAniso, asphalt, shortcuts = nu
     ? (i) => !rails.some((r) => r.inSpan(at_(i))) && !jumps.some((j) => j.inGap(at_(i))) && !banks.some((b) => b.inSpan(at_(i)))
     : null;
   const lift = jumps.length ? (i) => jumps.reduce((a, j) => a + Math.max(0, j.lift(at_(i))), 0) : null;
+  // jumps that only open up on a later lap (fromLap): their stretch of road is made twice, whole and
+  // fallen, and left out of the rest. inLate: strictly inside one; samples at its ends belong to both
+  const late = jumps.filter((j) => j.fromLap).map((j) => {
+    const i0 = Math.floor(j.sRamp / track.step), len = Math.ceil((j.ramp + j.gap) / track.step) + 1;
+    return { j, has: (i) => (i - i0 + track.n) % track.n <= len, inside: (i) => { const d = (i - i0 + track.n) % track.n; return d > 0 && d < len; } };
+  });
+  const whole = (i) => !late.some((l) => l.inside(i));
   // per side: which main-road samples keep their roadside (no gap for the shortcut, no set piece)
-  const sideKeep = (side) => {
-    const sc = shortcuts ? shortcuts.mainKeep(side) : null;
-    return sc && open ? (i) => sc(i) && open(i) : sc || open;
+  const sideKeep = (side, p) => {
+    const sc = shortcuts ? shortcuts.mainKeep(side) : null, o = and(p.only, p.open);
+    return sc && o ? (i) => sc(i) && o(i) : sc || o;
   };
 
   // Road: procedural asphalt (albedo + normal + roughness) plus world-space grit and tone variation
@@ -83,33 +90,44 @@ export function buildTrackMeshes(track, style, maxAniso, asphalt, shortcuts = nu
     envMapIntensity: style.road.envIntensity ?? 1,
   });
   addWorldDetail(roadMat, { fine: [1.4, 0.14], macro: [0.011, 0.26], rough: 0.12, minRough: style.road.minRough ?? 0.02, sunSpec: style.road.sunSpec ?? 0.3 });
-  const road = new THREE.Mesh(fixWinding(ribbon(track, [-hw, 0], [hw, 0], { vScale: 1 / 40, keep: open, lift }), true), roadMat);
-  road.receiveShadow = true;
-  group.add(road);
+  // everything that runs along the road goes through here once, and twice more for each late jump
+  const parts = [{ to: group, only: late.length ? whole : null, open, lift }];
+  for (const l of late) {
+    l.j.vis = { before: new THREE.Group(), after: new THREE.Group() };
+    l.j.vis.after.visible = false;
+    group.add(l.j.vis.before, l.j.vis.after);
+    parts.push({ to: l.j.vis.before, only: l.has, open: null, lift: null }, { to: l.j.vis.after, only: l.has, open, lift });
+  }
+  const and = (p, q) => (p && q ? (i) => p(i) && q(i) : p || q);
+  for (const p of parts) {
+    const road = new THREE.Mesh(fixWinding(ribbon(track, [-hw, 0], [hw, 0], { vScale: 1 / 40, keep: and(p.only, p.open), lift: p.lift }), true), roadMat);
+    road.receiveShadow = true;
+    p.to.add(road);
+  }
   for (const r of rails) group.add(buildRail(r, style, roadMat));
-  for (const j of jumps) group.add(buildJump(j, style));
+  for (const j of jumps) (j.vis ? j.vis.after : group).add(buildJump(j, style));
 
   // Shoulders just outside the road, under the barrier
   // gravel shoulders
   const shoulderMat = addWorldDetail(new THREE.MeshStandardMaterial({ color: style.shoulder ?? 0x3a3835, roughness: 0.95 }), { fine: [2.2, 0.7], macro: [0.05, 0.35], rough: 0.1 });
-  for (const side of [-1, 1]) {
+  for (const p of parts) for (const side of [-1, 1]) {
     const a = [side * hw, -0.01], b = [side * (hw + 2.2), -0.05];
-    const g = fixWinding(ribbon(track, side < 0 ? b : a, side < 0 ? a : b, { keep: sideKeep(side), lift }), true);
+    const g = fixWinding(ribbon(track, side < 0 ? b : a, side < 0 ? a : b, { keep: sideKeep(side, p), lift: p.lift }), true);
     const m = new THREE.Mesh(g, shoulderMat);
     m.receiveShadow = true;
-    group.add(m);
+    p.to.add(m);
   }
 
   // Kerbs
   if (style.kerb) {
     const kt = kerbTexture(style.kerb[0], style.kerb[1]);
     const kMat = new THREE.MeshStandardMaterial({ map: kt, roughness: 0.6 });
-    for (const side of [-1, 1]) {
+    for (const p of parts) for (const side of [-1, 1]) {
       const a = [side * (hw - 1.1), 0.03], b = [side * (hw + 0.2), 0.08];
-      const g = fixWinding(ribbon(track, side < 0 ? b : a, side < 0 ? a : b, { vScale: 1 / 6, keep: sideKeep(side), lift }), true);
+      const g = fixWinding(ribbon(track, side < 0 ? b : a, side < 0 ? a : b, { vScale: 1 / 6, keep: sideKeep(side, p), lift: p.lift }), true);
       const m = new THREE.Mesh(g, kMat);
       m.receiveShadow = true;
-      group.add(m);
+      p.to.add(m);
     }
   }
 
@@ -119,32 +137,42 @@ export function buildTrackMeshes(track, style, maxAniso, asphalt, shortcuts = nu
   const onBridge = within(bridges), onIce = within(ice);
   // ...and where a railway crosses the road there is no embankment or barrier either
   const crossing = (i) => crossings.some((c) => Math.abs(track.deltaS(c.s, at_(i))) < hw + 4);
-  const barrierKeep = (side) => {
-    const k = sideKeep(side);
+  const barrierKeep = (side, p) => {
+    const k = sideKeep(side, p);
     return crossings.length || ice.length ? (i) => (!k || k(i)) && !crossing(i) && !onIce(i) : k;
   };
-  const embKeep = (side) => {
-    const k = barrierKeep(side);
+  const embKeep = (side, p) => {
+    const k = barrierKeep(side, p);
     return decks.length || bridges.length ? (i) => (!k || k(i)) && !decks.some((j) => j.near(at_(i), j.spec.bridge)) && !onBridge(i) : k; // (barrierKeep leaves out the ice)
   };
   if (style.embankment) {
     const eMat = addWorldDetail(new THREE.MeshStandardMaterial({ color: style.embankment, roughness: 1 }), { fine: [0.45, 0.45], macro: [0.03, 0.35], rough: 0 });
-    for (const side of [-1, 1]) {
+    for (const p of parts) for (const side of [-1, 1]) {
       const a = [side * (hw + 2.2), -0.05], b = [side * (hw + 14), -7];
-      const g = fixWinding(ribbon(track, side < 0 ? b : a, side < 0 ? a : b, { keep: embKeep(side), lift }), true);
+      const g = fixWinding(ribbon(track, side < 0 ? b : a, side < 0 ? a : b, { keep: embKeep(side, p), lift: p.lift }), true);
       const m = new THREE.Mesh(g, eMat);
       m.receiveShadow = true;
-      group.add(m);
+      p.to.add(m);
     }
   }
 
   // Barriers
-  addBarriers(group, track, style.barrier, hw + 0.5, barrierKeep, true, lift);
+  for (const p of parts) addBarriers(p.to, track, style.barrier, hw + 0.5, (side) => barrierKeep(side, p), true, p.lift);
   for (const b of banks) group.add(buildBank(b, style, roadMat, shoulderMat));
 
   // shortcuts; their entrance arrows pulse (world.update calls group.userData.update)
   const pulses = [];
-  if (shortcuts) for (const sc of shortcuts.list) { const g = buildShortcut(sc, style); pulses.push(...g.userData.pulses); group.add(g); }
+  if (shortcuts) for (const sc of shortcuts.list) {
+    const g = buildShortcut(sc, style);
+    pulses.push(...g.userData.pulses);
+    group.add(g);
+    // closed: the main road's barrier runs on across the fork and the merge, no signs or arrows
+    const gate = new THREE.Group();
+    addBarriers(gate, track, style.barrier, hw + 0.5, (side) => (side === sc.side ? (i) => !!(sc.mainGap[i] || sc.mainGap[(i + 1) % track.n] || sc.mainGap[(i - 1 + track.n) % track.n]) : () => false), true);
+    gate.visible = false;
+    group.add(gate);
+    sc.vis = { gate, guides: g.userData.guides };
+  }
   group.userData.update = (time) => {
     for (const p of pulses) {
       const o = (((time * 1.1 - p.k * 0.22) % 1) + 1) % 1; // a wave running toward the shortcut
@@ -290,7 +318,9 @@ function buildShortcut(sc, style) {
     group.add(e);
   }
   addBarriers(group, path, style.barrier, shw + 0.5, keepFor, false);
-  group.userData.pulses = entranceGuides(group, sc, style);
+  const guides = group.userData.guides = new THREE.Group();
+  group.add(guides);
+  group.userData.pulses = entranceGuides(guides, sc, style);
   edgeReflectors(group, sc, cfg.studs);
 
   for (const r of sc.ramps) { group.add(rampMesh(path, r, shw)); group.add(rampGuides(path, r, shw, style)); }
@@ -313,7 +343,7 @@ function buildShortcut(sc, style) {
   // face back toward oncoming cars on the main road
   const back = sc.track.pointAt(sc.a - 60, 0);
   sign.rotation.y = Math.atan2(back.x - p.x, back.z - p.z);
-  group.add(sign);
+  guides.add(sign);
   return group;
 }
 

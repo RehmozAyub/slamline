@@ -86,6 +86,7 @@ export class AIDriver {
     if (v.onSC && v.sc) { route = v.sc.path; rs = v.scU ?? v.sc.path.project(v.x, v.z, -1, this.pq).s; lane = 0; }
     else {
       for (const sc of this.scs) {
+        if (sc.closed) { this.scPlans.delete(sc); continue; }
         const d = track.deltaS(v.s, sc.a); // + = fork ahead
         if (d > 220 || d < -60) { this.scPlans.delete(sc); continue; }
         if (!this.scPlans.has(sc) && d > 60) this.scPlans.set(sc, this.style === 'sneak' || Math.random() < this.scChance * (sc.fence ? 0.6 : 1));
