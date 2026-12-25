@@ -134,7 +134,7 @@ async function finish(exe, tries = 120) {
   for (let i = 0; i < tries; i++) {
     try {
       if (!copied) { await fs.promises.copyFile(exe, part); copied = true; }
-      fs.renameSync(part, target);
+      await fs.promises.rename(part, target);
       return null;
     } catch { await wait(1000); } // the old version is still closing
   }
@@ -174,7 +174,7 @@ function attach(win, gameDir) {
         let said = 0;
         await download(net.fetch, up, part, stop.signal, (got) => { if (Date.now() - said > 100 || got === up.size) { said = Date.now(); tell({ got, size: up.size }); } });
         if (stop.signal.aborted) throw problem('cancelled');
-        try { fs.renameSync(part, next); } catch { throw problem('folder'); }
+        try { await fs.promises.rename(part, next); } catch { throw problem('folder'); }
       }
       tell({ starting: true });
       session.defaultSession.flushStorageData();
