@@ -61,6 +61,12 @@ export class RoadHazards {
     }
   }
 
+  // nothing left of any of them (a new race)
+  clear() {
+    for (const h of this.list) this.scene.remove(h.mesh);
+    this.list.length = 0;
+  }
+
   // any still on the road (or falling) within \`span\` of s
   near(s, span) { return this.list.some((h) => Math.abs(this.track.deltaS(h.s, s)) < span); }
 }
