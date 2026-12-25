@@ -10,9 +10,11 @@ export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) /
 
 // where both fronts are t2 / t3 seconds after they set off (m along the valley)
 export const FROM = -640;
-const SURGE = 36, WAVE = 27;
+// (the wave comes down the valley fast, piles up over the wide meadow where the road runs beside it,
+// then goes on: whoever is quick overtakes it there)
+const SURGE = 36, WAVE = 41, SLOW = [20, 200], T1 = (SLOW[0] - FROM) / WAVE, T2 = T1 + (SLOW[1] - SLOW[0]) / 12.5;
 export const surgeX = (t2) => (t2 < 0 ? -1e4 : FROM + SURGE * t2);
-export const waveX = (t3) => (t3 < 0 ? -1e4 : FROM + WAVE * t3);
+export const waveX = (t3) => (t3 < 0 ? -1e4 : t3 < T1 ? FROM + WAVE * t3 : t3 < T2 ? SLOW[0] + 12.5 * (t3 - T1) : SLOW[1] + 30 * (t3 - T2));
 export const WAVE_SPEED = WAVE;
 const WIDE = 90, STEEP = 26, CREST = 8.5; // the surge's length, the wave's face, its height mid-river
 const bump = (u) => (u < 0 ? 0 : (u / 22) * Math.exp(1 - u / 22));
@@ -116,9 +118,9 @@ export function valleyWater({ bed, sunDir }) {
         // clear green over the gravel, then grey-green, then brown with the valley's soil
         vec3 clear = mix(vec3(0.16, 0.34, 0.27), vec3(0.02, 0.13, 0.13), smoothstep(0.1, 2.5, depth));
         vec3 full = mix(vec3(0.17, 0.26, 0.21), vec3(0.06, 0.15, 0.14), smoothstep(0.1, 3.0, depth));
-        vec3 mud = mix(vec3(0.3, 0.22, 0.13), vec3(0.17, 0.12, 0.07), vnoise(q * 0.045));
+        vec3 mud = mix(vec3(0.27, 0.215, 0.145), vec3(0.15, 0.12, 0.08), vnoise(q * 0.045));
         vec3 col = mix(mix(clear, full, g2), mud, g3) * (0.35 + 0.8 * light);
-        col = mix(col, sky, fres * mix(1.0, 0.7, g3));
+        col = mix(col, sky, fres * mix(1.0, 0.9, g3));
         col += uSunColor * pow(max(dot(r, uSunDir), 0.0), 220.0) * 5.0 * (1.0 - g3);
         // foam: streaks drawn out by the current, a boiling face on the wave, lace along the water's edge
         float streak = vnoise(vec2(q.x * 0.11, vWorld.z * 0.24 + vnoise(q * 0.05) * 3.0)) * 0.62 + vnoise(vec2(q.x * 0.4, vWorld.z * 0.75)) * 0.38;
@@ -130,9 +132,9 @@ export function valleyWater({ bed, sunDir }) {
         float shallow = inside * smoothstep(1.2, 0.3, depth);
         foam = mix(foam, foam * 0.35, shallow);
         foam = max(foam, inside * smoothstep(0.32, 0.0, depth) * smoothstep(0.48, 0.72, lace) * mix(0.4, 0.75, g2));
-        col = mix(col, mix(vec3(0.93, 0.97, 0.98), vec3(0.8, 0.74, 0.64), g3 * 0.75) * (0.3 + 0.75 * light), clamp(foam, 0.0, 1.0) * 0.92);
+        col = mix(col, mix(vec3(0.93, 0.97, 0.98), vec3(0.88, 0.84, 0.77), g3 * 0.75) * (0.3 + 0.75 * light), clamp(foam, 0.0, 1.0) * 0.92);
         // (shallow water lets the road and the gravel through)
-        gl_FragColor = vec4(col, mix(1.0, mix(0.4, 1.0, smoothstep(0.05, mix(2.4, 1.0, g3), depth)), inside * (1.0 - foam * 0.6)) * mix(1.0, smoothstep(0.0, 0.12, depth), inside));
+        gl_FragColor = vec4(col, mix(1.0, mix(0.4, 1.0, smoothstep(0.05, mix(2.4, 1.9, g3), depth)), inside * (1.0 - foam * 0.6)) * mix(1.0, smoothstep(0.0, 0.12, depth), inside));
         #include <fog_fragment>
       }`,
   });
@@ -303,6 +305,21 @@ export function breakable(pieces, mat, key) {
 // uX: where it is, uY: the water's height there, uZ: the river's middle there, uUp: 0-1 its height
 const FRONT = { wide: 104, high: 12.5 };
 export const frontAt = (dz) => FRONT.high * (1 - smooth(34, FRONT.wide - 8, Math.abs(dz)));
+// The first wave comes with the burst, more follow as the wall crumbles: wherever somebody is in the
+// race, one is just running down the middle of the valley. Three at most are under way at a time
+const EVERY = 15.5, MANY = 6;
+export const newWaves = () => [0, 1, 2].map(() => ({ t: -1, x: -1e4, y: 0, z: 0, up: 0 }));
+export function runWaves(list, t3) {
+  list.forEach((w, i) => {
+    let k = Math.floor(t3 / EVERY); k -= (((k - i) % 3) + 3) % 3; k = Math.min(k, i + 3 * Math.floor((MANY - 1 - i) / 3));
+    w.t = t3 < 0 || k < 0 ? -1 : t3 - k * EVERY;
+    if (w.t < 0) { w.x = -1e4; w.up = 0; return; }
+    const x = w.x = waveX(w.t);
+    // (over the meadow it stands tallest and swings towards the road on the south bank)
+    w.z = riverZ(x) + 28 * smooth(-60, 60, x) * smooth(330, 210, x); w.y = LEVEL[k ? 2 : 1](x) - 0.6;
+    w.up = smooth(0.3, 2.2, w.t) * (1 + 0.65 * smooth(-80, 50, x) * smooth(420, 220, x)) * smooth(660, 420, x) * (k ? 0.9 : 1);
+  });
+}
 export function surf() {
   // its cross-section, from its foot over the curling crest down the long back: [ahead, height 0-1]
   const P = [[9, -0.12], [5.5, 0.02], [2.8, 0.2], [1.8, 0.45], [3.2, 0.7], [5.8, 0.86], [4.6, 1], [0, 1.03], [-7, 0.92], [-16, 0.68], [-30, 0.4], [-48, 0.14], [-60, -0.1]];
@@ -341,12 +358,15 @@ export function surf() {
       varying vec3 vP; varying vec2 vA;
       ${NOISE}
       void main() {
-        vec2 q = vec2(vP.z * 0.32, vA.x * 15.0 + uTime * 2.6);
+        vec2 q = vec2(vP.z * 0.42, vA.x * 26.0 + uTime * 2.6);
         float a = vnoise(q) * 0.55 + vnoise(q * 2.7 + 4.0) * 0.3 + vnoise(q * 6.1) * 0.15;
-        // the hollow face is dark brown water, the lip, the foot and the back boil white
-        float lip = smoothstep(0.26, 0.44, vA.x) * smoothstep(0.86, 0.5, vA.x), toe = smoothstep(0.2, 0.0, vA.x);
-        float white = smoothstep(0.62, 0.38, 1.0 - a - 0.34 * max(lip, toe) + 0.06);
-        vec3 col = mix(mix(vec3(0.2, 0.135, 0.075), vec3(0.4, 0.29, 0.17), a), vec3(0.95, 0.91, 0.84), white) * uLight;
+        // the hollow face is dark brown water, the lip and the foot boil white, foam streams down the back
+        float lip = smoothstep(0.26, 0.44, vA.x) * smoothstep(0.8, 0.5, vA.x), toe = smoothstep(0.2, 0.0, vA.x), back = smoothstep(0.5, 0.62, vA.x);
+        float run = vnoise(vec2(vP.z * 1.1 + vnoise(q * 0.5) * 2.6, vA.x * 9.0 + uTime * 1.8));
+        float white = max(smoothstep(0.62, 0.38, 1.0 - a - 0.34 * max(lip, toe) + 0.06), back * smoothstep(0.4, 0.85, run * 0.7 + a * 0.4) * 0.85);
+        // (choppy: small waves on the big one catch the light)
+        float chop = vnoise(q * 1.7 + 11.0) - vnoise(q * 1.7 + vec2(11.0, 11.5)), up = abs(normalize(cross(dFdx(vP), dFdy(vP))).y);
+        vec3 col = mix(mix(vec3(0.15, 0.14, 0.11), vec3(0.37, 0.35, 0.29), a) * (0.8 + 0.4 * up) + max(0.0, chop) * vec3(0.3, 0.32, 0.31), vec3(0.95, 0.94, 0.91) * (0.82 + 0.18 * a), white) * uLight;
         gl_FragColor = vec4(col, vA.y * smoothstep(1.0, 0.8, vA.x));
         #include <fog_fragment>
       }`,

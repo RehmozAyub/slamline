@@ -61,7 +61,7 @@ export function damLife(env) {
   // (and a few on the wall of the crest and by the farm on the high meadows)
   for (let i = 0; i < many(16); i++) { const p = V(1900 + rand() * 500, (hw + 2.6) * (rand() < 0.5 ? 1 : -1)), a = [p.x, ground(p.x, p.z), p.z]; folk.push({ a, b: a, ry: p.heading + Math.PI, late: 0, ph: rand() * 6 }); }
   for (const p of folk) p.early = p.b !== p.a && LEVEL[1](p.a[0]) > p.a[1] + 0.2; // (these get wet feet on lap 2 already)
-  const people = crowd(scene, personGeo(), vc, folk.length), shirts = [0xf0f0f0, 0xe85a4a, 0x5aa0e8, 0xf4c84a, 0x6ac07a, 0xc88ae0, 0xf09a5a], c3 = new THREE.Color();
+  const people = crowd(scene, personGeo(), vc, folk.length, false), shirts = [0xf0f0f0, 0xe85a4a, 0x5aa0e8, 0xf4c84a, 0x6ac07a, 0xc88ae0, 0xf09a5a], c3 = new THREE.Color();
   folk.forEach((p, i) => people.setColorAt(i, c3.set(shirts[i % shirts.length])));
 
   // --- cows: grazing, then up the slope in a line ---------------------------------------------------------
@@ -90,7 +90,7 @@ export function damLife(env) {
   // what the wave tears along: whole trees, sheds, boats, cars, tumbling in its face and behind it
   const tree = merge([tube(0.5, 0.3, 9, 0x5a4630, 0, 0, 0, 6), ...[[0, 5.4, 0, 2.6], [1.4, 4.2, 0.8, 1.9], [-1.4, 4.6, -0.7, 2]].map(([x, y, z, r]) => colored(new THREE.IcosahedronGeometry(r, 0).translate(x, y, z), 0x3c5a26, 0x6f8a3c)), ...[0, 1, 2].map((k) => box(0.24, 2.4, 0.24, 0x4a3826).rotateZ(1.1).rotateY(k * 2.1).translate(Math.cos(k * 2.1) * -1, -4.6, Math.sin(k * 2.1)))]).rotateX(Math.PI / 2);
   const shed = merge([box(4.4, 3.4, 5.4, 0x8a5a34, 0, 0, 0), ...[-1, 1].map((s) => colored(new THREE.BoxGeometry(3.2, 0.25, 6.2).rotateZ(-s * 0.6).translate(s * 1.3, 2.4, 0), 0x7a3a2a)), box(1.4, 2.4, 0.1, 0x4a2e18, 0, -0.4, 2.74)]);
-  const torn = [[tree, 15], [shed, 5], [rowboatGeo().scale(1.35, 1.35, 1.35), 6], [carGeo().scale(1.15, 1.15, 1.15), 7]].map(([g, n], k) => { const m = crowd(scene, g, vc, many(n)); m.list = Array.from({ length: m.count }, (_, i) => ({ z: ((i + rand()) / m.count * 2 - 1) * 74, lag: rand() < 0.55 ? -3 + rand() * 9 : 10 + rand() * 90, ph: rand() * 6.3, v: 0.6 + rand() * 1.1 })); if (k === 3) m.list.forEach((_, i) => m.setColorAt(i, new THREE.Color([0xd8e0e8, 0xd84a3a, 0x3a6aa8, 0xe8c860][i % 4]))); return m; });
+  const torn = [[tree, 24], [shed, 9], [rowboatGeo().scale(1.35, 1.35, 1.35), 9], [carGeo().scale(1.15, 1.15, 1.15), 12]].map(([g, n], k) => { const m = crowd(scene, g, vc, many(n), false); m.list = Array.from({ length: m.count }, (_, i) => ({ z: ((i + rand()) / m.count * 2 - 1) * 74, lag: rand() < 0.55 ? -3 + rand() * 9 : 10 + rand() * 90, ph: rand() * 6.3, v: 0.6 + rand() * 1.1 })); if (k === 3) m.list.forEach((_, i) => m.setColorAt(i, new THREE.Color([0xd8e0e8, 0xd84a3a, 0x3a6aa8, 0xe8c860][i % 4]))); return m; });
   // (a camp site in the meadow by the south road)
   const vanGeo = merge([box(2.4, 2.2, 5.2, 0xf4f0e6, 0, 1.6, 0), box(2.46, 0.5, 5.26, 0xffffff, 0, 1.2, 0), box(2.5, 0.8, 1.6, 0x2c3a48, 0, 2, 0.8), box(0.14, 0.14, 1.6, 0x4a5258, 0, 0.7, 3.2), ...[-1, 1].map((s) => colored(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 10).rotateZ(Math.PI / 2).translate(s * 1.1, 0.4, -0.2), 0x1a1a1c))]);
   const RUN = 1500;
@@ -101,7 +101,7 @@ export function damLife(env) {
   for (let i = 0; i < 16; i++) { const x = -20 + rand() * 180, z = i % 2 ? 72 + rand() * 40 : -100 + rand() * 40; if (free(x, z, 6)) rest(2, x, z, rand() * 3, 0.95, 0.4, 22); }
   for (const [x0, x1, z0, z1, n] of [[-40, 170, 88, 128, 16], [-20, 190, -122, -84, 12]]) for (let i = 0; i < n; i++) { const x = x0 + ((x1 - x0) * (i + 0.5)) / n, z = z0 + (z1 - z0) * (i % 2 ? 0.2 : 0.85) + rand() * 5; if (free(x, z, 6)) rest(3, x, z, 0.4 * (rand() - 0.5) + (i % 2 ? 1.4 : -1.6), 0, 0.85, 5 + rand() * 9); }
   for (const [s, l] of [[1375, -19], [1430, -20], [1500, -21], [1290, -24], [4340, 24], [4395, 22], [30, -24], [95, -23], [4235, 26]]) { const p = V(s, l); rest(4, p.x, p.z, p.heading + rand(), 0.6, 0.35, 7); }
-  const restMesh = [[rowboatGeo(), vc], [carGeo(), vc], [KINDS[3], vc], [vanGeo, vc], [merge([0, 1, 2].map((k) => colored(new THREE.CylinderGeometry(0.5, 0.56, 9, 8).rotateX(Math.PI / 2).translate((k - 1) * 1.1, (k % 2) * 0.1, 0), k % 2 ? 0x7a5530 : 0x8a6238)).concat([box(3.6, 0.2, 0.4, 0x4a3826, 0, 0.55, 2.6), box(3.6, 0.2, 0.4, 0x4a3826, 0, 0.55, -2.6)])), vc]].map(([g, m], k) => { const list = rests.filter((r) => r.kind === k), q = crowd(scene, g, m, Math.max(1, list.length)); q.list = list; if (!list.length) q.visible = false; if (k === 3) list.forEach((_, i) => q.setColorAt(i, c3.set([0xffffff, 0xf4e0a8, 0xb8dcd4, 0xf4c0b0][i % 4])));
+  const restMesh = [[rowboatGeo(), vc], [carGeo(), vc], [KINDS[3], vc], [vanGeo, vc], [merge([0, 1, 2].map((k) => colored(new THREE.CylinderGeometry(0.5, 0.56, 9, 8).rotateX(Math.PI / 2).translate((k - 1) * 1.1, (k % 2) * 0.1, 0), k % 2 ? 0x7a5530 : 0x8a6238)).concat([box(3.6, 0.2, 0.4, 0x4a3826, 0, 0.55, 2.6), box(3.6, 0.2, 0.4, 0x4a3826, 0, 0.55, -2.6)])), vc]].map(([g, m], k) => { const list = rests.filter((r) => r.kind === k), q = crowd(scene, g, m, Math.max(1, list.length), k < 2); q.list = list; if (!list.length) q.visible = false; if (k === 3) list.forEach((_, i) => q.setColorAt(i, c3.set([0xffffff, 0xf4e0a8, 0xb8dcd4, 0xf4c0b0][i % 4])));
     if (k === 1) list.forEach((_, i) => q.setColorAt(i, c3.set([0xd8e0e8, 0xd84a3a, 0x3a6aa8, 0xe8c860, 0x4a8a5a][i % 5]))); return q; });
 
   // --- ducks: two families, wherever the water is ---------------------------------------------------------------
@@ -186,11 +186,14 @@ export function damLife(env) {
       if (v.onSC) return v.sc === bed && f.t2 < 0 && v.scU > v.sc.path.length * 0.6 ? 'riverbed' : null;
       if (v.air && v.trick && crest.on && Math.abs(track.deltaS(sMid, v.s)) < DAM.gap / 2 + 12) return 'breachtrick';
       // eastward along the south bank, from behind the wave to in front of it
-      const front = waveX(f.t3), was = crossed.get(v), there = f.t3 >= 0 && v.s > 860 && v.s < 1660, ahead = v.x > front + 6;
-      if (there) { if (was === false && ahead) { crossed.set(v, true); return 'outrun'; } if (was !== true) crossed.set(v, v.x > front ? was ?? null : false); }
+      if (f.t3 < 0 || v.s < 860 || v.s > 1660) return null;
+      const was = crossed.get(v) || crossed.set(v, [0, 0, 0]).get(v); // per wave: 1 = it is ahead
+      let won = false;
+      env.waves.forEach((w, i) => { if (w.up < 0.05) was[i] = 0; else if (v.x < w.x) was[i] = 1; else if (was[i] && v.x > w.x + 6) { was[i] = 0; won = true; } });
+      if (won) return 'outrun';
       return null;
     },
-    update(dt, time, camera, focus, { flood, tb, state, light, lakeY }) {
+    update(dt, time, camera, focus, { flood, tb, state, light, lakeY, waves }) {
       const t2 = flood.t2, t3 = flood.t3, broke = state.tBreak, fx = waveX(t3), g3 = (x) => smooth(0, 26, fx - x);
       // people: cheering, then up to the roofs, waving for help
       people.visible = !focus || (focus.y < 60 && focus.x < 330); // (too small to see from up the slopes)
@@ -223,10 +226,9 @@ export function damLife(env) {
         });
         m.instanceMatrix.needsUpdate = true;
       }
-      const rush = t3 > 0.6 && fx < 1250;
       for (const m of torn) {
-        m.visible = rush;
-        if (rush) { m.list.forEach((d, i) => { const x = fx - d.lag - (d.lag > 9 ? t3 * d.v * 3 : 0), rz = riverZ(x), top = d.lag < 9 ? frontAt(d.z) * (0.55 + 0.4 * Math.sin(time * 1.9 * d.v + d.ph)) : 0.4, y = level(x, rz + d.z) + top * smooth(0.6, 2.4, t3) * smooth(1080, 800, fx), w = d.lag < 9 ? 1 : 0.16; m.set(i, x, y, rz + d.z, d.ph + time * 0.5 * d.v * w, w * (time * d.v + d.ph) + Math.sin(time + d.ph) * 0.2, Math.sin(time * 1.3 + d.ph) * 0.4 * w + 0.1); }); m.instanceMatrix.needsUpdate = true; }
+        m.visible = waves.some((w) => w.up > 0.01);
+        if (m.visible) { m.list.forEach((d, i) => { const q = waves[i % 3], top = d.lag < 9, x = q.x - d.lag - (top ? 0 : q.t * d.v * 2.4), z = q.z + d.z, w = top ? 1 : 0.16, y = level(x, z) + (top ? frontAt(d.z) * q.up * (0.55 + 0.4 * Math.sin(time * 1.9 * d.v + d.ph)) : 0.4); m.set(i, x, q.up > 0.01 ? y : -40, z, d.ph + time * 0.5 * d.v * w, w * (time * d.v + d.ph) + Math.sin(time + d.ph) * 0.2, Math.sin(time * 1.3 + d.ph) * 0.4 * w + 0.1); }); m.instanceMatrix.needsUpdate = true; }
       }
       // what lay about: lifts off where it is, drifts a little way, bobs
       for (const m of restMesh) {

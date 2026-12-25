@@ -15,7 +15,7 @@ import { addWorldDetail } from '../detail.js';
 import { waterMaterial } from '../water.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
 import { damHills } from './damHills.js';
-import { smooth, level, surgeX, waveX, valleyWater, surf, fallsMaterial, ribbon, jet, spray, breakable } from './damWater.js';
+import { smooth, level, surgeX, waveX, WAVE_SPEED, FROM, valleyWater, surf, newWaves, runWaves, fallsMaterial, ribbon, jet, spray, breakable } from './damWater.js';
 import { damTown, laneDist } from './damTown.js';
 import { damLife } from './damLife.js';
 
@@ -275,9 +275,9 @@ export default {
       const h = ground(x, z), n = index.nearest(x, z, 1);
       return n.dist < hw + 2 && track.project(x, z, -1, probe) && Math.abs(probe.lateral) < hw + 2 ? Math.max(h, probe.y) : h;
     } });
-    const front = surf();
-    scene.add(water.mesh, front.mesh);
-    const falls = { jets: fallsMaterial({ thick: 1, speed: 26 }), first: fallsMaterial({ thick: 0.6, speed: 20 }), brooks: fallsMaterial({ thick: 0.42, speed: 9 }), leaks: fallsMaterial({ thick: 0.5, speed: 24 }), breach: fallsMaterial({ thick: 1, mud: 0.24, speed: 34 }), rapids: fallsMaterial({ thick: 1, mud: 0.5, speed: 20 }) };
+    const fronts = [surf(), surf(), surf()], waves = newWaves();
+    scene.add(water.mesh, ...fronts.map((f) => f.mesh));
+    const falls = { jets: fallsMaterial({ thick: 1, speed: 26 }), first: fallsMaterial({ thick: 0.6, speed: 20 }), brooks: fallsMaterial({ thick: 0.42, speed: 9 }), storm: fallsMaterial({ thick: 0.85, mud: 0.12, speed: 20 }), leaks: fallsMaterial({ thick: 0.5, speed: 24 }), breach: fallsMaterial({ thick: 1, mud: 0.24, speed: 34 }), rapids: fallsMaterial({ thick: 1, mud: 0.5, speed: 20 }) };
     const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; };
     const nozzle = (u, y, v, floor, r0, r1, mat, up = 0) => { const p = at(u, face(y) - 0.5, y), q = track.pointAt(track.wrapS(sDam + u), 0, {}); return add(jet(p, [q.rx * v, up, q.rz * v], floor, r0, r1), mat); };
     const SLUICES = [-32, -16, 0, 16, 32];
@@ -299,14 +299,14 @@ export default {
       first: spray([{ x: foot[0], y: -3, z: foot[2], r: 9, up: 8, n: Math.round(50 * density) + 20, size: 3 }], rand),
       sluice: spray(SLUICES.map((u) => { const p = at(u, 88, 0); return { x: p[0], y: 3, z: p[2], r: 9, up: 13, out: [out0[0] * 9, out0[1] * 9], n: Math.round(70 * density) + 20, size: 4 }; }), rand),
       breach: spray([{ x: base[0], y: 5, z: base[2], r: 26, up: 17, out: [out[0] * 5, out[1] * 5], n: Math.round(420 * density) + 80, size: 5 }, { x: base[0] + 8, y: 7, z: base[2] + 6, r: 24, up: 15, out: [15, 3], n: Math.round(170 * density) + 40, size: 4 }, { x: -606, y: 5, z: -55, r: 28, long: 0.4, up: 8, n: Math.round(90 * density) + 30, size: 3 }], rand, 0xece6da),
-      wave: spray([{ x: 0, y: 1, z: 0, r: 70, long: 0.14, up: 18, out: [15, 0], n: Math.round(520 * density) + 80, size: 6 }], rand, 0xf0eadd),
+      ...Object.fromEntries([0, 1, 2].map((i) => ['wave' + i, spray([{ x: 0, y: 1, z: 0, r: 80, long: 0.14, up: 21, out: [15, 0], n: Math.round(330 * density) + 60, size: 6 }], rand, 0xf0eadd)])),
       blast: spray([{ x: lip[0], y: 62, z: lip[2], r: 32, up: 20, out: [out[0] * 26, out[1] * 26], n: Math.round(260 * density) + 60, size: 10 }], rand, 0xcfc8ba),
     };
     for (const c of Object.values(clouds)) scene.add(c.pts);
 
     // --- everything else ------------------------------------------------------------------------------
     const flood = { t2: -1, t3: -1, wet: 0 };
-    const env = { B, sDam, scene, track, index, rand, density, ground, field, at, face, fall: (rows, white) => add(ribbon(rows), white ? falls.first : falls.brooks), sMid, mesh, concrete: cMat, bridge, crest, rails, banks, tunnels, shortcut, bed, high, farm, flood, level: (x, z) => level(flood, x, z), sunDir, envScene, breakable, SILL };
+    const env = { B, sDam, waves, scene, track, index, rand, density, ground, field, at, face, fall: (rows, kind) => add(ribbon(rows), falls[kind]), sMid, mesh, concrete: cMat, bridge, crest, rails, banks, tunnels, shortcut, bed, high, farm, flood, level: (x, z) => level(flood, x, z), sunDir, envScene, breakable, SILL };
     const town = damTown(env);
     const life = damLife({ ...env, town }), hills = damHills({ ...env, town });
 
@@ -332,7 +332,7 @@ export default {
       Object.assign(state, { gloom: 0, storm: 0, tBreak: -1, tBridge: -1, heard: {} });
       for (const z of zones) z.on = false;
     };
-    const amount = { first: 0.55, sluice: 0, breach: 0, wave: 0, blast: 0 }, now = { flood, tb: -1, state, light: 1, lakeY: LAKE_Y }, view = { scene, sky, sun, hemi, water: water.u, lake: lakeMat.uniforms };
+    const amount = { first: 0.55, sluice: 0, breach: 0, wave0: 0, wave1: 0, wave2: 0, blast: 0 }, now = { flood, tb: -1, state, light: 1, lakeY: LAKE_Y, waves }, view = { scene, sky, sun, hemi, water: water.u, lake: lakeMat.uniforms };
     const run = (m, time, front, light) => { const u = m.uniforms; u.uTime.value = time; u.uFront.value = front; u.uLight.value = light; };
     // what is heard: the sirens in turn, the wall cracking before it goes and as more of it comes down,
     // the roar, the wave taking the two bridges. Each beat once, by its place in the story
@@ -345,7 +345,7 @@ export default {
       if (beat('burst', tb, 1e3, 1e3)) say('burst', lip, 1);
       if (beat('falling', tb - 3, 5.5, 42)) say('crack', lip, 0.8);
       if (beat('bridge', state.tBridge, 1e3, 1e3)) say('splash', at(0, 88, 6), 1);
-      if (beat('covered', flood.t3 - (-156 + 640) / 27, 1e3, 1e3)) say('splash', [-150, 5, riverZ(-150)], 1);
+      if (beat('covered', flood.t3 - (-156 - FROM) / WAVE_SPEED, 1e3, 1e3)) say('splash', [-150, 5, riverZ(-150)], 1);
     };
     let tick = 0;
     return {
@@ -391,21 +391,18 @@ export default {
         lake.position.y = lakeY; lakeMat.uniforms.uDip.value = burst * Math.max(0, lakeY - 69); lakeMat.uniforms.uTime.value = time;
         const W = water.u, light = 1 - 0.32 * state.gloom - 0.16 * state.storm;
         W.uTime.value = time; W.uF2.value = surgeX(flood.t2); W.uF3.value = waveX(flood.t3); W.uWet.value = flood.wet;
-        const fx = waveX(flood.t3);
-        run(falls.first, time, 999, light); run(falls.brooks, time, 999, light);
+        runWaves(waves, flood.t3);
+        run(falls.first, time, 999, light); run(falls.brooks, time, 999, light); run(falls.storm, time, flood.t2 >= 0 ? flood.t2 * 45 : -99, light);
         run(falls.jets, time, flood.t2 * 34, light); run(falls.leaks, time, flood.t2 > 1.4 ? flood.t2 * 14 - 20 : -99, light); run(falls.breach, time, tb > 0 ? tb * 46 : -99, light);
         run(falls.rapids, time, tb > 1.6 ? (tb - 1.6) * 30 : -99, light);
         for (const m of pour) m.visible = tb > 0;
         for (const l of leaning) l.g.quaternion.setFromAxisAngle(l.axis, tb > 0 ? -l.a * smooth(0, 1, 1 - Math.exp(-Math.max(0, tb - 0.5) / 2.2)) + 0.012 * Math.sin(time * 1.3 + l.sd) * smooth(2, 4, tb) : 0);
         for (const m of leaks) m.visible = flood.t2 > 1.4 && tb < 0.1;
         amount.sluice = smooth(1, 4, flood.t2); amount.breach = 0.62 * smooth(1, 3.5, tb);
-        amount.wave = flood.t3 >= 0 && fx < 900 ? smooth(0.4, 2, flood.t3) * smooth(900, 700, fx) : 0;
+        waves.forEach((w, i) => { amount['wave' + i] = Math.min(1, w.up); clouds['wave' + i].u.uAt.value.set(w.x - 8, w.y + 7 * w.up, w.z); });
         amount.blast = tb > 0 ? smooth(0, 0.25, tb) * smooth(3.2, 1.4, tb) : 0;
         for (const k in clouds) { const u = clouds[k].u; u.uTime.value = time; u.uAmt.value = amount[k]; u.uPx.value = innerHeight * 0.9; u.uColor.value.setScalar(light); }
-        clouds.wave.u.uAt.value.set(fx - 8, LEVEL[2](fx) + 7, riverZ(fx));
-        const F = front.u;
-        front.mesh.visible = amount.wave > 0;
-        F.uTime.value = time; F.uX.value = fx; F.uY.value = LEVEL[1](fx) - 0.6; F.uZ.value = riverZ(fx); F.uUp.value = smooth(0.3, 2.2, flood.t3) * smooth(1080, 700, fx); F.uLight.value = light * 0.85;
+        fronts.forEach((f, i) => { const w = waves[i], F = f.u; f.mesh.visible = w.up > 0.01; F.uTime.value = time; F.uX.value = w.x; F.uY.value = w.y; F.uZ.value = w.z; F.uUp.value = w.up; F.uLight.value = light * 0.85; });
         mist.on = flood.t2 > 2;
         sounds(tb, time);
 

@@ -195,7 +195,7 @@ export function damTown(env) {
         for (let j = 0; j <= 10; j++) { const t = j / 10, q = [a3.x + (b3.x - a3.x) * t, a3.y + (b3.y - a3.y) * t - sag * 4 * t * (1 - t), a3.z + (b3.z - a3.z) * t]; if (last) seg.push(...last, ...q); last = q; }
       }
     }
-    scene.add(instanced(pylonGeo(), steel, list));
+    scene.add(instanced(pylonGeo(), steel, list, { cast: false }));
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
     scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2a3036, transparent: true, opacity: 0.8 })));
   }
@@ -247,12 +247,15 @@ export function damTown(env) {
   for (const [s, l, r] of [[1716, -16, 9], [1735, -16, 11], [1755, -16, 11], [1790, -16, 11], [1810, -16, 11], [1830, -16, 10], [2032, 30, 21], [2020, 48, 14], [2030, 14, 12], [2050, 14, 12], ...[-86, -60, -34, -14, 18, 45, 72, 100, 130, 160, 190].map((o) => [1985, -o, 9]), ...Array.from({ length: 17 }, (_, i) => [3640 + i * 19, -19.5, 9]), [3944, -25, 13]]) { const q = V(s, l); taken.push([q.x, q.z, r]); }
   const free = (x, z, r) => off(x, z) > r && laneDist(x, z) > 5 && !spots.some((h) => Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9) && !taken.some(([a, b, c]) => Math.hypot(a - x, b - z) < c) && Math.hypot(x - FARM[0], z - FARM[1]) > 24 && Math.hypot(x + 222, z + 196) > 24 && !(x < -300 && x > -440 && z > 112 && z < 188) && !env.huts.some((h) => Math.hypot(h.x - x, h.z - z) < 13);
   const clearPipes = (x, z) => !(x > -575 && x < -340 && z > 175 && z < 285 && Math.abs((z - 262) * 188 + (x + 560) * 76) / 203 < 20) && Math.hypot(x + 270, z + 255) > 34 && Math.hypot(x + 245, z + 215) > 24;
-  // a brook down the cliffs on the outside of each slope road, into a pool beside it
-  const brooks = [[2330, -1], [3610, -1], [3980, -1]].map(([s, sd]) => {
+  // brooks down the cliffs on the outside of the slope roads, each into a pool beside the road; the big
+  // ones only come with the rain, from lap 2 on: seen from all over the valley
+  const brooks = [[2330, -1, 1], [3610, -1, 1], [3980, -1, 1], [2068, -1, 3.4], [2590, -1, 4], [3285, -1, 4], [3470, -1, 3.2]].map(([s, sd, big]) => {
     const rows = [], q = V(s, sd * (hw + 15)), px = q.x, pz = q.z, nx = q.rx * sd, nz = q.rz * sd;
-    for (let k = 34; k >= 0; k--) { const d = k * 5, w = 2.2 + 1.8 * (1 - k / 34), wob = Math.sin(k * 0.6 + s) * 3 * (k / 34); rows.push(Array.from({ length: 5 }, (_, i) => { const o = (i / 2 - 1) * w + wob, x = px + nx * d + q.tx * o, z = pz + nz * d + q.tz * o; return [x, ground(x, z) + 0.45 + (i % 4 ? 0.35 : -0.3), z]; })); }
-    env.fall(rows);
+    const top = big > 1 ? 46 : 34;
+    for (let k = top; k >= 0; k--) { const d = k * 5, w = (2.2 + 1.8 * (1 - k / top)) * big, wob = Math.sin(k * 0.6 + s) * 3 * (k / 34); rows.push(Array.from({ length: 5 }, (_, i) => { const o = (i / 2 - 1) * w + wob, x = px + nx * d + q.tx * o, z = pz + nz * d + q.tz * o; return [x, ground(x, z) + 0.45 + (i % 4 ? 0.35 : -0.3), z]; })); }
+    env.fall(rows, big > 1 ? 'storm' : 'brooks');
     taken.push([px, pz, 12], [px + nx * 25, pz + nz * 25, 10], [px + nx * 50, pz + nz * 50, 9], [px + nx * 80, pz + nz * 80, 9], [px + nx * 110, pz + nz * 110, 9]);
+    if (big > 1) for (let d = 10; d < 230; d += 12) taken.push([px + nx * d, pz + nz * d, 5 + big * 3]);
     return [px, ground(px, pz) + 0.35, pz];
   });
   for (const [x, y, z] of brooks) { const m = new THREE.Mesh(new THREE.CircleGeometry(5.5, 18).rotateX(-Math.PI / 2).translate(x, y, z), new THREE.MeshStandardMaterial({ color: 0x4a8a94, roughness: 0.08, metalness: 0.2 })); m.receiveShadow = true; scene.add(m); }
