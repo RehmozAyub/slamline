@@ -136,6 +136,7 @@ const LAYOUTS_BASE = {
     features: [
       { type: 'corkscrew', from: [-368.9, 146.3], to: [-412.6, 57.8], radius: 11 },
       { type: 'ice', from: [-42.8, -297.2], to: [172.9, -258.2], grip: 0.45 },
+      { type: 'jump', at: [48.8, -269.1], gap: 46, ramp: 26, h: 3.4, launch: 11, minSpeed: 60, fromLap: 'final', sign: 'THIN ICE', deck: 0xb8dcee }, // (the ice breaks up)
       { type: 'bank', from: [214.5, -256.4], to: [340.3, -216.3], side: -1, angle: 1.35, sign: 'BOBSLEIGH', look: { wall: 0xd6eaf6, back: 0xb4cfe4, glow: 0x5ad8ff, glowIntensity: 2.6 } },
     ],
   },
