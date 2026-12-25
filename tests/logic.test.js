@@ -1095,3 +1095,33 @@ test('the coasters run smoothly, clear of the road, slow over the crests and fas
   const s = screamline(track, sc);
   assert.ok(s.v[Math.round(s.uAt(s.timeAt(s.u.splash)))] > 2 * s.v[Math.round(s.u.top)], 'no thrill at the bottom');
 });
+
+import { heard, every, SOUNDS, MapSounds } from '../game/src/mapSounds.js';
+import { readdirSync, readFileSync } from 'node:fs';
+test('a sound on the map fades with distance, comes from its side and later from far off', () => {
+  const car = { x: 0, y: 0, z: 0 }, cam = { position: { x: 0, y: 3, z: 8 }, quaternion: { x: 0, y: 0, z: 0, w: 1 } };
+  const at = (x, z, mirrored = false) => ({ ...heard({}, x, 0, z, 350, car, cam, mirrored) });
+  assert.ok(at(5, 0).gain > 0.9);
+  assert.ok(at(100, -100).gain < at(40, -40).gain);
+  assert.equal(at(360, 0).gain, 0);
+  assert.ok(at(60, -20).pan > 0.2 && at(-60, -20).pan < -0.2, 'left and right');
+  assert.ok(at(60, -20, true).pan < -0.2, 'a mirrored race swaps them');
+  assert.ok(at(200, 0).wait > at(20, 0).wait && at(200, 0).cut < at(20, 0).cut, 'later and duller from far off');
+});
+test('a repeated map sound keeps its beat and starts over in a new race', () => {
+  const due = every(3), hits = [];
+  for (let t = 0; t < 10; t += 0.5) if (due(t)) hits.push(t);
+  assert.deepEqual(hits, [0, 3, 6, 9]);
+  assert.ok(due(0.1), 'a new race starts at once');
+});
+test('every sound the maps call for exists, and none can break a race', () => {
+  for (const n of ['siren', 'crack', 'burst', 'splash', 'whistle', 'bell', 'alarm', 'whale', 'roar', 'explosion', 'coaster', 'cackle', 'firework', 'meow', 'hiss', 'jet', 'horn', 'creak', 'thud', 'crowd']) assert.ok(SOUNDS[n], n);
+  const dir = new URL('../game/src/maps/', import.meta.url);
+  for (const f of readdirSync(dir).filter((q) => q.endsWith('.js'))) {
+    for (const [, n] of readFileSync(new URL(f, dir), 'utf8').matchAll(/(?:\.sound\??\.?|\bnoise|\bbreaking|\bsay)\('(\w+)'/g)) assert.ok(SOUNDS[n], `${f}: ${n}`);
+  }
+  const off = new MapSounds({ state: 'title', session: null, audio: { ctx: null }, renderer: { cameras: [] } });
+  assert.ok(!off.play('crack', { x: 0, y: 0, z: 0 }));
+  assert.ok(!off.play('no such sound', { x: 0, z: 0 }));
+  off.frame();
+});

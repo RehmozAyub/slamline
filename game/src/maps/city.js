@@ -10,6 +10,7 @@ import { addWorldDetail } from '../detail.js';
 import { windowTextures, neonSignTexture, radialTexture, markText } from '../textures.js';
 import { Train } from '../train.js';
 import { Mood, Puffs, ease } from './moodShift.js';
+import { every } from '../mapSounds.js';
 
 const NEON = [0xff2d95, 0x19e3ff, 0xffd23f, 0x8a3cff, 0x3dff8a, 0xff6a2d];
 const SIGNS = ['NEON', 'HOTEL', 'RAMEN', 'CLUB 88', 'ARCADE', 'TURBO', 'NITRO', 'KARAOKE', 'GARAGE', 'DINER', 'OPEN 24H', 'SUSHI'];
@@ -587,7 +588,7 @@ export default {
       crane.rotation.x = (Math.PI / 2) * f * f * f - hop - 0.03 * f; // (its foot stays up on the block)
     };
 
-    const v3 = new THREE.Vector3();
+    const v3 = new THREE.Vector3(), rotors = every(2.5), wail = every(9);
     return {
       landmark: { s: archS, range: 14 },
       obstacles: blocks,
@@ -602,7 +603,7 @@ export default {
         if (detour) { world.setShortcut(detour, final); detourSign.visible = final; }
         if (!final) return null;
         cut = 0;
-        if (site) fallen = 0;
+        if (site) { fallen = 0; world.sound?.('creak', { x: site.base.x, y: 20, z: site.base.z, vol: 1.5 }); }
         H.idx = -1;
         for (const o of night) o.visible = true;
         return { title: 'POWER CUT', sub: site ? 'A CRANE IS DOWN. THE DETOUR IS OPEN' : 'MIND THE DARK' };
@@ -619,7 +620,7 @@ export default {
           const was = fallen;
           fallen += dt;
           if (fallen < 4) lie(fallen);
-          if (was < 2.6 && fallen >= 2.6) { for (const b of blocks) b.active = true; if (mood.world.rumble) mood.world.rumble(0.9); }
+          if (was < 2.6 && fallen >= 2.6) { for (const b of blocks) b.active = true; if (mood.world.rumble) mood.world.rumble(0.9); for (const n of ['thud', 'crack', 'clatter']) mood.world.sound?.(n, { x: site.tip.x, z: site.tip.z, vol: 1.4, pitch: 0.8 }); }
           amber.color.setRGB(4, 1.6, 0.1).multiplyScalar(Math.sin(time * 9) > 0 ? 1.2 : 0.1);
           flares.visible = fallen > 1;
           dust.visible = fallen > 2.5 && fallen < 11;
@@ -642,6 +643,8 @@ export default {
           heli.position.set(H.x, H.y, H.z);
           heli.rotation.set(0.12, heading, Math.sin(time * 0.5) * 0.1);
           rotor.rotation.y = time * 31;
+          if (rotors(time)) mood.world.sound?.('chopper', { follow: heli.position, vol: 0.7 });
+          if (cut > 4 && wail(time)) mood.world.sound?.('siren', { follow: heli.position, vol: 0.7 });
           const b = Math.floor(time * 5) % 2;
           blue.color.setRGB(0.2, 0.5, b ? 9 : 0.4); red.color.setRGB(b ? 0.4 : 9, 0.1, 0.1);
           beam.visible = spot.visible = !under;

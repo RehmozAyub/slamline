@@ -8,6 +8,7 @@ import { colored, merge, instanced } from '../scenery.js';
 import { radialTexture, markText } from '../textures.js';
 import { Train } from '../train.js';
 import * as SET from './studioSets.js';
+import { every } from '../mapSounds.js';
 
 const { smooth, glowMat, box, cyl, ball, bar, STEEL, TIMBER } = SET;
 const V3 = THREE.Vector3;
@@ -377,6 +378,8 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
   const squibs = []; for (let s = 676; s < 892; s += 27) squibs.push({ s, lat: (s % 2 ? 1 : -1) * (hw + 7.6), y: 9.5, next: 0 });
   const wall = wall12 ? { ...wall12, y: wall12.g.position.y, a: 0, v: 0, on: false, open: false, wait: -1 } : null;
   const S = { world: null, final: false, laps: 3, k: 0, last: 0, lapS: 0, day: null, jet: 0, sinceFinal: 0 };
+  const dings = every(2.3), noise = (name, o) => { if (S.world?.sound) S.world.sound(name, o); };
+  let coming = false; // the train, at the crossing
   const DUSK = { top: new THREE.Color(0x1a2250), horizon: new THREE.Color(0xe0603a), bottom: new THREE.Color(0x3a2a40), cloud: new THREE.Color(0xb0506a), fog: new THREE.Color(0x7a4a58), sun: new THREE.Color(0xff8a50), hemi: new THREE.Color(0x7a86d0) };
   const tmpC = new THREE.Color();
 
@@ -411,7 +414,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
     const r = rex;
     if (r.loose) {
       const d = track.deltaS(s, rexAt.s);
-      if (!r.run && d < 125 && d > -40) { r.run = true; r.roar = 1; fx.burst(SPARK, r.X.x, 3, r.X.z, 30, 12, 14, 1, 0.6, [0x9ad0ff, 0xffe0a0]); }
+      if (!r.run && d < 125 && d > -40) { r.run = true; r.roar = 1; noise('roar', { follow: r.mouth, vol: 1.4 }); fx.burst(SPARK, r.X.x, 3, r.X.z, 30, 12, 14, 1, 0.6, [0x9ad0ff, 0xffe0a0]); }
       if (r.run) { // he keeps up as long as he can, just ahead of you
         const left = rexAt.s + 188 - r.s, want = left < 2 ? 0 : Math.min(left * 2.5, Math.max(24, Math.min(72, 60 + (track.deltaS(r.s, s) + 30) * 1.4)));
         r.v += (want - r.v) * Math.min(1, dt * 2.6); r.s += r.v * dt;
@@ -425,7 +428,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
     const walkDir = P.heading, home = face(P, 1), want = moving > 0.25 ? walkDir + 0.28 : home + Math.max(-0.45, Math.min(0.45, Math.atan2(Math.sin(Math.atan2(dx, dz) - home), Math.cos(Math.atan2(dx, dz) - home)) * (dist < 160 ? 0.5 : 0)));
     r.ry = turnTo(r.ry, want + (r.loose ? 0 : Math.sin(time * 0.4) * 0.1), Math.min(1, dt * (moving > 0.2 ? 3 : 1.4))); r.g.rotation.y = r.ry;
     const go = (ahead > -14 && ahead < 100) || (r.run && ahead > -20 && ahead < 60) ? 1 : 0;
-    if (go && r.lunge < 0.05) r.roar = 1;
+    if (go && r.lunge < 0.05) { if (r.roar < 0.5) noise('roar', { follow: r.mouth, vol: 1.2 }); r.roar = 1; }
     r.lunge += (go - r.lunge) * Math.min(1, dt * (go ? 3.4 : 1.5)); r.roar = Math.max(0, r.roar - dt * 0.5);
     let yaw = Math.atan2(Math.sin(Math.atan2(dx, dz) - r.ry), Math.cos(Math.atan2(dx, dz) - r.ry)); if (dist > 170) yaw = Math.sin(time * 0.5) * 0.7;
     r.yaw += (Math.max(-0.95, Math.min(0.95, yaw)) - r.yaw) * Math.min(1, dt * 3.5);
@@ -435,6 +438,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
     r.jaw.rotation.x = 0.16 + 0.55 * bite + 0.6 * r.roar * (1 - k) + 0.08 * Math.sin(time * 2);
     r.tail.rotation.set(0.05 - 0.2 * k, Math.sin(time * 1.1 + r.step * 0.5) * (0.22 + 0.2 * moving), 0);
     const st = r.step; r.step += (r.v * dt) / 4.6; stride(r.legs[0], r.step, moving); stride(r.legs[1], r.step + Math.PI, moving);
+    if (moving > 0.3 && Math.floor(st / Math.PI) !== Math.floor(r.step / Math.PI) && dt > 0) noise('thud', { x: P.x, y: gy, z: P.z, vol: 0.8 });
     if (moving > 0.3 && Math.floor(st / Math.PI) !== Math.floor(r.step / Math.PI)) fx.burst(PUFF, P.x, gy + 0.4, P.z, 7, 9, 3, 1.4, 3.4, 0xa8905e);
     r.head.updateWorldMatrix(true, false); r.mouth.set(0, -0.4, 3).applyMatrix4(r.head.matrixWorld);
   }
@@ -443,7 +447,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
     const b = big, ph = time * 1.55, i = Math.floor(ph / Math.PI), c = Math.sin(ph), d = Math.hypot(F.x - b.g.position.x, F.z - b.g.position.z);
     const w = time * 0.13; b.g.position.set(city.x + Math.sin(w) * 15, -0.3, city.z + Math.sin(w * 2) * 7);
     b.ry = turnTo(b.ry, d < 260 ? Math.atan2(F.x - b.g.position.x, F.z - b.g.position.z) : Math.atan2(Math.cos(w), Math.cos(w * 2)), Math.min(1, dt * 0.9)); b.g.rotation.y = b.ry;
-    if (i !== b.last) { b.last = i; const sd = i % 2 ? -1 : 1, x = b.g.position.x + Math.cos(b.ry) * sd * 3.4, z = b.g.position.z - Math.sin(b.ry) * sd * 3.4; if (d < 420) fx.burst(PUFF, x, 0.6, z, 12, 17, 4, 1.8, 5, 0xc0a888); if (d < 170 && i % 5 === 0) b.roar = 1; }
+    if (i !== b.last) { b.last = i; const sd = i % 2 ? -1 : 1, x = b.g.position.x + Math.cos(b.ry) * sd * 3.4, z = b.g.position.z - Math.sin(b.ry) * sd * 3.4; if (d < 420) fx.burst(PUFF, x, 0.6, z, 12, 17, 4, 1.8, 5, 0xc0a888); noise('thud', { x, y: 0.6, z, vol: 0.9, pitch: 0.8 }); if (d < 170 && i % 5 === 0) { b.roar = 1; noise('roar', { x, y: 1.5 * b.S, z, vol: 1.2, pitch: 0.72 }); } }
     b.roar = Math.max(0, b.roar - dt * 0.55); const r = smooth(0, 0.4, b.roar);
     b.legs[0].position.y = 0.7 * b.S + Math.max(0, c) * 4.4; b.legs[1].position.y = 0.7 * b.S + Math.max(0, -c) * 4.4; b.legs[0].rotation.x = -Math.max(0, c) * 0.75; b.legs[1].rotation.x = -Math.max(0, -c) * 0.75;
     b.b.position.y = 0.7 * b.S + Math.abs(c) * 0.5; b.torso.rotation.set(0.08 - 0.2 * r, Math.cos(ph) * 0.12, c * 0.09);
@@ -486,7 +490,9 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
       }
 
       // the clapperboard: held open through the countdown, shut on GO, and again as every lap begins
-      clap.t += dt; const count = time < 3.2 ? 1 : 0, open = count ? smooth(0, 1, time) : clap.t < 1.6 ? 1 - smooth(1.15, 1.25, clap.t) : time < 3.3 ? 1 - (time - 3.2) * 10 : 0;
+      const shut = clap.t; clap.t += dt;
+      if ((shut < 1.25 && clap.t >= 1.25) || (time >= 3.3 && time - dt < 3.3)) { at(44, -(hw + 11), P); noise('clap', { x: P.x, y: 9, z: P.z, vol: 1.5, pitch: 0.7 }); }
+      const count = time < 3.2 ? 1 : 0, open = count ? smooth(0, 1, time) : clap.t < 1.6 ? 1 - smooth(1.15, 1.25, clap.t) : time < 3.3 ? 1 - (time - 3.2) * 10 : 0;
       clap.arm.rotation.z = 0.55 * Math.max(0, open) + (Math.sin(time * 0.7) > 0.96 ? 0.06 : 0);
       clap.mega.rotation.set(-0.1 + Math.sin(time * 5) * 0.06, Math.sin(time * 1.1) * 0.5, 0);
 
@@ -512,6 +518,9 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
         const { tr, fc } = rails; tr.setTime(time);
         tr.layout().forEach((u, i) => { const o = rails.units[i]; o.position.set(u.x, 0.05, u.z); o.rotation.y = u.heading + (u.back ? Math.PI : 0); if (u.kind === 'loco' && (u.back ? tr.dir < 0 : tr.dir > 0) && tr.v > 1 && time > rails.puff && Math.abs(u.x - F.x) < 420) { rails.puff = time + 0.11; const f = u.back ? -1 : 1; fx.one(PUFF, u.x + f * 3.6, 6.2, u.z, tr.dir * tr.v * 0.35, 6, (Math.random() - 0.5) * 2, 2.2, 3, 0xf4f0ea); } });
         tr.crossing(rails.entry.tc, rails.entry.w, fc, 8); const warn = fc.now || fc.tIn < 6, blink = Math.floor(time * 2.5) % 2;
+        if (warn && !coming) noise('whistle', { follow: rails.units[tr.dir > 0 ? 0 : rails.units.length - 1].position, vol: 1.2 });
+        if (warn && dings(time)) noise('crossing', at(cross.s, 0, P));
+        coming = warn;
         for (const l of rails.lamps) l.l.material = warn && blink === l.ph ? rails.on : rails.offM;
         for (const a of rails.arms) a.rotation.x += ((warn ? 0 : -Math.PI / 2.2) - a.rotation.x) * Math.min(1, dt * 3);
       }
@@ -536,6 +545,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
         const push = Math.max(0, Math.sin((time / 7.5) * 6.283 + 0.9)); storm.plunge.forEach((q, i) => { m4.compose(v3.set(q.x, -2.4 + push * 3.6 + Math.sin(i * 0.9 + time) * 0.3, q.z), q4.setFromEuler(e3.set(0, q.ry, 0)), one); storm.pl.setMatrixAt(i, m4); }); storm.pl.instanceMatrix.needsUpdate = true;
         // the wave breaks on the back of the wall-ride: spray over the road
         const c = (time / 7.5) % 1, d = track.deltaS(s, bank.s0);
+        if (c >= 0.76 && ((time - dt) / 7.5) % 1 < 0.76) { at(bank.s0 + bank.span / 2, hw + 4, P); noise('splash', { x: P.x, y: 5, z: P.z, vol: 1.4, pitch: 0.65 }); }
         if (c > 0.74 && c < 0.93 && d < 330 && d > -330 && Math.random() < dt * 75) for (let k = 0; k < 3; k++) { at(bank.s0 + 8 + Math.random() * (bank.span - 16), hw + 2.5, P); const v = 5 + Math.random() * 9; fx.one(PUFF, P.x, 6.4, P.z, -P.rx * v, 8 + Math.random() * 9, -P.rz * v, 1.5, 3.4, 0xeef8f8); }
         if (time > storm.next) { storm.next = time + 3.5 + Math.random() * 5; storm.flash = 1; } storm.flash = Math.max(0, storm.flash - dt * 3.2); u.uFlash.value = storm.flash > 0.55 || (storm.flash > 0.15 && storm.flash < 0.35) ? storm.flash : 0; sea.cloth.emissiveIntensity = 0.12 + u.uFlash.value * 1.6;
       }
@@ -543,17 +553,18 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
       // charges: small ones every lap, big ones on the last
       for (const q of squibs) { const d = track.deltaS(s, q.s); if (d > 6 && d < 34 && time > q.next) { q.next = time + 20; at(q.s, q.lat, P); fx.burst(PUFF, P.x, q.y, P.z, 5, 5, 6, 1.1, 2, 0xe0c090); fx.burst(SPARK, P.x, q.y, P.z, 8, 7, 9, 0.6, 0.5, 0xffd060); } }
       if (jump) { const d = track.deltaS(s, jump.sLip); if (d > -4 && d < 55) { S.jet -= dt; if (S.jet < 0) { S.jet = 0.05; for (const sd of [-1, 1]) { at(jump.sLip - 1, sd * (hw + 2.5), P); fx.one(FIRE, P.x, 2.5, P.z, 0, 26, 0, 0.6, 3.4, 0xffffff); } } } }
-      if (S.final) for (const b of booms) { const d = track.deltaS(s, b.s); if (d > 22 && d < 70 && time > b.next) { b.next = time + 25; at(b.s, b.lat, P); fx.boom(P.x, groundY(P.x, P.z), P.z, b.size); } }
+      if (S.final) for (const b of booms) { const d = track.deltaS(s, b.s); if (d > 22 && d < 70 && time > b.next) { b.next = time + 25; at(b.s, b.lat, P); fx.boom(P.x, groundY(P.x, P.z), P.z, b.size); noise('explosion', { x: P.x, y: P.y, z: P.z, vol: 0.6 + 0.4 * b.size }); } }
       // confetti at the line
+      if (S.lapS > L - 60 && s < 60) noise('crowd', { x: at(20, hw + 5, P).x, y: 2, z: P.z });
       if (S.lapS > L - 60 && s < 60) for (const sd of [-1, 1]) for (let k = 0; k < 70; k++) { at(18 + Math.random() * 60, sd * (hw + 2), P); fx.one(CONFETTI, P.x, 3 + Math.random() * 3, P.z, -P.rx * sd * Math.random() * 16, 12 + Math.random() * 14, -P.rz * sd * Math.random() * 16, 4.2, 0.42, [0xff4a3a, 0xffd23f, 0x3ad8c0, 0xf4efe4, 0xa86af0][k % 5]); }
       S.lapS = s;
 
       // the painted wall over the fork: a warning puff, then it comes down and there is a road behind it
-      if (wall && S.final && !wall.on) { wall.wait -= dt; const d = track.deltaS(s, scene12.a); if (wall.wait < 0 || (d > 0 && d < 125)) { wall.on = true; for (const l of [-9, 0, 9]) { const p = scene12.path.pointAt(wall.u + 2, l); fx.boom(p.x, 0.5, p.z, 0.55); } } }
+      if (wall && S.final && !wall.on) { wall.wait -= dt; const d = track.deltaS(s, scene12.a); if (wall.wait < 0 || (d > 0 && d < 125)) { wall.on = true; noise('creak', { ...scene12.path.pointAt(wall.u, 0), vol: 1.5 }); for (const l of [-9, 0, 9]) { const p = scene12.path.pointAt(wall.u + 2, l); fx.boom(p.x, 0.5, p.z, 0.55); } } }
       if (wall && wall.on && wall.a < Math.PI / 2) {
         wall.v += (0.7 + Math.sin(wall.a) * 4.4) * dt; wall.a += wall.v * dt;
         if (wall.a > 0.45 && !wall.open) { wall.open = true; if (w) w.setShortcut(scene12, true); }
-        if (wall.a >= Math.PI / 2 - 0.004) { wall.a = Math.PI / 2; for (let k = 0; k < 16; k++) { const p = scene12.path.pointAt(wall.u + 1 + (k % 4) * 4, -12 + k * 1.6); fx.burst(PUFF, p.x, 0.4, p.z, 3, 10, 3, 1.8, 4.6, 0xd0b080); } }
+        if (wall.a >= Math.PI / 2 - 0.004) { wall.a = Math.PI / 2; for (const n of ['thud', 'clatter']) noise(n, { ...scene12.path.pointAt(wall.u + 7, 0), vol: 1.4, pitch: 0.7 }); for (let k = 0; k < 16; k++) { const p = scene12.path.pointAt(wall.u + 1 + (k % 4) * 4, -12 + k * 1.6); fx.burst(PUFF, p.x, 0.4, p.z, 3, 10, 3, 1.8, 4.6, 0xd0b080); } }
         wall.g.rotation.x = Math.min(Math.PI / 2 - 0.004, wall.a); wall.g.position.y = wall.y + 0.13 * Math.sin(wall.g.rotation.x); // (it comes to lie on the road) wall.frame.scale.z = Math.max(0.02, 1 - wall.a / 1.2);
       }
     },
