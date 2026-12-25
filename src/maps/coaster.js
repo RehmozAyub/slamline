@@ -283,7 +283,7 @@ export default {
         if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
         const r = o.geometry.boundingSphere.radius, all = (o.isInstancedMesh && o.boundingSphere) || o.geometry.boundingSphere;
         if (o.isPoints ? r > 90 : r > 14) return;
-        parts.push({ o, c: all.center.clone(), r: all.radius, far: o.isPoints ? 800 : Math.max(240, 150 * r) });
+        parts.push({ o, c: all.center.clone(), r: all.radius, far: o.isPoints ? 800 : Math.max(240, 130 * r) });
       });
     };
 
@@ -306,7 +306,9 @@ export default {
         world = w;
         if (reset) {
           Object.assign(S, { clock: meets[0].t - 11, slow: 0, wild: 0, dark: 0, final: false, floodT: -1, showT: -1, water: 0, fresh: true });
-          star.setTrains(TRAINS.usual, true); flood.on = wet.on = false;
+          star.setTrains(TRAINS.usual, true);
+          star.steer(0, S.clock, 1, meets.slice(0, 4).map((m, k) => ({ t: m.t, eta: [11, 16, 25, 41][k] })), true); // (from the start line)
+          flood.on = wet.on = false;
           small.visible = grand.visible = false;
           nightfall(0);
         }
