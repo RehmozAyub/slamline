@@ -48,6 +48,8 @@ export function ridersGeo(up, seats = [[-0.42, 0.75], [0.42, 0.75], [-0.42, -0.8
   return merge(p);
 }
 
+const ROOM = 4.5; // seconds between two trains, at the least
+
 export class CoasterRide {
   // look: { rail, spine, tie, leg (colours), wood (a trestle instead of steel columns), every (m between supports),
   //         car: [colour, trim], cars (a train's), bulbs: [hues], gap (m between bulbs) }
@@ -131,7 +133,7 @@ export class CoasterRide {
     this.far = mover(merge([box(1.8, 1.0, 3.4, 0, 0.85, 0, look.car[0]), box(1.84, 0.16, 3.4, 0, 1.3, 0, look.car[1]), ...[0.75, -0.8].flatMap((z, i) => [box(1.3, 0.7, 0.3, 0, 1.6, z, i ? 0xffd23f : 0x35c2ff), box(1.1, 0.4, 0.3, 0, 2.1, z, 0xd8a078)])]), paint);
     this.far.castShadow = false;
     this.all = [this.lead, this.cars, this.calm, this.wild, this.lamps, this.far];
-    this.pos = Array.from({ length: most }, () => ({ u: 0, on: false, x: 0, y: 0, z: 0, tail: { x: 0, y: 0, z: 0 }, off: 0, busy: false })); // each train's front and its last car
+    this.pos = Array.from({ length: most }, () => ({ u: 0, on: false, x: 0, y: 0, z: 0, tail: { x: 0, y: 0, z: 0 }, off: 0, busy: 0 })); // each train's front and its last car
     this.P = P; this.m = m;
   }
 
@@ -146,11 +148,20 @@ export class CoasterRide {
   // how many seconds train k runs behind the first
   behind(k) { const { usual: a, path } = this; return ((k < a ? k : k - a + 0.5) * path.period) / a; }
 
+  // is there room on the line for train k to come in?
+  room(k) {
+    const T = this.path.period, at = this.pos[k].off - this.behind(k);
+    for (let j = 0; j < this.n; j++) { if (j === k || !this.pos[j].on) continue; const d = (((at - this.pos[j].off + this.behind(j)) % T) + T) % T; if (Math.min(d, T - d) < ROOM) return false; }
+    return true;
+  }
+
   // hold single trains back or hurry them, so that one is at each place when the race is.
-  // meets: [{ t (the place, in seconds along the line), eta (seconds until the race is there) }], soonest first
-  steer(dt, clock, rate, meets) {
+  // meets: [{ t (the place, in seconds along the line), eta (seconds until the race is there) }], soonest first. now: put
+  // them there at once
+  steer(dt, clock, rate, meets, now = false) {
     const T = this.path.period, wrap = (x) => ((((x + T / 2) % T) + T) % T) - T / 2;
-    for (const t of this.pos) t.busy = false;
+    for (const t of this.pos) t.busy = 0;
+    let turn = 0;
     for (const m of meets) {
       let best = null, by = 1e9;
       for (let k = 0; k < this.n; k++) {
@@ -160,10 +171,20 @@ export class CoasterRide {
         if (Math.abs(d) < Math.abs(by)) { by = d; best = t; }
       }
       if (!best) continue;
-      best.busy = true;
-      best.off += Math.max(-0.7, Math.min(0.9, by / Math.max(0.8, m.eta - 0.5))) * dt;
+      best.busy = ++turn;
+      if (now) best.off += by;
+      else best.off += Math.max(-0.7, Math.min(0.9, by / Math.max(0.8, m.eta - 0.5))) * dt;
     }
     for (const t of this.pos) if (!t.busy) t.off -= Math.max(-0.12, Math.min(0.12, t.off)) * dt;
+    // and never one into the back of another: at least ROOM seconds between them
+    for (let again = now ? 6 : 1; again > 0; again--) for (let k = 0; k < this.n; k++) for (let j = 0; j < this.n; j++) {
+      const a = this.pos[k], b = this.pos[j];
+      if (j === k || !a.on || !b.on) continue;
+      const d = wrap(b.off - this.behind(j) - a.off + this.behind(k)); // (b runs d seconds ahead of a)
+      if (d < 0 || d >= ROOM) continue;
+      const push = now ? ROOM - d : Math.min(1.2 * dt, ROOM - d);
+      if (a.busy && (!b.busy || a.busy < b.busy)) b.off += push; else a.off -= push;
+    }
   }
 
   // eye: where the camera is
@@ -173,7 +194,7 @@ export class CoasterRide {
     for (const o of this.all) o.count = 0;
     for (let k = 0; k < this.most; k++) {
       const T = this.pos[k], u = k < this.n ? path.uAt(clock - this.behind(k) + T.off) : T.u;
-      if (k < this.n && !T.on) { path.pose(u, P); T.on = (u > path.u.station + 24 && u < path.u.depart) || (P.x - eye.x) ** 2 + (P.z - eye.z) ** 2 > 380 * 380; }
+      if (k < this.n && !T.on) { path.pose(u, P); T.on = this.room(k) && ((u > path.u.station + 24 && u < path.u.depart) || (P.x - eye.x) ** 2 + (P.z - eye.z) ** 2 > 380 * 380); }
       if (k >= this.n) T.on = false;
       T.u = u;
       if (!T.on) continue;
