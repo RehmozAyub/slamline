@@ -64,9 +64,9 @@ export function buildTrackMeshes(track, style, maxAniso, asphalt, shortcuts = nu
     ? (i) => !rails.some((r) => r.inSpan(at_(i))) && !jumps.some((j) => j.inGap(at_(i))) && !banks.some((b) => b.inSpan(at_(i)))
     : null;
   const lift = jumps.length ? (i) => jumps.reduce((a, j) => a + Math.max(0, j.lift(at_(i))), 0) : null;
-  // jumps that only open up on a later lap (fromLap): their stretch of road is made twice, whole and
+  // jumps that only open up on a later lap (fromLap), or close on one (untilLap): their stretch of road is made twice, whole and
   // fallen, and left out of the rest. inLate: strictly inside one; samples at its ends belong to both
-  const late = jumps.filter((j) => j.fromLap).map((j) => {
+  const late = jumps.filter((j) => j.fromLap || j.untilLap).map((j) => {
     const i0 = Math.floor(j.sRamp / track.step), len = Math.ceil((j.ramp + j.gap) / track.step) + 1;
     return { j, has: (i) => (i - i0 + track.n) % track.n <= len, inside: (i) => { const d = (i - i0 + track.n) % track.n; return d > 0 && d < len; } };
   });
@@ -94,7 +94,8 @@ export function buildTrackMeshes(track, style, maxAniso, asphalt, shortcuts = nu
   const parts = [{ to: group, only: late.length ? whole : null, open, lift }];
   for (const l of late) {
     l.j.vis = { before: new THREE.Group(), after: new THREE.Group() };
-    l.j.vis.after.visible = false;
+    l.j.vis.before.visible = !l.j.on;
+    l.j.vis.after.visible = l.j.on;
     group.add(l.j.vis.before, l.j.vis.after);
     parts.push({ to: l.j.vis.before, only: l.has, open: null, lift: null }, { to: l.j.vis.after, only: l.has, open, lift });
   }

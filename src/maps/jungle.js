@@ -2,6 +2,8 @@
 // The road runs through a stepped temple behind a curtain of falling water, jumps the flooded
 // river where the old stone bridge washed out and corkscrews through a gate guarded by two
 // stone idols. Glyphs glow on the ruins, fireflies drift by the road and vines hang everywhere.
+// On the final lap the river comes over its banks: a torrent runs down the road to the idols' gate
+// (the shortcut beside it stays dry), the whole valley fills up and the idols wake, eyes red.
 import * as THREE from 'three';
 import { LAYOUTS } from './layouts.js';
 import { fbm, noise2, makeHeightFn, buildTerrain, terrainLocal, mountainRing } from '../terrain.js';
@@ -10,8 +12,9 @@ import { waterMaterial } from '../water.js';
 import { radialTexture } from '../textures.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
 import { palmGeometry } from './coast.js';
+import { Mood, roadRibbon } from '../finale.js';
 
-const WATER_Y = -2;
+const WATER_Y = -2, FLOOD = 2.7; // the flood on the final lap: this much higher
 const riverZ = (x) => 260 * Math.sin(x * 0.0032 + 0.8) + 60 * Math.sin(x * 0.011);
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -72,14 +75,21 @@ function glyphTexture(rand) {
   return t;
 }
 
-// water falling (the curtain) or rushing along (the rapids): streaks over a tint
-function streamMaterial({ tint, foam, along = false, speed = 2.6, opacity = 0.9 }) {
+// water falling (the curtain) or rushing along (the rapids, the flood): streaks over a tint
+// uFade: how much of it there is; fog: it fades into the distance (for long stretches of water)
+function streamMaterial({ tint, foam, along = false, speed = 2.6, opacity = 0.9, fog = false }) {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uTint: { value: new THREE.Color(tint) }, uFoam: { value: new THREE.Color(foam) } },
-    vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog,
+    uniforms: THREE.UniformsUtils.merge([fog ? THREE.UniformsLib.fog : {}, { uTime: { value: 0 }, uFade: { value: 1 }, uTint: { value: new THREE.Color(tint) }, uFoam: { value: new THREE.Color(foam) } }]),
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      void main() { vUv = uv; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform vec3 uTint, uFoam; varying vec2 vUv;
+      #include <fog_pars_fragment>
+      uniform float uTime, uFade; uniform vec3 uTint, uFoam; varying vec2 vUv;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
@@ -88,7 +98,8 @@ function streamMaterial({ tint, foam, along = false, speed = 2.6, opacity = 0.9 
         float streak = noise(p) * 0.6 + noise(p * vec2(2.1, 2.3) + 7.0) * 0.4;
         float edge = smoothstep(0.0, 0.1, vUv.x) * smoothstep(1.0, 0.9, vUv.x);
         float f = smoothstep(${along ? '0.62, 0.92' : '0.5, 0.85'}, streak);
-        gl_FragColor = vec4(mix(uTint, uFoam, f), (${opacity.toFixed(2)} * (0.55 + 0.45 * streak)) * edge);
+        gl_FragColor = vec4(mix(uTint, uFoam, f), (${opacity.toFixed(2)} * (0.55 + 0.45 * streak)) * edge * uFade);
+        #include <fog_fragment>
       }`,
   });
 }
@@ -124,7 +135,7 @@ export default {
     rail: { glow: 0x3dff8a, glowIntensity: 2.6, steel: 0x5a5c52, under: 0x2a2c26 },
   },
 
-  build({ scene, track, index, density, envScene, sunDir, jumps = [], rails = [], tunnels = [] }) {
+  build({ scene, track, index, density, envScene, sunDir, shortcut, jumps = [], rails = [], tunnels = [] }) {
     const rand = rng(555);
     const hw = track.halfWidth, step = track.step;
     const baseHeight = makeHeightFn(index, natural, { hw, near: -1.3, blendStart: 12, blendEnd: 100 });
@@ -318,6 +329,7 @@ export default {
       temple.spray = spray;
     }
 
+    let rapids = null;
     // --- the washed-out bridge: stone decks to the broken ends, piers, the span in the river --
     if (jump && gorge) {
       const bridge = jump.spec.bridge ?? 40;
@@ -373,7 +385,7 @@ export default {
       fallen.rotation.set(Math.PI / 2 - 0.2, mid.heading + 1.1, 0, 'YXZ');
       scene.add(fallen);
       // the flood racing through the gorge
-      const rapids = new THREE.Mesh(new THREE.PlaneGeometry(gorge.half * 2 - 2, gorge.len * 2, 1, 1).rotateX(-Math.PI / 2), streamMaterial({ tint: 0x4a4a32, foam: 0xd8dcc8, along: true, speed: 2.2, opacity: 0.85 }));
+      rapids = new THREE.Mesh(new THREE.PlaneGeometry(gorge.half * 2 - 2, gorge.len * 2, 1, 1).rotateX(-Math.PI / 2), streamMaterial({ tint: 0x4a4a32, foam: 0xd8dcc8, along: true, speed: 2.2, opacity: 0.85 }));
       rapids.position.set(gorge.x, WATER_Y + 0.12, gorge.z);
       rapids.rotation.y = Math.atan2(gorge.dx, gorge.dz);
       scene.add(rapids);
@@ -429,6 +441,57 @@ export default {
     }
     scene.add(instanced(vineGeo, vineMat, vines, { cast: false }));
 
+    // --- the final lap's flood: over the bank and down the road beside the first shortcut, which
+    // stays dry. A cascade off the hillside feeds it, leaves and branches come down with it -------
+    let flood = null;
+    const dry = shortcut && shortcut.list[0];
+    if (dry) {
+      const a = dry.b - 335, b = dry.b - 45, sd = -dry.side; // (gone again before the shortcut comes back in)
+      const mat = streamMaterial({ tint: 0x4e4428, foam: 0xb4ac90, along: true, speed: 2.6, opacity: 0.92, fog: true });
+      const lay = (geo, len) => { // the pattern's scale: as on the rapids
+        const uv = geo.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) / len);
+        const m = new THREE.Mesh(geo, mat);
+        m.visible = false; m.renderOrder = 2;
+        scene.add(m);
+        return m;
+      };
+      const stream = lay(roadRibbon(track, a, b, [-(hw + 1.4), hw + 1.4], (s) => 0.13 * Math.min(1, (b - s) / 25), 4), 300);
+      // down the hillside and over the barrier, a fan of water 30 m wide
+      const pos = [], uv = [], idx = [], P = {}, rows = 26, cols = 6;
+      for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+        const f = r / rows, off = hw - 3 + (1 - f) * 78, w = 11 + f * 6;
+        track.pointAt(a + 14 + (c / cols - 0.5) * 2 * w + Math.sin(f * 5) * 4, sd * off, P);
+        const over = P.y + 1.35 * Math.max(0, 1 - Math.abs(off - hw - 0.8) / 2.6);
+        pos.push(P.x, off < hw + 3.5 ? Math.max(P.y + 0.14, over) : Math.max(heightAt(P.x, P.z) + 0.45, over), P.z);
+        uv.push(c / cols, f * 80);
+        if (r < rows && c < cols) { const i = r * (cols + 1) + c, j = i + cols + 1; idx.push(i, i + 1, j, i + 1, j + 1, j); }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      const cascade = lay(g, 160);
+      // the bits it carries along: flat rafts of leaves, a branch here and there
+      const bits = Array.from({ length: 26 }, () => ({ ph: rand(), lat: (rand() < 0.5 ? -1 : 1) * (hw - 0.6 - rand() * rand() * 7), v: 9 + rand() * 4, r: rand() * 6.28, s: 0.6 + rand() * 0.9 }));
+      const raft = new THREE.InstancedMesh(merge([colored(new THREE.CylinderGeometry(0.7, 0.8, 0.12, 7), 0x35501e, 0x5a7a2c), colored(new THREE.CylinderGeometry(0.09, 0.13, 3, 5).rotateZ(Math.PI / 2).translate(0.5, 0.1, 0.2), 0x3a2a1a)]), treeMat, bits.length);
+      raft.frustumCulled = false; raft.visible = false;
+      scene.add(raft);
+      animated.push(mat);
+      flood = { a, b, mat, stream, cascade, bits, raft, zone: { a, b, grip: 0.68, drag: 0.085, spray: [0.5, 0.46, 0.34], on: false }, k: 0 };
+    }
+    // the idols awake: red light in their eyes
+    const halos = [], m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tmpP = {};
+    if (eyes) for (const sd of [-1, 1]) for (const e of [-2.4, 2.4]) {
+      const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTexture('rgba(255,70,40,0.9)', 'rgba(255,20,0,0)', 64), color: 0xff5030, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+      h.position.set(sd * 26 + e, 40.6, -6.4);
+      h.scale.setScalar(0.01);
+      eyes.parent.add(h);
+      halos.push(h);
+    }
+    const eyeGreen = new THREE.Color(0x3dff8a), eyeRed = new THREE.Color(0xff1808);
+    const W = { on: false, k: 0, world: null };
+
     // --- fireflies drifting by the road -----------------------------------------------------
     const nF = Math.round(420 * Math.max(0.5, density));
     const fBase = new Float32Array(nF * 4), fPos = new Float32Array(nF * 3);
@@ -447,6 +510,12 @@ export default {
     envGround.position.y = -6;
     envScene.add(envGround);
 
+    const wu = water.material.uniforms;
+    const mood = new Mood({
+      top: 0x0a0c0a, horizon: 0x5c5a24, bottom: 0x201a10, cloudColor: 0x161a14, fog: 0x3a3c20, density: 0.0028,
+      sun: 0xc8b070, hemiSky: 0x9a9460, hemiGround: 0x4a3a1e, sunK: 1, hemiK: 1.35,
+    }, { secs: 7, more: [[glyphMat.color, new THREE.Color(9, 0.12, 0.08)], [flies.material.color, 0xff5a20], [wu.uDeep.value, 0x2e2614], [wu.uShallow.value, 0x5a4a28], [wu.uSkyHorizon.value, 0x5c5a24], [wu.uSkyTop.value, 0x14160e]] });
+
     // signature spots: where the road crosses the river
     const cross = [];
     for (let i = 0; i < track.n; i++) {
@@ -457,7 +526,41 @@ export default {
     }
     return {
       landmark: { s: cross, range: 45 },
+      zones: flood ? [flood.zone] : [],
+      onLap({ final, reset, world }) {
+        mood.bind(world);
+        W.world = world;
+        W.on = final && !reset;
+        mood.set(W.on, reset);
+        if (flood) flood.zone.on = W.on;
+        if (reset) W.k = 0;
+        return W.on ? { title: 'RIVER ON THE ROAD', sub: 'THE SHORTCUT IS DRY. SO FAR.' } : null;
+      },
       update(dt, time) {
+        mood.update(dt);
+        // the flood: the valley fills up over ten seconds or so, the torrent on the road is there first
+        W.k = Math.max(0, Math.min(1, W.k + (W.on ? dt : -dt) / 11));
+        const rise = W.k * W.k * (3 - 2 * W.k);
+        water.position.y = WATER_Y + FLOOD * rise;
+        if (rapids) rapids.position.y = water.position.y + 0.12;
+        if (flood) {
+          const f = Math.min(1, W.k * 4);
+          flood.stream.visible = flood.cascade.visible = flood.raft.visible = f > 0;
+          flood.mat.uniforms.uFade.value = f;
+          if (f > 0) {
+            flood.bits.forEach((b, i) => {
+              const s = flood.a + 12 + ((time * b.v + b.ph * 300) % (flood.b - flood.a - 14)), e = Math.min(1, (flood.b - s) / 14, (s - flood.a) / 14);
+              const p = track.pointAt(s, b.lat + Math.sin(time * 0.8 + b.r) * 0.5, tmpP);
+              m4.compose(v3.set(p.x, p.y + 0.16, p.z), q4.setFromAxisAngle(up, b.r + time * 0.5), s3.setScalar(b.s * Math.max(0.01, e) * f));
+              flood.raft.setMatrixAt(i, m4);
+            });
+            flood.raft.instanceMatrix.needsUpdate = true;
+          }
+        }
+        // lightning every few seconds
+        const wx = W.world && W.world.weather;
+        if (W.on && wx && wx.nextStrike > 5) wx.nextStrike = 2 + Math.random() * 3;
+        for (const h of halos) h.scale.setScalar(0.01 + rise * (13 + Math.sin(time * 5) * 2));
         for (const m of animated) m.uniforms.uTime.value = time;
         for (let i = 0; i < nF; i++) {
           const ph = fBase[i * 4 + 3];
@@ -471,7 +574,7 @@ export default {
           if (p.flame) p.sprite.scale.setScalar(2.6 + Math.sin(time * 13 + p.sprite.userData.ph) * 0.4);
           else p.sprite.material.opacity = 0.35 + 0.2 * Math.sin(time * 1.4 + p.sprite.userData.ph);
         }
-        if (eyes) eyes.material.color.set(0x3dff8a).multiplyScalar(2.2 + Math.sin(time * 1.6) * 0.8);
+        if (eyes) eyes.material.color.lerpColors(eyeGreen, eyeRed, rise).multiplyScalar((2.2 + Math.sin(time * 1.6) * 0.8) * (1 + rise));
       },
     };
   },
