@@ -185,9 +185,11 @@ const LAYOUTS_BASE = {
       18,
     ),
     // the drawbridge left raised over a canal (jump it), the passage under the old weigh house,
-    // the market hall on the long south street
+    // the market hall on the long south street; for the final lap that bridge is lowered and
+    // the next one raised instead
     features: [
-      { type: 'jump', at: [-274.8, -281.1], gap: 42, ramp: 24, h: 3.4, launch: 10, minSpeed: 56, sign: 'DRAWBRIDGE' },
+      { type: 'jump', at: [-274.8, -281.1], gap: 42, ramp: 24, h: 3.4, launch: 10, minSpeed: 56, sign: 'DRAWBRIDGE', untilLap: 'final' },
+      { type: 'jump', at: [315.9, -252.8], gap: 42, ramp: 24, h: 3.4, launch: 10, minSpeed: 56, sign: 'DRAWBRIDGE', fromLap: 'final' },
       { type: 'tunnel', from: [-116.7, -327.3], to: [-16.8, -322.3], style: 'brick' },
       { type: 'tunnel', from: [58.1, -318.6], to: [174.6, -312.8], style: 'arcade' },
     ],
@@ -203,10 +205,12 @@ const LAYOUTS_BASE = {
       harmonics: [[2, 0.12, 2.6], [3, 0.14, 0.9], [4, 0.06, 0.1], [5, 0.04, 1.7], [7, 0.02, 2.9]],
       elevation: (th) => 60 + 14 * Math.sin(2 * th + 0.7) + 7 * Math.sin(3 * th + 2.1) + 3 * Math.sin(5 * th),
     }),
-    // the low-gravity gap, the wormhole, the DNA corkscrew through the great stargate
+    // the low-gravity gap, the wormhole, the DNA corkscrew through the great stargate; on the
+    // final lap a piece of the ring just past the wormhole breaks away
     features: [
       { type: 'jump', at: [338.6, 230.7], gap: 70, ramp: 26, h: 3.4, launch: 9, minSpeed: 56, lowG: 0.4, sign: 'LOW GRAVITY' },
       { type: 'tunnel', from: [148.3, 248], to: [21.6, 326], style: 'wormhole' },
+      { type: 'jump', at: [-8.2, 344.4], gap: 78, ramp: 24, h: 3.4, launch: 10, minSpeed: 58, lowG: 0.5, sign: 'LOW GRAVITY', fromLap: 'final' },
       { type: 'corkscrew', from: [-412.6, -103.4], to: [-365.7, -190.3], radius: 11 },
     ],
   },

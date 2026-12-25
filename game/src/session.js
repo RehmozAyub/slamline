@@ -552,6 +552,7 @@ export class RaceSession {
         roar = Math.max(roar, k * Math.min(1, 0.4 + v.speed / 80));
       }
       for (const j of this.drawbridges) {
+        if (!j.on) continue;
         const mark = T.wrapS(j.sRamp - 70);
         if (T.deltaS(mark, prev) < 0 && T.deltaS(mark, s) >= 0 && T.deltaS(mark, s) < 20 && !(this.time < H.creakAt + 4)) { audio.creak(0.9); H.creakAt = this.time; }
       }

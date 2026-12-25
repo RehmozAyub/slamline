@@ -882,6 +882,15 @@ test('a jump of the final lap is ordinary road until it falls, and leaves the ot
   }
 });
 
+test('jumps that come or go on the final lap: Canal Quarter swaps its bridges, the Nebula Ring loses a piece', () => {
+  const at = (id) => { const lay = LAYOUTS[id], t = new TrackPath(lay.points, { width: lay.width }); return { t, jumps: layoutFeatures(t, lay).jumps }; };
+  const canal = at('canal');
+  assert.deepEqual(canal.jumps.map((j) => [j.on, j.fromLap, j.untilLap]), [[true, null, 'final'], [false, 'final', null]]);
+  const space = at('space'), hole = space.jumps.find((j) => j.fromLap === 'final');
+  assert.equal(space.jumps.filter((j) => j.on).length, 1);
+  assert.ok(!hole.on && hole.gap > 60, 'there until the final lap, then a long way across');
+});
+
 test('set-piece jumps: a drift into the lip spins the car round and lands it clean', () => {
   for (const id of ['canyon', 'coast', 'space']) {
     const lay = LAYOUTS[id], t = new TrackPath(lay.points, { width: lay.width }), F = layoutFeatures(t, lay);

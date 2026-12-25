@@ -1,12 +1,16 @@
 // MAGMA CORE: a ring road on the floor of a live volcano's caldera. A lake of molten lava fills
 // the middle, lava falls pour down the crater walls, ash plumes rise into a smoky red sky, and
 // the road dives through two lava-tube tunnels and climbs a loop-the-loop on the north straight.
+// On the final lap it stops grumbling and erupts: fountains out of the lake, lava bombs on the road
+// (a glowing ring marks where one lands), a flow fills one shortcut and blows another open.
 import * as THREE from 'three';
 import { LAYOUTS, VOLCANO, LAYOUT_SCALE } from './layouts.js';
 import { fbm, makeHeightFn, buildTerrain, mountainRing } from '../terrain.js';
 import { rng, colored, instanced, scatter } from '../scenery.js';
 import { lavaMaterial } from '../lava.js';
 import { radialTexture } from '../textures.js';
+import { RoadHazards } from '../hazards.js';
+import { Mood, SmokeColumn, roadRibbon, spouts } from '../finale.js';
 
 const LAKE = { x: VOLCANO.lake.x * LAYOUT_SCALE, z: VOLCANO.lake.z * LAYOUT_SCALE, rx: VOLCANO.lake.rx * LAYOUT_SCALE, rz: VOLCANO.lake.rz * LAYOUT_SCALE };
 const LAVA_Y = VOLCANO.roadY - 5.5;
@@ -72,7 +76,7 @@ export default {
     accent: '#ff5a14',
   },
 
-  build({ scene, track, index, density, envScene, rails = [], tunnels = [] }) {
+  build({ scene, track, index, density, envScene, shortcut, rails = [], tunnels = [] }) {
     const rand = rng(909);
     const hw = track.halfWidth;
 
@@ -207,9 +211,137 @@ export default {
     envScene.add(envLava);
 
     const loop = rails.find((r) => r.kind === 'loop');
+
+    // --- the eruption of the final lap ---------------------------------------------------------
+    const X = { on: false, k: 0, t: 0, world: null, next: 0, strike: 0 };
+    // the first shortcut goes under a lava flow, the second is behind a rockfall until then
+    const [doomed, hidden] = [...(shortcut ? shortcut.list : [])].sort((a, b) => a.a - b.a);
+    let flow = null, heap = null;
+    if (doomed) {
+      const P = doomed.path, half = P.halfWidth, clear = [], q = {};
+      for (let i = 0; i < P.n; i++) if (Math.abs(track.project(P.x[i], P.z[i], -1, q).lateral) > hw + half + 5) clear.push(i * P.step); // (never out on to the main road)
+      const a = clear[0], b = clear[clear.length - 1], mat = lavaMaterial({ mode: 1, flow: 0.16, heat: 1.2 });
+      const geo = roadRibbon(P, a, b, [-(half + 5), half + 5], (s, l) => 0.15 + 1.1 * Math.min(1, (s - a) / 14, (b - s) / 14) * Math.sqrt(Math.max(0, 1 - (l / (half + 5)) ** 2)), 8, 3), uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) / 170);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.visible = false;
+      scene.add(mesh);
+      animated.push(mat);
+      flow = { mesh, geo, rows: geo.index.count / 48 };
+    }
+    if (hidden) {
+      const P = hidden.path, list = [];
+      for (let k = 0; k < 46; k++) {
+        const u = hidden.overlapIn + 4 + rand() * 22, p = P.pointAt(u, (rand() - 0.5) * 2 * (P.halfWidth + 1.5)), s = 1 + rand() * 2;
+        list.push({ x: p.x, y: p.y + s * 0.3 + rand() * 1.6, z: p.z, rx: rand() * 3, ry: rand() * 6, sx: s, sy: s * 0.8, sz: s });
+      }
+      heap = instanced(colored(new THREE.IcosahedronGeometry(1, 1), 0x1a1614, 0x3a302c), rockMat, list);
+      scene.add(heap);
+    }
+    // fountains out of the lake, and big slow blobs thrown right across the sky
+    const inLake = (a, r) => ({ x: LAKE.x + Math.cos(a) * LAKE.rx * r, y: LAVA_Y, z: LAKE.z + Math.sin(a) * LAKE.rz * r });
+    const jets = spouts([[0.3, 0.45, 95], [1.7, 0.6, 60], [2.9, 0.4, 120], [4.1, 0.6, 70], [5.3, 0.5, 85]].map(([a, r, h], k) => ({ ...inLake(a, r), h, spread: 26, ph: k / 5 })), Math.round(150 + 200 * density), { size: 3, secs: 3.6 });
+    const throws = spouts([0.4, 1.3, 2.4, 3.3, 4.4, 5.6].map((a, k) => ({ ...inLake(a, 0.3), h: 170 + k * 14, dx: Math.cos(a) * 330, dz: Math.sin(a) * 250, spread: 90, ph: k / 6 })), 14, { size: 7, secs: 6.5, cool: [1.6, 0.2, 0.03] });
+    scene.add(jets, throws);
+    const plume = new SmokeColumn(scene, { x: LAKE.x, y: LAVA_Y + 60, z: LAKE.z, h: 560, w: 260, lean: [140, 50], color: 0x1a1210, glow: 0xa03a14, n: 18 });
+    // lava bombs: where one is going to land glows first; it falls from over the lake
+    const hazards = new RoadHazards(scene, track);
+    hazards.rockMat.color.set(0x4a3a34); hazards.rockMat.emissive.set(0x7a1c04);
+    const ringMap = radialTexture('rgba(255,230,170,0.95)', 'rgba(255,90,0,0)', 128), marks = [];
+    for (let k = 0; k < 4; k++) {
+      const m = (geo, color, op) => new THREE.Mesh(geo.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), map: op ? ringMap : null, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, side: THREE.DoubleSide }));
+      const g = new THREE.Group(), ring = m(new THREE.RingGeometry(2.5, 2.9, 40), 0xffd070, false), glow = m(new THREE.PlaneGeometry(9, 9), 0xffa030, true);
+      const trail = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringMap, color: 0xffa050, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+      g.add(ring, glow);
+      g.visible = trail.visible = false;
+      g.rotation.order = 'YXZ';
+      scene.add(g, trail);
+      marks.push({ g, ring, glow, trail, t: -1, h: null, s: 0, lat: 0 });
+    }
+    // not in a tunnel, by the loop, or where a shortcut leaves or joins (nor near the start)
+    const safe = (s) => s > 200 && s < track.length - 60 && !tunnels.some((t) => s > t.a - 40 && s < t.b + 50) && !(loop && Math.abs(track.deltaS(s, loop.sB)) < 260)
+      && !(shortcut ? shortcut.list : []).some((q) => { const d = track.deltaS(s, q.a); return (d > -60 && d < 230) || Math.abs(track.deltaS(s, q.b)) < 90; }); // (cars line up for a fork well before it)
+    const F = {}, from = {}, spot = {};
+    let lastLat = 0;
+    const bombs = (dt, time, focus) => {
+      if (X.on && focus && (X.next -= dt) < 0) {
+        track.project(focus.x, focus.z, F.idx ?? -1, F);
+        const s = track.wrapS(F.s + 300 + rand() * 80), m = marks.find((q) => q.t < 0);
+        if (m && safe(s) && !hazards.near(s, 120) && !marks.some((q) => q.t >= 0 && !q.h && Math.abs(track.deltaS(q.s, s)) < 120)) {
+          // left, middle or right, never the same twice running: there is always most of a road beside it
+          lastLat = [-5.5, 0, 5.5].filter((l) => l !== lastLat)[rand() < 0.5 ? 0 : 1];
+          const p = track.pointAt(s, lastLat, spot);
+          Object.assign(m, { t: 0, h: null, s, lat: lastLat });
+          m.g.position.set(p.x, p.y + 0.09, p.z);
+          const n = track.pointAt(track.wrapS(s + 3), lastLat, from);
+          m.g.rotation.set(-Math.atan2(n.y - p.y, 3), p.heading, 0);
+          X.next = 1.3 + rand() * 1.2;
+        } else X.next = 0.25;
+      }
+      for (const m of marks) {
+        if (m.t < 0) continue;
+        m.t += dt;
+        if (!m.h && m.t > 1.7) {
+          const p = m.g.position;
+          m.h = hazards.spawn('rock', m.s, m.lat, { x: p.x + (LAKE.x - p.x) * 0.25, y: p.y + 170, z: p.z + (LAKE.z - p.z) * 0.25 });
+          m.h.life = 12; m.h.label = 'LAVA BOMB';
+        }
+        const down = m.t - 2.8; // since it hit
+        m.g.visible = m.t < 12;
+        m.trail.visible = !!m.h && m.t < 12;
+        if (m.h) { m.trail.position.copy(m.h.mesh.position); m.trail.scale.setScalar(down < 0 ? 16 : 6 + 18 * Math.exp(-down * 5)); m.trail.material.opacity = down < 0 ? 0.9 : 0.35 + 0.65 * Math.exp(-down * 3); }
+        const beat = down < 0 ? 0.55 + 0.45 * Math.sin(m.t * 16) : Math.max(0, 1 - down / 9) * 0.6;
+        m.ring.material.opacity = down < 0 ? beat : 0; m.glow.material.opacity = beat;
+        m.ring.scale.setScalar(down < 0 ? 2.2 - Math.min(1, m.t / 2.8) * 1.2 : 1);
+        if (m.t > 12) { m.t = -1; m.h = null; }
+      }
+      hazards.update(dt);
+    };
+    const mood = new Mood({
+      top: 0x3a120c, horizon: 0xf08038, bottom: 0x5a1c08, cloudColor: 0x7a3420, clouds: 1, glow: 0.9, fog: 0x8a4628, density: 0.001,
+      sun: 0xffa060, hemiSky: 0xd89878, hemiGround: 0xff8a3a, sunK: 1.1, hemiK: 1.9, envK: 1.2,
+    }, { secs: 5 });
+
     return {
+      obstacles: hazards.list,
+      onLap({ final, reset, world }) {
+        mood.bind(world);
+        X.world = world; X.on = final && !reset;
+        mood.set(X.on, reset);
+        if (hidden) { world.setShortcut(hidden, X.on); heap.visible = !X.on; }
+        if (doomed) world.setShortcut(doomed, !X.on);
+        X.t = 0; X.next = 2; X.strike = 0.3;
+        if (reset) {
+          X.k = 0; plume.set(false, true);
+          for (const h of hazards.list) scene.remove(h.mesh);
+          hazards.list.length = 0; // (the race holds on to this same list)
+          for (const m of marks) { m.t = -1; m.h = null; m.g.visible = m.trail.visible = false; }
+        }
+        plume.set(X.on, reset);
+        return X.on ? { title: 'NOW IT ERUPTS', sub: 'ONE SHORTCUT IS LAVA. ANOTHER JUST OPENED.' } : null;
+      },
       landmark: loop ? { s: [track.wrapS(loop.sB + 25)], range: 55 } : null, // coming out of the loop
-      update(dt, time) {
+      update(dt, time, camera, focus) {
+        mood.update(dt);
+        if (X.on) {
+          X.t += dt;
+          if ((X.strike -= dt) < 0) { // lightning in the ash, or the mountain clearing its throat
+            const v = 0.4 + Math.random() * 0.6, wx = X.world && X.world.weather;
+            mood.flash = v; X.strike = 2.5 + Math.random() * 4;
+            if (wx && wx.onThunder) wx.onThunder(v);
+          }
+        }
+        X.k = Math.max(0, Math.min(1, X.k + (X.on ? dt : -dt) / 6));
+        lake.position.y = LAVA_Y + 2.2 * X.k;
+        lakeMat.uniforms.uHeat.value = 1 + 0.5 * X.k; fallMat.uniforms.uHeat.value = 1.15 + 0.5 * X.k;
+        jets.userData.run(time, X.k); throws.userData.run(time, X.k);
+        plume.update(dt, time);
+        if (flow) { // out from the middle both ways
+          const half = Math.ceil((flow.rows / 2) * Math.min(1, X.t / 9)), mid = Math.floor(flow.rows / 2);
+          flow.mesh.visible = X.on && half > 0;
+          flow.geo.setDrawRange(Math.max(0, mid - half) * 48, Math.min(flow.rows, 2 * half) * 48);
+        }
+        bombs(dt, time, focus);
         for (const m of animated) m.uniforms.uTime.value = time;
         for (const sp of puffs) {
           const u = sp.userData;

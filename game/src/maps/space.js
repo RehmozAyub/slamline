@@ -3,11 +3,14 @@
 // through spinning stargates. A low-gravity gap lets cars float across, the road dives into a
 // wormhole, and corkscrews as one strand of a glowing double helix through the great
 // stargate. Nebulae glow in the dark, comets streak by and a wheel station turns overhead.
+// On the final lap a meteor takes out the stretch of ring past the wormhole (fly it), the pieces
+// tumble alongside, meteors rain past and the whole sky and every gate go to red alert.
 import * as THREE from 'three';
 import { LAYOUTS } from './layouts.js';
 import { fbm } from '../terrain.js';
 import { rng, colored, instanced } from '../scenery.js';
 import { radialTexture } from '../textures.js';
+import { Mood } from '../finale.js';
 
 const smoother = (f) => f * f * f * (f * (f * 6 - 15) + 10); // as the corkscrew twists (rail.js)
 
@@ -137,7 +140,7 @@ export default {
   build({ scene, track, index, density, envScene, sunDir, jumps = [], rails = [], tunnels = [] }) {
     const rand = rng(4242);
     const hw = track.halfWidth, step = track.step;
-    const jump = jumps[0] || null, screw = rails.find((r) => r.kind === 'corkscrew') || null, worm = tunnels.find((t) => t.style === 'wormhole') || null;
+    const jump = jumps.find((j) => !j.fromLap) || null, breach = jumps.find((j) => j.fromLap) || null, screw = rails.find((r) => r.kind === 'corkscrew') || null, worm = tunnels.find((t) => t.style === 'wormhole') || null;
     // nothing hangs under the road where it isn't: the gap, the corkscrew (it has its own steel)
     const open = (sv) => !(jump && jump.inGap(sv)) && !(screw && track.deltaS(screw.sA, sv) >= 0 && track.deltaS(sv, screw.sB) >= 0);
 
@@ -158,7 +161,7 @@ export default {
     // pylons holding the road up, dropping into the void, with glowing rings
     const pylons = [], glows = [];
     for (let s = 0; s < track.length; s += 55) {
-      if (!open(s) || (jump && jump.near(s, 6))) continue;
+      if (!open(s) || jumps.some((j) => j.near(s, 6))) continue;
       for (const side of [-1, 1]) {
         const p = track.pointAt(s, side * (hw + 1.5));
         pylons.push({ x: p.x, y: p.y - 0.5, z: p.z, s: 1 });
@@ -168,31 +171,39 @@ export default {
     const pylonGeo = new THREE.CylinderGeometry(0.5, 0.9, 260, 6).translate(0, -130, 0);
     scene.add(instanced(pylonGeo, new THREE.MeshStandardMaterial({ color: 0x2a2e3e, metalness: 0.7, roughness: 0.4 }), pylons, { cast: false }));
     scene.add(instanced(new THREE.TorusGeometry(1.2, 0.18, 6, 16).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x19e3ff).multiplyScalar(2) }), glows, { cast: false }));
-    // the deck: a dark slab under the road so it isn't paper-thin from the side
+    // the deck: a dark slab under the road so it isn't paper-thin from the side (the stretch that
+    // breaks away on the final lap apart)
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x1a1d28, metalness: 0.6, roughness: 0.45, side: THREE.DoubleSide });
     const deckPts = [];
     for (let i = 0; i < track.n; i += 2) deckPts.push(i);
-    const deckOpen = deckPts.map((i) => open(i * step));
-    const deck = new THREE.BufferGeometry();
-    const dv = [];
-    for (const i of deckPts) {
-      const x = track.x[i], y = track.y[i], z = track.z[i], rx = track.rx[i], rz = track.rz[i];
-      for (const sd of [-1, 1]) dv.push(x + rx * sd * (hw + 2.5), y - 0.4, z + rz * sd * (hw + 2.5), x + rx * sd * (hw + 1), y - 2.2, z + rz * sd * (hw + 1));
-    }
-    const idx = [];
-    const m = deckPts.length;
-    for (let k = 0; k < m; k++) {
-      if (!deckOpen[k] || !deckOpen[(k + 1) % m]) continue;
-      const a = k * 4, b = ((k + 1) % m) * 4;
-      // left side wall, right side wall, underside
-      idx.push(a, a + 1, b, b, a + 1, b + 1, a + 2, b + 2, a + 3, b + 2, b + 3, a + 3, a + 1, a + 3, b + 1, b + 1, a + 3, b + 3);
-    }
-    deck.setAttribute('position', new THREE.Float32BufferAttribute(dv, 3));
-    deck.setIndex(idx);
-    deck.computeVertexNormals();
-    scene.add(new THREE.Mesh(deck, new THREE.MeshStandardMaterial({ color: 0x1a1d28, metalness: 0.6, roughness: 0.45, side: THREE.DoubleSide })));
+    const slab = (openAt) => {
+      const deckOpen = deckPts.map((i) => openAt(i * step));
+      const deck = new THREE.BufferGeometry();
+      const dv = [];
+      for (const i of deckPts) {
+        const x = track.x[i], y = track.y[i], z = track.z[i], rx = track.rx[i], rz = track.rz[i];
+        for (const sd of [-1, 1]) dv.push(x + rx * sd * (hw + 2.5), y - 0.4, z + rz * sd * (hw + 2.5), x + rx * sd * (hw + 1), y - 2.2, z + rz * sd * (hw + 1));
+      }
+      const idx = [];
+      const m = deckPts.length;
+      for (let k = 0; k < m; k++) {
+        if (!deckOpen[k] || !deckOpen[(k + 1) % m]) continue;
+        const a = k * 4, b = ((k + 1) % m) * 4;
+        // left side wall, right side wall, underside
+        idx.push(a, a + 1, b, b, a + 1, b + 1, a + 2, b + 2, a + 3, b + 2, b + 3, a + 3, a + 1, a + 3, b + 1, b + 1, a + 3, b + 3);
+      }
+      deck.setAttribute('position', new THREE.Float32BufferAttribute(dv, 3));
+      deck.setIndex(idx);
+      deck.computeVertexNormals();
+      const mesh = new THREE.Mesh(deck, deckMat);
+      scene.add(mesh);
+      return mesh;
+    };
+    slab((sv) => open(sv) && !(breach && breach.inGap(sv)));
+    const span = breach ? slab((sv) => track.deltaS(breach.sLip - 5, sv) >= 0 && track.deltaS(sv, breach.sLand + 5) >= 0) : null;
 
     // asteroids drifting around (never through the road)
-    const rocks = [];
+    const rocks = [], hole = breach ? track.pointAt(breach.sLip + breach.gap / 2, 0) : null;
     const tries = Math.round(700 * density);
     for (let k = 0; k < tries * 3 && rocks.length < tries; k++) {
       const a = rand() * Math.PI * 2, r = 250 + rand() * 1300;
@@ -201,6 +212,7 @@ export default {
       const n = index.nearest(x, z, 4);
       const s = 2 + rand() * rand() * 22;
       if (n.dist < hw + 20 + s && Math.abs(y - n.y) < 40 + s) continue;
+      if (breach && Math.hypot(x - hole.x, z - hole.z) < 90 + s && Math.abs(y - hole.y) < 45 + s) continue;
       rocks.push({ x, y, z, rx: rand() * 6, ry: rand() * 6, rz: rand() * 6, sx: s, sy: s * (0.6 + rand() * 0.5), sz: s * (0.7 + rand() * 0.6) });
     }
     const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
@@ -216,7 +228,7 @@ export default {
       const p = track.pointAt(s, 0);
       if (index.nearest(p.x, p.z, 3).dist > 2) continue;
       // (none in the way of the set pieces)
-      if ((jump && jump.near(s, 40)) || (screw && track.deltaS(screw.sA - 40, s) >= 0 && track.deltaS(s, screw.sB + 40) >= 0) || (worm && track.deltaS(worm.a - 40, s) >= 0 && track.deltaS(s, worm.b + 40) >= 0)) continue;
+      if (jumps.some((j) => j.near(s, 40)) || (screw && track.deltaS(screw.sA - 40, s) >= 0 && track.deltaS(s, screw.sB + 40) >= 0) || (worm && track.deltaS(worm.a - 40, s) >= 0 && track.deltaS(s, worm.b + 40) >= 0)) continue;
       gateS.push(s);
       const g = new THREE.Group();
       const spin = new THREE.Group();
@@ -334,8 +346,62 @@ export default {
       motes = { base, pos, g, n, my };
     }
 
+    // --- the breach of the final lap: three pieces of the ring and a cloud of scrap that drift off
+    // to the sides (never into the flight across), the blast, warning rings either side of the gap ---
+    let wreck = null;
+    if (breach) {
+      const g = new THREE.Group(), pieces = [];
+      const top = new THREE.MeshStandardMaterial({ color: 0x1c1f2a, metalness: 0.25, roughness: 0.6 }), lane = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x5ff0ff).multiplyScalar(1.6) });
+      const strips = [0x19e3ff, 0xff4df0].map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2.6) }));
+      const W = track.width + 3;
+      // where each piece ends up: along the road, across it, up (m from its place), and how it turns
+      const GO = [[-4, -44, -30, 0.5, 0.2, -0.7], [6, 50, 16, -0.4, 0.5, 0.5], [12, -30, -52, 0.9, -0.4, 0.3]];
+      for (let k = 0; k < 3; k++) {
+        const len = breach.gap / 3 - 1.5, P = track.pointAt(breach.sLip + ((k + 0.5) * breach.gap) / 3, 0), c = new THREE.Group();
+        c.add(new THREE.Mesh(new THREE.BoxGeometry(W, 2, len).translate(0, -1.2, 0), deckMat), new THREE.Mesh(new THREE.BoxGeometry(track.width, 0.3, len - 2).translate(0, 0, 0), top));
+        for (const x of [-track.width / 6, track.width / 6]) for (const z of [-len / 4, len / 4]) c.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 4).translate(x, 0, z), lane));
+        for (const [i, sd] of [[0, 1], [1, -1]]) c.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 1, len * (0.5 + rand() * 0.4)).translate(sd * (hw + 0.8), 0.6, 0), deckMat), new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, len * 0.5).translate(sd * (hw + 0.8), 1.2, 0), strips[i]));
+        for (let i = 0; i < 5; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 5 + rand() * 5), deckMat); r.position.set((rand() - 0.5) * W, -1.2, (i % 2 ? 1 : -1) * len / 2); r.rotation.set(rand() - 0.5, rand() - 0.5, 0); c.add(r); } // torn girders
+        g.add(c);
+        const [a, u, h, rx, ry, rz] = GO[k];
+        pieces.push({ m: c, x: P.x, y: P.y, z: P.z, ry: P.heading, dx: P.tx * a + P.rx * u, dy: h, dz: P.tz * a + P.rz * u, spin: [rx, ry, rz] });
+      }
+      const mid = track.pointAt(breach.sLip + breach.gap / 2, 0), scrap = [];
+      for (let k = 0; k < 90; k++) {
+        const u = (rand() < 0.5 ? -1 : 1) * (20 + rand() * 75), a = (rand() - 0.5) * 130, h = (rand() - 0.6) * 80;
+        scrap.push({ x: mid.tx * a + mid.rx * u, y: h, z: mid.tz * a + mid.rz * u, s: 0.4 + rand() * rand() * 3, r: rand() * 6, w: (rand() - 0.5) * 2 });
+      }
+      const bits = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.5, 1), top, scrap.length);
+      bits.frustumCulled = false;
+      g.add(bits);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
+      for (const sv of [breach.sLip, breach.sLand]) {
+        const p = track.pointAt(track.wrapS(sv), 0), r = new THREE.Mesh(new THREE.TorusGeometry(hw + 8, 0.45, 6, 48), ringMat);
+        r.position.set(p.x, p.y + 4, p.z); r.rotation.y = p.heading;
+        g.add(r);
+      }
+      const blast = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTexture('rgba(255,255,255,1)', 'rgba(255,120,60,0)', 128), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+      blast.position.set(mid.x, mid.y, mid.z);
+      const shock = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 6, 64).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a5a).multiplyScalar(2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      shock.position.copy(blast.position);
+      g.add(blast, shock);
+      g.visible = false;
+      scene.add(g);
+      wreck = { g, pieces, bits, scrap, ringMat, blast, shock, mid, t: 0 };
+    }
+    // meteors: streaks of fire across the track, always well over the road
+    const fall = [];
+    for (let k = 0; k < 9; k++) {
+      const m = new THREE.Group(), head = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTexture('rgba(255,240,210,1)', 'rgba(255,110,40,0)', 64), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+      head.scale.setScalar(16);
+      m.add(head, new THREE.Mesh(new THREE.ConeGeometry(3.4, 130, 8, 1, true).translate(0, -65, 0).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7a3a, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })));
+      m.visible = false;
+      scene.add(m);
+      fall.push({ m, v: new THREE.Vector3(), t: 0 });
+    }
+
     // --- nebulae, comets, the wheel station, a few big tumbling rocks ----------------------
-    const nebulae = [[0x6a2acf, 0x1aa8c8, -0.4, 0.35], [0xc82a7a, 0x4a2acf, 1.9, 0.22], [0x1a8a9a, 0x8a3ad8, 3.6, 0.5]];
+    const clouds = [], nebulae = [[0x6a2acf, 0x1aa8c8, -0.4, 0.35], [0xc82a7a, 0x4a2acf, 1.9, 0.22], [0x1a8a9a, 0x8a3ad8, 3.6, 0.5]];
     for (const [a, b, ang, el] of nebulae) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(3400, 3400), new THREE.MeshBasicMaterial({ map: nebulaTexture(rand, a, b), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       const d = 3900;
@@ -343,6 +409,7 @@ export default {
       m.lookAt(0, 0, 0);
       m.renderOrder = -0.5;
       scene.add(m);
+      clouds.push([m.material.color, new THREE.Color(2.1, 0.32, 0.2)]);
     }
     const comets = [];
     const headTex = radialTexture('rgba(255,255,255,1)', 'rgba(160,220,255,0)', 64);
@@ -397,16 +464,85 @@ export default {
       envScene.add(b);
     }
 
+    // the storm on the gas giant: lightning over its clouds on the final lap
+    const bolts = [];
+    for (let k = 0; k < 4; k++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: headTex, color: 0xc8b0ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0 }));
+      s.visible = false;
+      scene.add(s);
+      bolts.push(s);
+    }
+    const mood = new Mood({
+      top: 0x0a0204, horizon: 0x6a1420, bottom: 0x1c0408, cloudColor: 0xd0301c, clouds: 0.75, stars: 1.1, fog: 0x1c060a, density: 0.0008,
+      sun: 0xffb8a0, hemiSky: 0xc04a4a, hemiGround: 0x3a0a10, sunK: 0.8, hemiK: 1.15,
+    }, { secs: 5, more: clouds });
+    const A = { on: false }, red = new THREE.Color(0xff1a10).multiplyScalar(3.4), amber = new THREE.Color(0xff8a2a);
+    const m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), s3 = new THREE.Vector3();
+
     return {
       landmark: { s: gateS, range: 18 },
-      update(dt, time) {
+      onLap({ final, reset, world }) {
+        mood.bind(world);
+        A.on = final && !reset;
+        mood.set(A.on, reset);
+        for (const f of fall) { f.m.visible = false; f.t = Math.random() * 4; }
+        return A.on ? { title: 'RING BREACH', sub: 'SOME OF THE ROAD HAS LEFT' } : null;
+      },
+      onDrop(j, on) {
+        if (!wreck || j !== breach) return;
+        wreck.t = 0; wreck.g.visible = on; span.visible = !on;
+        if (on) mood.flash = 1.2;
+      },
+      update(dt, time, camera, focus) {
+        mood.update(dt);
+        if (wreck && wreck.g.visible) {
+          const t = wreck.t += dt, far = 1 - Math.exp(-t * 0.5), P = wreck.mid;
+          for (const p of wreck.pieces) {
+            p.m.position.set(p.x + p.dx * far, p.y + p.dy * far + Math.sin(time * 0.3 + p.dx) * 2 * far, p.z + p.dz * far);
+            const w = far * 1.2 + t * 0.03;
+            p.m.rotation.set(p.spin[0] * w, p.ry + p.spin[1] * w, p.spin[2] * w, 'YXZ');
+          }
+          wreck.scrap.forEach((b, i) => {
+            const k = 1 - Math.exp(-t * 0.9);
+            m4.compose(v3.set(P.x + b.x * k, P.y + b.y * k, P.z + b.z * k), q4.setFromEuler(e4.set(b.r + t * b.w, b.r * 2, t * b.w * 0.6)), s3.setScalar(b.s));
+            wreck.bits.setMatrixAt(i, m4);
+          });
+          wreck.bits.instanceMatrix.needsUpdate = true;
+          wreck.blast.scale.setScalar(60 + 420 * Math.min(1, t * 2));
+          wreck.blast.material.opacity = Math.max(0, 1 - t / 1.4);
+          wreck.shock.scale.setScalar(10 + t * 260);
+          wreck.shock.material.opacity = Math.max(0, 1 - t / 1.8);
+          wreck.blast.visible = wreck.shock.visible = t < 1.8;
+          wreck.ringMat.color.copy(red).multiplyScalar(0.25 + 0.75 * (Math.sin(time * 7) > 0 ? 1 : 0.2));
+        }
+        if (A.on && focus) for (const f of fall) {
+          f.t -= dt;
+          if (f.t < 0) { // another one: in from high on one side, down past the track on the other
+            const a = Math.random() * 6.28, r = 420, d = 90 + Math.random() * 260, b = a + Math.PI + (Math.random() - 0.5) * 0.5;
+            f.m.position.set(focus.x + Math.cos(a) * r + Math.cos(a + 1.57) * d, focus.y + 190 + Math.random() * 160, focus.z + Math.sin(a) * r + Math.sin(a + 1.57) * d);
+            f.v.set(Math.cos(b) * 250, -28 - Math.random() * 30, Math.sin(b) * 250);
+            f.t = 3.4 + Math.random() * 1.6; f.m.visible = true;
+          }
+          f.m.position.addScaledVector(f.v, dt);
+          f.m.lookAt(f.m.position.x - f.v.x, f.m.position.y - f.v.y, f.m.position.z - f.v.z);
+        }
+        for (const b of bolts) {
+          b.visible = mood.k > 0.5 && b.material.opacity > 0.02;
+          b.material.opacity *= Math.exp(-dt * 7);
+          if (mood.k > 0.5 && Math.random() < dt * 0.6) { // on the side of the planet we see
+            v3.copy(planet.position).negate().normalize().add(s3.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.1)).normalize();
+            b.position.copy(planet.position).addScaledVector(v3, 1320);
+            b.scale.setScalar(260 + Math.random() * 420);
+            b.material.opacity = 1;
+          }
+        }
         gates.forEach((g, i) => {
           g.userData.spin.rotation.z = time * 0.25 * g.userData.dir;
-          g.userData.mat.color.copy(g.userData.base).multiplyScalar(0.7 + 0.3 * Math.sin(time * 2 + i));
+          g.userData.mat.color.lerpColors(g.userData.base, red, mood.k).multiplyScalar(0.7 + 0.3 * Math.sin(time * (2 + 5 * mood.k) + i));
         });
         planet.rotation.y = time * 0.003;
         for (const m of animated) m.uniforms.uTime.value = time;
-        if (greatGate) { greatGate.gate.rotation.z = time * 0.12; greatGate.chevMat.color.set(0xff8a2a).multiplyScalar(1.8 + Math.sin(time * 3) * 0.9); }
+        if (greatGate) { greatGate.gate.rotation.z = time * 0.12; greatGate.chevMat.color.lerpColors(amber, red, mood.k * 0.6).multiplyScalar(1.8 + Math.sin(time * 3) * 0.9); }
         if (motes) {
           for (let i = 0; i < motes.n; i++) {
             const ph = motes.base[i * 4 + 3], t = (time * 0.12 + ph) % 1;

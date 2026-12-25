@@ -4,19 +4,25 @@
 // The race bursts out of a maintenance hangar onto the runway, where a jet on the parallel
 // runway starts its take-off run beside you (sit in its blast for a boost), jumps the cargo
 // dock off the runway's end and ducks under a taxiway bridge as a jet rolls across it.
+// On the final lap a jumbo that has lost an engine comes down beside the race: it slides along on
+// its belly with a wing over the road, there is foam all over the runway, and bits of it in the way.
 import * as THREE from 'three';
 import { LAYOUTS } from './layouts.js';
 import { rng, colored, merge, instanced } from '../scenery.js';
 import { addWorldDetail } from '../detail.js';
 import { windowTextures, textTexture, radialTexture, markText } from '../textures.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
+import { Mood, SmokeColumn, roadRibbon, spouts } from '../finale.js';
 
 const CONTAINER = [0xc83a2a, 0x2a6ab0, 0x3a8a4a, 0xe8a020, 0x8a8e94, 0x6a3a8a, 0xd86a20];
 
 const LIVERY = [0xd01828, 0x1a4ab0, 0x0a8a5a, 0xff8a00, 0x5a2ab0, 0x18a8d8, 0x222428];
 
+const engineGeo = () => new THREE.CylinderGeometry(1.15, 1.0, 4.4, 12).rotateX(Math.PI / 2);
+
 // an airliner pointing along +z, wheels on y = 0: [white body parts, tail/livery parts]
-function airlinerGeos() {
+// engines: which sides have one; jumbo: an upper deck behind the cockpit
+function airlinerGeos({ engines = [-1, 1], jumbo = false } = {}) {
   const body = [], tail = [];
   const L = 38, R = 2.1;
   body.push(new THREE.CylinderGeometry(R, R, L * 0.72, 16).rotateX(Math.PI / 2).translate(0, 3.6, 0));
@@ -33,7 +39,8 @@ function airlinerGeos() {
   body.push(...wing(17, 8, 2.4, 7, 2.8, 2));
   tail.push(...wing(6.5, 4, 1.6, 3.2, 4.6, -16.5));
   // engines under the wings
-  for (const sx of [-1, 1]) body.push(new THREE.CylinderGeometry(1.15, 1.0, 4.4, 12).rotateX(Math.PI / 2).translate(sx * 6.2, 1.9, 3.6));
+  for (const sx of engines) body.push(engineGeo().translate(sx * 6.2, 1.9, 3.6));
+  if (jumbo) body.push(new THREE.SphereGeometry(R * 0.86, 16, 10).scale(1, 0.95, 4.6).translate(0, 4.9, 7.5));
   // the fin
   const fin = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(6.5, 0), new THREE.Vector2(9.5, 7.5), new THREE.Vector2(6.5, 7.5)]);
   tail.push(new THREE.ExtrudeGeometry(fin, { depth: 0.4, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(0.2, 5.2, -19.5));
@@ -156,7 +163,8 @@ export default {
       }
     }
     const lightGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.5, 8);
-    scene.add(instanced(lightGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff4d8).multiplyScalar(2.2) }), white, { cast: false }));
+    const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff4d8).multiplyScalar(2.2) });
+    scene.add(instanced(lightGeo, edgeMat, white, { cast: false }));
     scene.add(instanced(lightGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2a6aff).multiplyScalar(2.2) }), blue, { cast: false }));
 
     // approach lights beyond both ends of the runway
@@ -548,16 +556,176 @@ export default {
       envScene.add(b);
     }
 
+    // --- the final lap's emergency: a jumbo down on the parallel runway, one engine gone. It touches
+    // down as the leaders come out of the hangar and slides along beside them, its good wing up
+    // over the road. t: seconds since the lap began; d: metres down the runway, like the jets ------
+    const E = { on: false, t: 0, d: 0, v: 0, y: 0 };
+    const touch = { t: 5.5, d: holdD + 20, v: 78, slide: Math.max(300, stripEnd - holdD - 180) }, brake = (touch.v * touch.v) / (2 * touch.slide), S = 2.1;
+    const near = out; // (the plane's own left or right is the road's side: local x runs the other way)
+    const at = (d, lat, o = {}) => track.pointAt(track.wrapS(rwS0 + d), lat, o);
+    const big = new THREE.Group();
+    {
+      const [b, t] = airlinerGeos({ engines: [-near], jumbo: true });
+      const hull = new THREE.Mesh(b, fuselage), paint = new THREE.Mesh(t, new THREE.MeshStandardMaterial({ color: 0xffb400, roughness: 0.4, side: THREE.DoubleSide }));
+      hull.castShadow = paint.castShadow = true;
+      big.add(hull, paint);
+      big.scale.setScalar(S);
+      big.rotation.order = 'YXZ';
+      big.visible = false;
+      scene.add(big);
+    }
+    const rest = at(touch.d + touch.slide, lane);
+    const flameTex = radialTexture('rgba(255,220,120,1)', 'rgba(255,80,10,0)', 64), beaconTex = radialTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 64);
+    const glowSprite = (map, color, parent, x, y, z, s) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); sp.position.set(x, y, z); sp.scale.setScalar(s); parent.add(sp); return sp; };
+    const fires = [glowSprite(flameTex, 0xffffff, big, near * 6.2, 2.6, 1.5, 4), glowSprite(flameTex, 0xffffff, big, near * 6.6, 3.2, -0.5, 3), glowSprite(flameTex, 0xffffff, big, near * 5.6, 2.8, 3, 2.6)];
+    const sparks = spouts([-1.2, 0, 1.2].map((x) => ({ x, y: 1.6, z: -8, h: 2.2, dz: -24, spread: 5, ph: x })), 90, { color: [6, 3, 0.8], cool: [2, 0.4, 0.05], size: 0.5, secs: 0.8 });
+    big.add(sparks);
+    const slides = new THREE.Mesh(merge([-1, 1].flatMap((sd) => [11, 1, -9].map((z) => new THREE.BoxGeometry(4, 0.16, 0.9).rotateZ(-sd * 0.42).translate(sd * 3.7, 2.5, z)))), new THREE.MeshStandardMaterial({ color: 0xffc000, roughness: 0.6 }));
+    big.add(slides);
+    const smoke = new SmokeColumn(scene, { x: rest.x, y: 6, z: rest.z, h: 230, w: 75, lean: [90, 30], glow: 0x6a3a20 });
+    // foam over the race's runway (and heaped up along its edges)
+    const foamA = touch.d + 90, foamB = touch.d + 400;
+    const foam = new THREE.Group();
+    {
+      const c = document.createElement('canvas');
+      c.width = c.height = 512;
+      const g = c.getContext('2d');
+      for (let k = 0; k < 620; k++) {
+        const x = rand() * 512, y = rand() * 512, r = 8 + rand() * 30, a = 0.25 + rand() * 0.45;
+        for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
+          if (x + ox < -40 || x + ox > 552 || y + oy < -40 || y + oy > 552) continue;
+          const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+          gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(0.7, `rgba(238,244,250,${a * 0.8})`); gr.addColorStop(1, 'rgba(230,240,250,0)');
+          g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+        }
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+      const geo = roadRibbon(track, rwS0 + foamA, rwS0 + foamB, [-hw + 0.1, hw - 0.1], 0.05, 1, 10), uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.5, uv.getY(i) / 14);
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+      m.receiveShadow = true; m.renderOrder = 3;
+      const heaps = [];
+      for (let d = foamA; d < foamB; d += 3.2) for (const sd of [-1, 1]) { if (rand() < 0.35) continue; const p = at(d + rand() * 3, sd * (hw - 0.1 - rand() * 0.9)), s = 0.5 + rand() * 0.9; heaps.push({ x: p.x, y: p.y, z: p.z, ry: rand() * 6, sx: s, sy: s * 0.45, sz: s * 1.7 }); }
+      foam.add(m, instanced(new THREE.SphereGeometry(1, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: 0.5 }), heaps, { cast: false }));
+      foam.visible = false;
+      scene.add(foam);
+    }
+    const zone = { a: track.wrapS(rwS0 + foamA), b: track.wrapS(rwS0 + foamB), grip: 0.62, drag: 0.07, spray: [0.92, 0.95, 1], on: false };
+    // what came off it: the engine and a set of wheels, bouncing down the race's runway to where they stay
+    const steel = new THREE.MeshStandardMaterial({ color: 0x4a4e56, roughness: 0.4, metalness: 0.6 });
+    const partOf = (geo, mat) => { const g = new THREE.Group(), m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); g.visible = false; scene.add(g); return g; };
+    const bogie = merge([-1, 1].flatMap((x) => [-1.1, 1.1].map((z) => colored(new THREE.CylinderGeometry(0.95, 0.95, 0.7, 14).rotateZ(Math.PI / 2).translate(x, 0.95, z), 0x17171a))).concat([colored(new THREE.BoxGeometry(1.6, 0.4, 2.6).translate(0, 0.95, 0), 0x8a8e96), colored(new THREE.CylinderGeometry(0.25, 0.25, 2.8, 8).rotateX(0.5).translate(0, 2.1, 0), 0xb8bcc4)]));
+    const parts = [
+      { g: partOf(merge([engineGeo().scale(S, S, S), new THREE.CylinderGeometry(0.9 * S, 0.5 * S, 0.8, 12).rotateX(Math.PI / 2).translate(0, 0, 2.3 * S)]), steel), d: touch.d + 235, lat: 4.4, r: 2.3, t0: touch.t, t1: touch.t + 2.6, up: 2.3, turn: 0.9 },
+      { g: partOf(bogie, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })), d: touch.d + 480, lat: -4.6, r: 1.9, t0: touch.t + 0.3, t1: touch.t + 4.2, up: 0, turn: 0.5 },
+    ];
+    for (const p of parts) {
+      p.h = { kind: 'rock', s: 0, lat: 99, x: 0, y: 0, z: 0, r: p.r, active: false, label: 'SPARE PARTS' };
+      p.lamp = glowSprite(beaconTex, 0xff8a20, p.g, 0, 3.4, 0, 5);
+      p.h.s = track.wrapS(rwS0 + p.d);
+    }
+    parts[0].flame = glowSprite(flameTex, 0xffffff, parts[0].g, 0, 1.2, -4.6, 5);
+    const debris = parts.map((p) => p.h);
+    // fire engines waiting beside the runway, lights going; they close in once it lies still
+    const truckGeo = merge([colored(new THREE.BoxGeometry(2.6, 2.1, 8).translate(0, 1.75, 0), 0xd8f020), colored(new THREE.BoxGeometry(2.5, 1.1, 2).translate(0, 2.7, 3), 0x1a2430), colored(new THREE.BoxGeometry(2.7, 0.5, 8.1).translate(0, 1.1, 0), 0xc81a1a),
+      colored(new THREE.CylinderGeometry(0.12, 0.16, 2.4, 6).rotateX(1.1).translate(0, 3.5, 2.6), 0xd0d0d0), ...[-2.7, 0.4, 2.8].flatMap((z) => [-1.1, 1.1].map((x) => colored(new THREE.CylinderGeometry(0.65, 0.65, 0.5, 10).rotateZ(Math.PI / 2).translate(x, 0.65, z), 0x151517)))]);
+    const truckMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
+    const trucks = [[-38, 19], [-12, 17], [20, 17], [46, 21], [6, 52]].map(([off, lat], k) => {
+      const g = new THREE.Group(), m = new THREE.Mesh(truckGeo, truckMat);
+      m.castShadow = true;
+      g.add(m);
+      const lights = [-0.8, 0.8].map((x) => glowSprite(beaconTex, 0x3a6aff, g, x, 3.6, 2.6, 5));
+      g.visible = false;
+      scene.add(g);
+      return { g, lights, from: holdD + 90 + k * 165, to: touch.d + touch.slide + off, lat, k };
+    });
+    // their hoses on the wreck
+    const hoses = spouts(trucks.map((t) => { const a = at(t.to + 3, out * t.lat), b = at(touch.d + touch.slide + (t.k - 2) * 5, lane); return { x: a.x, y: 3.8, z: a.z, h: 9, dx: b.x - a.x, dz: b.z - a.z, spread: 3, ph: t.k / 5 }; }), 130, { color: [0.86, 0.92, 1], cool: [0.8, 0.86, 0.95], size: 0.9, secs: 1.3, glow: false, opacity: 0.55 });
+    scene.add(hoses);
+    // everyone else goes round in circles overhead
+    const stack = [0, 1, 2].map((k) => { const g = jetOf(LIVERY[k * 2]); g.visible = false; g.traverse((o) => { o.castShadow = false; }); scene.add(g); return g; });
+    const mood = new Mood({
+      top: 0x3e4458, horizon: 0xe8a874, bottom: 0x6a5648, cloudColor: 0x6e5c56, clouds: 0.85, sunIntensity: 5, fog: 0xc09a80, density: 0.0016,
+      sun: 0xffc090, hemiSky: 0xc8a8a0, hemiGround: 0x5a5a40, sunK: 0.62, hemiK: 0.95, envK: 0.75,
+    }, { secs: 8 });
+    const edgeDay = edgeMat.color.clone(), edgeRed = new THREE.Color(0xff2a14).multiplyScalar(3.2), edgeOff = edgeRed.clone().multiplyScalar(0.12);
+    const quiet = () => { // all of it away again
+      E.on = false; E.t = 0;
+      for (const o of [big, foam, hoses, ...stack, ...trucks.map((t) => t.g), ...parts.map((p) => p.g)]) o.visible = false;
+      for (const h of debris) h.active = false;
+      smoke.set(false, true);
+      zone.on = false;
+      edgeMat.color.copy(edgeDay);
+      jet.visible = true;
+    };
+    const emergency = (dt, time) => {
+      const t = E.t += dt, x = Math.max(0, touch.t - t) * touch.v; // x: how far to go to the touch-down
+      if (t < touch.t) { E.d = touch.d - x; E.v = touch.v; E.y = (0.19 * x * x) / (x + 30); } else { const u = Math.min(t - touch.t, touch.v / brake); E.v = touch.v - brake * u; E.d = touch.d + touch.v * u - (brake * u * u) / 2; E.y = 0; }
+      const p = at(E.d, lane, big.userData), still = E.v < 1;
+      const shake = still || E.y > 0 ? 0 : 1;
+      big.position.set(p.x, E.y - 1.5 * S + 0.1 + shake * Math.abs(Math.sin(time * 23)) * 0.12, p.z);
+      big.rotation.set(E.y > 0 ? 0.03 : 0, p.heading + (still ? 0.05 : 0.02 * Math.sin(t * 1.3)) * out, -near * -0.085 + shake * Math.sin(time * 17) * 0.004);
+      big.visible = true;
+      sparks.userData.run(time, t > touch.t ? Math.min(1, E.v / 40) : 0);
+      fires.forEach((f, i) => f.scale.setScalar((3 + i * 0.6) * (0.8 + 0.25 * Math.sin(time * (19 + i * 5) + i))));
+      const out2 = Math.min(1, Math.max(0, (t - touch.t - touch.v / brake - 1.5) / 1.2)); // the slides fold out
+      slides.visible = out2 > 0; slides.scale.set(1, Math.max(0.01, out2), 1);
+      smoke.set(E.v < 45 && t > touch.t); // (over the place it will lie at)
+      for (const q of parts) {
+        const k = Math.max(0, Math.min(1, (t - q.t0) / (q.t1 - q.t0))), e = 1 - (1 - k) * (1 - k), h = q.h;
+        q.g.visible = k > 0; h.active = k > 0.15;
+        if (!q.g.visible) continue;
+        const pp = at(touch.d + (q.d - touch.d) * e, lane + (out * q.lat - lane) * Math.min(1, e * 1.25), q.g.userData);
+        h.lat = lane + (out * q.lat - lane) * Math.min(1, e * 1.25); h.s = track.wrapS(rwS0 + touch.d + (q.d - touch.d) * e);
+        h.x = pp.x; h.y = pp.y; h.z = pp.z;
+        q.g.position.set(pp.x, pp.y + q.up + Math.abs(Math.sin(k * 11)) * 5 * (1 - k), pp.z);
+        q.g.rotation.set((1 - e) * 26, pp.heading + q.turn + (1 - e) * 5, 0);
+        q.lamp.scale.setScalar(Math.floor(time * 4) % 2 ? 6 : 1.5);
+        if (q.flame) q.flame.scale.setScalar(4.5 + Math.sin(time * 21));
+      }
+      const go = Math.max(0, Math.min(1, (t - touch.t - touch.v / brake + 7) / 9)), eg = go * go * (3 - 2 * go);
+      for (const tr of trucks) {
+        const q = at(tr.from + (tr.to - tr.from) * eg, out * (tr.lat + (tr.lat < 30 ? 0 : 0)), tr.g.userData);
+        tr.g.position.set(q.x, 0, q.z);
+        tr.g.rotation.y = q.heading + (tr.to < tr.from && eg < 0.9 ? Math.PI : 0);
+        tr.g.visible = true;
+        const f = Math.floor(time * 5 + tr.k) % 2;
+        tr.lights[0].scale.setScalar(f ? 9 : 1); tr.lights[1].scale.setScalar(f ? 1 : 9);
+      }
+      hoses.userData.run(time, Math.max(0, Math.min(1, (go - 0.95) * 20)));
+      stack.forEach((g, k) => {
+        const a = time * 0.11 + k * 2.1, r = 640 + k * 90;
+        g.visible = true;
+        g.position.set(Math.cos(a) * r, 230 + k * 45, Math.sin(a) * r);
+        g.rotation.set(0, -a, 0.3, 'YXZ');
+      });
+      edgeMat.color.copy(Math.floor(time * 3) % 2 ? edgeRed : edgeOff);
+    };
+
     const liftD = Math.min(rwLen - 120, holdD + 900);
     return {
       landmark: { s: runwayS, range: 22 },
       blasts: [blast],
+      obstacles: debris,
+      zones: [zone],
+      onLap({ final, reset, world }) {
+        mood.bind(world);
+        quiet();
+        E.on = final && !reset;
+        mood.set(E.on, reset);
+        zone.on = foam.visible = E.on;
+        return E.on ? { title: 'EMERGENCY LANDING', sub: 'MIND THE FOAM. AND THE ENGINE.' } : null;
+      },
       update(dt, time, camera, focus) {
         // the take-off run: holding until a car comes by on the runway, then away down it
         // (a new race starts the clock again: the jet goes back to its holding point)
         if (time < (J.last ?? 0)) { J.state = 'hold'; J.d = holdD; J.v = 0; J.y = 0; LJ.on = false; lander.visible = false; }
         J.last = time;
-        if (J.state === 'hold' && focus) {
+        mood.update(dt);
+        if (E.on) emergency(dt, time);
+        smoke.update(dt, time);
+        if (J.state === 'hold' && focus && !E.on) {
           track.project(focus.x, focus.z, tmpQ.idx ?? -1, tmpQ);
           const ds = track.deltaS(rwS0, tmpQ.s);
           if (ds > holdD - 60 && ds < holdD - 10 && Math.abs(tmpQ.lateral) < hw + 4) {
@@ -576,7 +744,7 @@ export default {
         const past = Math.max(0, J.d - rwLen);
         jet.position.set(jp.x + dirX * past, J.y, jp.z + dirZ * past);
         jet.rotation.set(J.y > 0 ? -0.14 : 0, Math.atan2(dirX, dirZ), 0);
-        jet.visible = J.y < 600;
+        jet.visible = J.y < 600 && !(E.on && J.state === 'hold'); // (the runway is needed for something else)
         if (LJ.on) {
           // down the glide slope to the far end, then braking hard along the runway
           LJ.t += dt;
@@ -597,9 +765,10 @@ export default {
         // dust blown up off the runway behind it
         for (let i = 0; i < dustN; i++) {
           dustAge[i] += dt;
-          if (dustAge[i] > 2.2 && blast.active && J.y < 6 && (dustK = (dustK + 1) % 7) === 0) {
+          const by = E.on && E.y <= 0 && E.v > 12 ? big : blast.active && J.y < 6 ? jet : null;
+          if (dustAge[i] > 2.2 && by && (dustK = (dustK + 1) % (by === big ? 3 : 7)) === 0) {
             dustAge[i] = 0;
-            dustPos[i * 3] = jet.position.x - dirX * 14 + (rand() - 0.5) * 24; dustPos[i * 3 + 1] = 0.5; dustPos[i * 3 + 2] = jet.position.z - dirZ * 14 + (rand() - 0.5) * 24;
+            dustPos[i * 3] = by.position.x - dirX * 14 + (rand() - 0.5) * 24; dustPos[i * 3 + 1] = 0.5; dustPos[i * 3 + 2] = by.position.z - dirZ * 14 + (rand() - 0.5) * 24;
           }
           if (dustAge[i] < 2.2) { dustPos[i * 3] -= dirX * 30 * dt; dustPos[i * 3 + 1] += 3 * dt; dustPos[i * 3 + 2] -= dirZ * 30 * dt; } else dustPos[i * 3 + 1] = -50;
         }

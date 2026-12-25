@@ -3,6 +3,8 @@
 // One drawbridge has been left raised (jump it), the road ducks through a brick passage under
 // the old weigh house and runs down the glass-roofed market hall between the stalls. Barges
 // work the canals, flower boxes hang under the windows and lamps glow along the quays.
+// For the final lap the keepers lower that bridge and raise the next one, and the town's festival
+// starts: dusk falls, the barges light up, paper lanterns rise off the canals, fireworks.
 import * as THREE from 'three';
 import { LAYOUTS, CANALS, LAYOUT_SCALE } from './layouts.js';
 import { rng, colored, merge, instanced } from '../scenery.js';
@@ -10,6 +12,8 @@ import { addWorldDetail } from '../detail.js';
 import { waterMaterial } from '../water.js';
 import { windowTextures, radialTexture } from '../textures.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
+import { Mood } from '../finale.js';
+import { fireworks } from './mirageLife.js';
 
 const BRICK = [0x5a2e22, 0x7a3424, 0x3a2a24, 0x2c3a30, 0xd8ccb0, 0x46505a, 0x8a5a2a, 0x6a2a2a, 0xe8e0cc, 0x24282e];
 const WATER_Y = -0.06;
@@ -166,7 +170,9 @@ export default {
   build({ scene, track, index, density, envScene, sunDir, jumps = [], tunnels = [] }) {
     const rand = rng(1234);
     const hw = track.halfWidth, step = track.step;
-    const jump = jumps[0] || null;
+    const jump = jumps[0] || null, tmpJ = {};
+    // on a drawbridge? (the index leaves out a jump's gap, but this road is there on some laps)
+    const onBridge = (x, z, r) => { track.project(x, z, -1, tmpJ); return Math.abs(tmpJ.lateral) < r && jumps.some((j) => j.near(tmpJ.s, 4)); };
     const passage = tunnels.find((t) => t.style === 'brick') || null, hall = tunnels.find((t) => t.style === 'arcade') || null;
     const within = (t, sv, m) => t && track.deltaS(t.a - m, sv) >= 0 && track.deltaS(sv, t.b + m) >= 0;
 
@@ -203,13 +209,14 @@ export default {
       const j = i % track.n;
       const d = canalDist(track.x[j], track.z[j]);
       const dn = canalDist(track.x[(j + 1) % track.n], track.z[(j + 1) % track.n]);
-      if (d < CHW && d <= prev && d <= dn && !(jump && jump.near(j * step, 30))) crossings.push(j);
+      if (d < CHW && d <= prev && d <= dn) crossings.push(j);
       prev = d;
     }
     // Each bridge is two brick side walls that follow the road's arch (tops just under the road
     // edge, bottoms in the water) plus the arch's underside, so nothing pokes up through the
     // road at either end of the hump.
     for (const j of crossings) {
+      const draw = jumps.find((q) => q.near(j * step, 8)); // (there only while that bridge is down)
       const half = Math.ceil((CHW + 9) / track.step);
       const v = [], idx = [];
       const W = hw + 1.6;
@@ -231,12 +238,18 @@ export default {
       g.computeVertexNormals();
       const deck = new THREE.Mesh(g, bridgeMat);
       deck.receiveShadow = true;
+      if (draw) { deck.visible = !draw.on; draw.deck = deck; }
       scene.add(deck);
     }
 
     // canal houses lining the streets
     const winTex = windowTextures({ cols: 1, rows: 1, wall: '#ffffff', lit: ['#ffd9a0', '#fff0c8'], litChance: 0.35, frame: '#f4f1e8', seedValue: 21 });
-    const houseMat = new THREE.MeshStandardMaterial({ map: winTex.map, emissiveMap: winTex.emissive, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.85 });
+    // (by day the windows are dark; which ones are lit at the festival: a picture of 6 x 6 of them)
+    const lit = windowTextures({ cols: 6, rows: 6, wall: '#000000', lit: ['#ffd9a0', '#ffc070', '#fff0c8'], litChance: 0.6, frame: '#000000', seedValue: 9 });
+    lit.map.dispose();
+    lit.emissive.wrapS = lit.emissive.wrapT = THREE.RepeatWrapping;
+    lit.emissive.repeat.set(1 / 6, 1 / 6);
+    const houseMat = new THREE.MeshStandardMaterial({ map: winTex.map, emissiveMap: lit.emissive, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.85 });
     const protos = [];
     for (const gable of ['step', 'bell', 'spout']) for (const [w, h] of [[6, 12], [7, 15], [5.5, 17]]) protos.push({ gable, w, h, d: 12, list: [] });
     const homes = [], flowers = [];
@@ -338,49 +351,59 @@ export default {
       scene.add(instanced(new THREE.SphereGeometry(0.16, 6, 4), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd890).multiplyScalar(3) }), bulbs, { cast: false }));
     }
 
-    // --- the drawbridge, left raised: its leaf is the ramp, balance beams and chains over it --
-    let warn = null;
-    if (jump) {
-      const white = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.7 });
-      const beam = (a, b, size, mat = white) => {
-        const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-        const m = new THREE.Mesh(new THREE.BoxGeometry(size, size, len), mat);
-        m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-        m.lookAt(b.x, b.y, b.z);
-        m.castShadow = true;
-        scene.add(m);
+    // --- the drawbridges: raised, the leaf is the ramp. Balance beams and chains over it tilt
+    // with it; one of them starts out raised, the other is raised for the final lap -----------
+    const bridges = [];
+    const white = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.7 }), iron = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, metalness: 0.4, roughness: 0.6 });
+    for (const jump of jumps) {
+      const up = new THREE.Group(), down = new THREE.Group(); // the leaf's railings, raised and lowered
+      up.visible = jump.on; down.visible = !jump.on;
+      scene.add(up, down);
+      const parts = new Map(); // what it is part of -> its beams (one mesh each)
+      const beam = (a, b, size, to = scene) => {
+        const o = new THREE.Object3D();
+        o.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+        o.lookAt(b.x, b.y, b.z);
+        o.updateMatrix();
+        if (!parts.has(to)) parts.set(to, []);
+        parts.get(to).push(new THREE.BoxGeometry(size, size, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)).applyMatrix4(o.matrix));
       };
-      const at = (sv, lat, up = 0) => { const p = track.pointAt(track.wrapS(sv), lat); return { x: p.x, y: p.y + Math.max(0, jump.lift(sv)) + up, z: p.z }; };
-      // railings along the raised leaf
-      for (const sd of [-1, 1]) {
-        const lat = sd * (hw + 0.9);
-        for (let sv = jump.sRamp; sv < jump.sLip; sv += 2) beam(at(sv, lat, 0), at(sv, lat, 1.2), 0.12);
-        beam(at(jump.sRamp, lat, 1.2), at(jump.sLip, lat, 1.2), 0.16);
+      const at = (sv, lat, h = 0, raised = false) => { const p = track.pointAt(track.wrapS(sv), lat); return { x: p.x, y: p.y + (raised ? Math.max(0, jump.lift(sv)) : 0) + h, z: p.z }; };
+      // railings along the raised leaf, and along the whole span when it is down
+      for (const sd of [-1, 1]) for (const [to, end, raised] of [[up, jump.sLip, true], [down, jump.sLand, false]]) {
+        const lat = sd * (hw + 0.9), posts = [];
+        for (let sv = jump.sRamp; sv < end; sv += 2) posts.push(at(sv, lat, 0.6, raised));
+        to.add(instanced(new THREE.BoxGeometry(0.12, 1.2, 0.12), white, posts));
+        for (let sv = jump.sRamp; sv < end - 1; sv += 6) beam(at(sv, lat, 1.2, raised), at(Math.min(end, sv + 6), lat, 1.2, raised), 0.16, to);
       }
       // the portal at the hinge, the balance beams tilted up with the leaf, chains to its tip
-      const hinge = jump.sRamp + 3, rise = jump.h / jump.ramp;
+      const hinge = jump.sRamp + 3, tilt = Math.atan((jump.h / jump.ramp) * 0.9), reach = jump.sLip - 1 - hinge, H = track.pointAt(track.wrapS(hinge), 0);
+      const rig = new THREE.Group();
+      rig.position.set(H.x, H.y + 11, H.z);
+      rig.rotation.set(0, H.heading, 0, 'YXZ');
+      scene.add(rig);
       for (const sd of [-1, 1]) {
-        const lat = sd * (hw + 2.2), foot = at(hinge, lat), top = { ...foot, y: foot.y + 11 };
-        beam(foot, top, 0.9);
-        const front = at(jump.sLip - 1, lat), back = at(hinge - 14, lat);
-        const fy = top.y + (jump.sLip - 1 - hinge) * rise * 0.9, by = top.y - 14 * rise * 0.9;
-        beam({ ...back, y: by }, { ...front, y: fy }, 0.7);
-        beam({ ...front, y: fy }, at(jump.sLip - 0.5, sd * (hw + 0.6), 0.3), 0.08, new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.7, roughness: 0.4 }));
-        const cw = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.4, 2.4), new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.6, metalness: 0.4 }));
-        cw.position.set(back.x, by - 1.6, back.z);
-        scene.add(cw);
+        const lat = sd * (hw + 2.2), foot = at(hinge, lat);
+        beam(foot, { ...foot, y: foot.y + 11 }, 0.9);
+        beam({ x: -lat, y: 0, z: -14 }, { x: -lat, y: 0, z: reach }, 0.7, rig);
+        beam({ x: -lat, y: 0, z: reach }, { x: -sd * (hw + 0.6), y: -11, z: reach + 0.5 }, 0.08, rig);
+        const cw = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.4, 2.4), iron);
+        cw.position.set(-lat, -1.6, -14);
+        rig.add(cw);
       }
       beam(at(hinge, -(hw + 2.2), 11), at(hinge, hw + 2.2, 11), 0.8);
-      // red warning lamps on the portal, flashing
-      warn = [];
+      for (const [to, geos] of parts) { const m = new THREE.Mesh(merge(geos), white); m.castShadow = true; to.add(m); }
+      // warning lamps on the portal: flashing red while it is up
+      const lamps = [];
       for (const sd of [-1, 1]) {
-        const p = at(hinge - 0.5, sd * (hw + 2.2), 8);
+        const p = at(hinge - 0.6, sd * (hw + 2.2), 8);
         const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTexture('rgba(255,60,40,1)', 'rgba(255,0,0,0)', 32), color: 0xff4030, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
         lamp.position.set(p.x, p.y, p.z);
         lamp.scale.setScalar(2.6);
         scene.add(lamp);
-        warn.push(lamp);
+        lamps.push(lamp);
       }
+      bridges.push({ j: jump, up, down, rig, tilt, lamps, k: jump.on ? 1 : 0 });
       // the bridge keeper's hut on the quay
       const hp = at(jump.sRamp + 6, -(hw + 6.5));
       const hut = new THREE.Mesh(houseGeo(3.4, 3.2, 3.4, 'spout'), houseMat);
@@ -392,7 +415,7 @@ export default {
     // --- lamps along the quays ---------------------------------------------------------------
     const lamps = [], heads = [], glows = [];
     const lampAt = (x, z) => {
-      if (index.nearest(x, z, 2).dist < hw + 6) return;
+      if (index.nearest(x, z, 2).dist < hw + 6 || onBridge(x, z, hw + 6)) return;
       lamps.push({ x, y: -0.1, z }); heads.push({ x, y: 4.3, z }); glows.push({ x, y: 4.3, z });
     };
     for (const c of CZ) for (let x = -1400; x < 1400; x += 34) for (const sd of [-1, 1]) lampAt(x, c + sd * (CHW + 1.6));
@@ -404,7 +427,7 @@ export default {
     scene.add(new THREE.Points(gg, new THREE.PointsMaterial({ map: radialTexture('rgba(255,200,120,0.7)', 'rgba(255,160,80,0)', 32), size: 3.2, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
 
     // --- barges working the canals, to and fro between the bridges ------------------------
-    const barges = [];
+    const barges = [], festive = [], bulbMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(3, 3, 3) });
     const runs = [];
     for (const [alongX, list] of [[true, CZ], [false, CX]]) for (const c of list) {
       // where roads cross this canal (bridges): the barge works the stretches between them
@@ -422,6 +445,12 @@ export default {
       const m = new THREE.Mesh(bargeGeo(bargeCols[k % 4]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
       m.castShadow = true;
       scene.add(m);
+      // strings of lights from stem to stern, for the festival
+      const bulbs = [], hues = [0xffc860, 0xff6a5a, 0x6ad8ff, 0x9aff8a];
+      for (let i = 0; i <= 14; i++) for (const sd of [-1, 1]) bulbs.push(colored(new THREE.SphereGeometry(0.2, 5, 4).translate(sd * 1.9 * Math.min(1, (14 - i) / 4), 2.2 + Math.abs(i - 7) * 0.22, -9 + i * 1.4), hues[i % 4]));
+      const lights = new THREE.Mesh(merge(bulbs), bulbMat);
+      m.add(lights);
+      festive.push(lights);
       barges.push({ m, ...r, ph: rand() * 10, lane: (rand() < 0.5 ? -1 : 1) * (CHW * 0.4) });
     });
 
@@ -430,11 +459,11 @@ export default {
     const trees = [], bikes = [], boats = [];
     for (const c of CZ) for (let x = -1500; x < 1500; x += 16 + rand() * 10) for (const sd of [-1, 1]) {
       const z = c + sd * (CHW + 3);
-      if (index.nearest(x, z, 2).dist > hw + 6) trees.push({ x, y: -0.1, z, ry: rand() * 6.28, s: 0.8 + rand() * 0.4 });
+      if (index.nearest(x, z, 2).dist > hw + 6 && !onBridge(x, z, hw + 6)) trees.push({ x, y: -0.1, z, ry: rand() * 6.28, s: 0.8 + rand() * 0.4 });
     }
     for (const c of CX) for (let z = -1500; z < 1500; z += 16 + rand() * 10) for (const sd of [-1, 1]) {
       const x = c + sd * (CHW + 3);
-      if (index.nearest(x, z, 2).dist > hw + 6) trees.push({ x, y: -0.1, z, ry: rand() * 6.28, s: 0.8 + rand() * 0.4 });
+      if (index.nearest(x, z, 2).dist > hw + 6 && !onBridge(x, z, hw + 6)) trees.push({ x, y: -0.1, z, ry: rand() * 6.28, s: 0.8 + rand() * 0.4 });
     }
     for (let s = 0; s < track.length; s += 7 + rand() * 9) {
       const side = rand() < 0.5 ? -1 : 1;
@@ -443,7 +472,7 @@ export default {
       for (let k = 0; k < 1 + Math.floor(rand() * 4); k++) bikes.push({ x: p.x + Math.sin(p.heading) * k * 0.7, y: -0.1, z: p.z + Math.cos(p.heading) * k * 0.7, ry: p.heading + Math.PI / 2 + (rand() - 0.5) * 0.3 });
     }
     for (const c of CZ) for (let x = -1400; x < 1400; x += 60 + rand() * 90) {
-      if (index.nearest(x, c, 2).dist < hw + 30) continue;
+      if (index.nearest(x, c, 2).dist < hw + 30 || onBridge(x, c, hw + 40)) continue;
       boats.push({ x, y: WATER_Y - 0.4, z: c + (rand() < 0.5 ? -1 : 1) * (CHW - 3), ry: Math.PI / 2 });
     }
     scene.add(instanced(treeGeo(), vc, trees));
@@ -461,6 +490,25 @@ export default {
       mills.push(m);
     }
 
+    // --- the festival of the final lap: paper lanterns rising off the canals, fireworks ------
+    const launch = [];
+    for (let i = 0; i < track.n; i += 6) for (const c of CZ) { const d = Math.abs(track.z[i] - c); if (d > 16 && d < 170) launch.push([track.x[i], c]); }
+    for (let i = 0; i < track.n; i += 6) for (const c of CX) { const d = Math.abs(track.x[i] - c); if (d > 16 && d < 170) launch.push([c, track.z[i]]); }
+    const nL = launch.length ? Math.round(300 * Math.max(0.5, density)) : 0;
+    const lanterns = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.75, 0.5, 1.7, 7), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a3a).multiplyScalar(2.6) }), Math.max(1, nL));
+    lanterns.frustumCulled = false; lanterns.visible = false;
+    const lan = Array.from({ length: nL }, () => { const [x, z] = launch[Math.floor(rand() * launch.length)]; return { x: x + (rand() - 0.5) * 16, z: z + (rand() - 0.5) * 16, wait: rand() * rand() * 26, v: 1.6 + rand() * 1.8, ph: rand() * 6 }; });
+    const m4 = new THREE.Matrix4();
+    for (let i = 0; i < nL; i++) lanterns.setMatrixAt(i, m4.makeScale(0, 0, 0));
+    scene.add(lanterns);
+    const works = fireworks(Array.from({ length: 18 }, (_, k) => { const a = rand() * 6.28, r = 60 + rand() * 230; return [Math.cos(a) * r * 1.3, 0, 40 + Math.sin(a) * r, 95 + rand() * 80 + (k % 3) * 20]; }), rand);
+    scene.add(works.pts);
+    const wu = water.uniforms, F = { on: false, t: 0 };
+    const mood = new Mood({
+      top: 0x0a1238, horizon: 0x5a5690, bottom: 0x1c2036, cloudColor: 0x4a4478, clouds: 0.5, stars: 1.1, sunIntensity: 0.5, glow: 0.3, fog: 0x34385a, density: 0.002,
+      sun: 0xff9a60, hemiSky: 0x6a7ee0, hemiGround: 0x4a3440, sunK: 0.25, hemiK: 0.8, envK: 0.55,
+    }, { secs: 9, more: [[wu.uSkyTop.value, 0x141e4a], [wu.uSkyHorizon.value, 0x54528a], [wu.uDeep.value, 0x0c1420], [wu.uShallow.value, 0x243040]] });
+
     // reflections: warm brick and sky
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
@@ -472,10 +520,42 @@ export default {
 
     return {
       landmark: { s: [...crossings.map((j) => j * track.step), ...(jump ? [jump.sLip] : [])], range: 30 },
+      onLap({ final, reset, world }) {
+        mood.bind(world);
+        F.on = final && !reset; F.t = 0;
+        mood.set(F.on, reset);
+        if (reset) for (const b of bridges) b.k = b.j.on ? 1 : 0;
+        return F.on ? { title: 'WRONG BRIDGE', sub: 'ONE CAME DOWN. THE NEXT WENT UP.' } : null;
+      },
+      onDrop(j, on) {
+        const b = bridges.find((q) => q.j === j);
+        if (b) { b.up.visible = on; b.down.visible = !on; }
+        if (j.deck) j.deck.visible = !on;
+      },
       update(dt, time) {
         water.uniforms.uTime.value = time;
+        mood.update(dt);
+        houseMat.emissiveIntensity = mood.k * 1.5;
+        for (const l of festive) l.visible = mood.k > 0.3;
+        lanterns.visible = works.pts.visible = F.on;
+        if (F.on) {
+          F.t += dt;
+          const a = lanterns.instanceMatrix.array;
+          for (let i = 0; i < nL; i++) {
+            const l = lan[i], t = F.t - l.wait, y = t > 0 ? (t * l.v) % 110 : 0, s = Math.min(1, y / 3, (110 - y) / 12), o = i * 16;
+            a[o] = a[o + 5] = a[o + 10] = Math.max(0, s);
+            a[o + 12] = l.x + Math.sin(time * 0.3 + l.ph) * 2 + y * 0.1; a[o + 13] = y; a[o + 14] = l.z + Math.cos(time * 0.26 + l.ph) * 2;
+          }
+          lanterns.instanceMatrix.needsUpdate = true;
+          works.mat.uniforms.uT.value = F.t < 2 ? 0 : (F.t - 2) % works.length;
+          works.mat.uniforms.uPx.value = innerHeight * 0.9;
+        }
         for (const m of mills) m.userData.hub.rotation.z = time * 0.6;
-        if (warn) for (const l of warn) l.visible = Math.floor(time * 2) % 2 === 0;
+        for (const b of bridges) {
+          b.k = Math.max(0, Math.min(1, b.k + (b.j.on ? dt : -dt) / 3));
+          b.rig.rotation.x = -b.tilt * b.k * b.k * (3 - 2 * b.k);
+          for (const l of b.lamps) l.visible = b.j.on && Math.floor(time * 2) % 2 === 0;
+        }
         for (const b of barges) {
           // a slow shuttle: 3.5 m/s along the stretch and back, turning at the ends
           const L = b.b - b.a, period = (2 * L) / 3.5, t = ((time + b.ph * period) % period + period) % period;
