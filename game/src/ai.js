@@ -5,7 +5,7 @@
 import { wrapAngle } from './trackMath.js';
 
 export class AIDriver {
-  constructor(vehicle, track, { lane = 0, skill = 1, aggression = 0.3, refTopSpeed = null, shortcuts = [], shortcutChance = 0.4, style = null } = {}) {
+  constructor(vehicle, track, { lane = 0, skill = 1, aggression = 0.3, shortcuts = [], shortcutChance = 0.4, style = null } = {}) {
     this.style = style;
     if (style === 'bully') aggression = 0.97;
     if (style === 'sneak') { shortcutChance = 1; aggression = Math.min(aggression, 0.25); }
@@ -14,10 +14,6 @@ export class AIDriver {
     this.scChance = shortcutChance;
     this.scPlans = new Map(); // shortcut -> take it this lap? (decided on the approach)
     this.pq = {};
-    // pull AI cars most of the way toward the player's car performance so no pick is unwinnable
-    // (fully for slow player cars, only a little for fast ones so a fast pick still pays off)
-    const ratio = refTopSpeed ? refTopSpeed / vehicle.spec.topSpeed : 1;
-    this.norm = 1 + (ratio - 1) * (ratio > 1 ? 0.35 : 0.8);
     this.v = vehicle;
     this.track = track;
     this.lane = lane;
@@ -41,7 +37,7 @@ export class AIDriver {
     const gap = playerProgress - myProgress; // + = player ahead
     // AI far ahead ease off more than trailing AI speed up
     const band = Math.max(-1, Math.min(1, gap / 320));
-    this.mul = Math.max(0.86, Math.min(1.07, this.skill + (band > 0 ? band * 0.07 : band * 0.12))) * this.norm;
+    this.mul = Math.max(0.86, Math.min(1.07, this.skill + (band > 0 ? band * 0.07 : band * 0.12)));
 
     // traffic avoidance / aggression
     let desired = this.lane;
