@@ -53,12 +53,16 @@ export class CameraRig {
 
   // Slow orbit around a car (menus). side (0-1): frame the car off to the right of the screen
   // (eased), for the car screen's panel on the left.
-  updateOrbit(dt, car, time, side = 0) {
+  // look: swing round to this angle and stay there (0 = the nose, PI = the tail; the car screen's flames and wheels)
+  updateOrbit(dt, car, time, side = 0, look = null) {
     this.orbit += dt * 0.22;
+    if (look !== null) this.lookA = (this.lookK || 0) < 0.02 ? look : this.lookA + (look - this.lookA) * Math.min(1, dt * 5);
+    this.lookK = (this.lookK || 0) + ((look === null ? 0 : 1) - (this.lookK || 0)) * Math.min(1, dt * 5);
     this.orbitSide = (this.orbitSide ?? side) + (side - (this.orbitSide ?? side)) * Math.min(1, dt * 3);
     // the title: mostly from behind; the car screen: closer, from the nose round to the tail lights
     const k1 = this.orbitSide;
-    const a = car.heading + 2.3 + Math.sin(this.orbit) * 1.1 + k1 * (Math.sin(this.orbit) * 0.25 - 1.0);
+    let a = 2.3 + Math.sin(this.orbit) * 1.1 + k1 * (Math.sin(this.orbit) * 0.25 - 1.0);
+    a = car.heading + a + ((this.lookA || 0) + Math.sin(this.orbit * 2) * 0.12 - a) * this.lookK;
     const r = 7.2 + Math.sin(this.orbit * 0.7) * 1.2 * (1 - k1 * 0.7) + k1 * 0.7;
     this.cam.position.set(car.x + Math.sin(a) * r, car.y + 1.7 + Math.sin(this.orbit * 0.5) * 0.5, car.z + Math.cos(a) * r);
     this.up.set(0, 1, 0);

@@ -67,12 +67,8 @@ export class UI {
         <div class="tw-names"></div>
         <div class="tw-info"></div>
         <h1 class="head"><b>SELECT</b> CAR</h1>
-        <div class="paintshop">
-          <div class="pshead"><span class="arrow">◀</span><b id="paintname"></b><em id="paintfinish"></em><span class="arrow">▶</span></div>
-          <div class="swatches" id="swatches"></div>
-          <div class="plock" id="paintlock"></div>
-        </div>
-        <div class="hints">↑ ↓ CAR &nbsp;·&nbsp; ← → PAINT &nbsp;·&nbsp; ENTER RACE &nbsp;·&nbsp; ESC BACK</div>
+        <div class="paintshop"></div>
+        <div class="hints">↑ ↓ CAR &nbsp;·&nbsp; ← → CHOOSE &nbsp;·&nbsp; TAB / RB FLAME, WHEELS, HORN &nbsp;·&nbsp; ENTER RACE &nbsp;·&nbsp; ESC BACK</div>
         ${tnav('RACE')}
       </section>
 
@@ -134,6 +130,7 @@ export class UI {
       <section id="s-pause" class="screen dim">
         <h1 class="head"><b>PAUSED</b></h1>
         <div class="menu" id="m-pause"></div>
+        <div class="pgoals" id="p-goals"></div>
       </section>
 
       <section id="s-results" class="screen dim">
@@ -178,6 +175,7 @@ export class UI {
         <div class="h-center"><div class="h-banner"></div></div>
         <div class="popups"></div>
         <div class="sigcards"></div>
+        <div class="toasts"></div>
         <div class="countdown"></div>
         <canvas class="minimap" width="200" height="200"></canvas>
         <div class="h-boost">
@@ -202,7 +200,7 @@ export class UI {
         view: v, pos: q('.x-pos'), total: q('.x-total'), lap: q('.x-lap'), laps: q('.x-laps'), laptime: q('.x-laptime'), best: q('.x-best'),
         td: q('.x-td'), boost: q('.x-boost'), mult: q('.mult'), chain: q('.x-chain'), speed: q('.x-speed'), gear: q('.x-gear'),
         rpm: q('.x-rpm'), banner: q('.h-banner'), popups: q('.popups'), countdown: q('.countdown'), power: q('.h-power'),
-        minimap: q('.minimap'), assist: q('.h-assist'), sigcards: q('.sigcards'), last: {},
+        minimap: q('.minimap'), assist: q('.h-assist'), sigcards: q('.sigcards'), toasts: q('.toasts'), last: {},
       };
       el.chain.style.strokeDasharray = `${this.chainLen}`;
       this.huds.push(el);
@@ -246,13 +244,14 @@ export class UI {
   }
 
   // the name block beside the wheel (pickWheel.js). m: the map, null for RANDOM (one of `count`);
-  // length in m; prog: { stars: [bool x3], sigs: found, sigTotal }; best: best lap in s
+  // length in m; prog: { stars: [bool x6], goals: [its objectives], sigs: found, sigTotal }; best: best lap in s
   trackInfo(m, i, count, { length, prog, cars, best }) {
     if (!m) return `<div class="num">ANY OF THE ${count}</div><div class="name">RANDOM</div><div class="tag">Picked at the start line</div><div class="meta"><span>${cars} CARS</span></div>`;
-    const stars = prog.stars.map((s) => `<i class="${s ? 'on' : ''}">★</i>`).join('');
+    const stars = prog.stars.map((s, k) => `<i class="${s ? 'on' : ''}${k === 3 ? ' g' : ''}">★</i>`).join('');
+    const goals = prog.goals.map((g, k) => `<p class="${prog.stars[3 + k] ? 'on' : ''}"><i>${prog.stars[3 + k] ? '✔' : '★'}</i><b>${g.name}</b>${g.desc}</p>`).join('');
     return `<div class="num">${String(i + 1).padStart(2, '0')} / ${count}</div><div class="name">${m.name}</div><div class="tag">${m.tagline}</div>
       <div class="meta"><span class="wx">${m.weatherLabel || ''}</span><span>${(length / 1000).toFixed(2)} KM</span><span>${cars} CARS</span>${best ? `<span>BEST ${formatTime(best)}</span>` : ''}</div>
-      <div class="prog"><span class="stars">${stars}</span><span>SIGNATURES ${prog.sigs}/${prog.sigTotal}</span></div>`;
+      <div class="prog"><span class="stars">${stars}</span><span>SIGNATURES ${prog.sigs}/${prog.sigTotal}</span></div><div class="goals">${goals}</div>`;
   }
 
   // the same for a car
@@ -264,30 +263,6 @@ export class UI {
 
   // whose car is being picked (split screen)
   carHead(who = '') { $('#s-cars .head').innerHTML = who ? `<b>${who}</b> SELECT CAR` : '<b>SELECT</b> CAR'; }
-
-  // The paints in two rows: the ones everybody has, and under them the ones to earn (dark, with a
-  // corner of the colour and a bar that fills up, until they are). unlocked[i]: paint i is available;
-  // lockText(p): what unlocks it; progressOf(p): { have, need }
-  paintPanel(paints, paintIndex, unlocked = null, lockText = () => '', progressOf = () => null) {
-    const open = (i) => !unlocked || unlocked[i];
-    $('#swatches').innerHTML = paints.map((p, i) => {
-      const pr = open(i) ? null : progressOf(p);
-      const bar = pr ? `<u><span style="width:${Math.round((pr.have / pr.need) * 100)}%"></span></u>` : '';
-      return `<i class="${i === paintIndex ? 'sel' : ''}${open(i) ? '' : ' locked'}${p.finish ? ' ' + p.finish : ''}" data-i="${i}" style="--c:#${p.hex.toString(16).padStart(6, '0')}">${bar}</i>`;
-    }).join('');
-    this.paintInfo(paints, paintIndex, open(paintIndex), lockText, progressOf);
-  }
-
-  // name and finish of paint i (hovered or picked); for a locked one what unlocks it
-  paintInfo(paints, i, isOpen = true, lockText = () => '', progressOf = () => null) {
-    const p = paints[i];
-    const name = $('#paintname');
-    name.textContent = p.name.toUpperCase();
-    name.style.setProperty('--c', `#${p.hex.toString(16).padStart(6, '0')}`);
-    $('#paintfinish').textContent = { chrome: 'CHROME', metal: 'BRUSHED METAL' }[p.finish] || 'METALLIC';
-    const pr = isOpen ? null : progressOf(p);
-    $('#paintlock').textContent = isOpen ? '' : `LOCKED · EARN ${lockText(p)}${pr ? ` · ${pr.have} / ${pr.need}` : ''}`;
-  }
 
   hud(d, i = 0) {
     const e = this.huds[i];
@@ -338,6 +313,23 @@ export class UI {
     setTimeout(() => p.remove(), kind === 'takedown' ? 2400 : 1900);
   }
 
+  // An objective or achievement done: a small card at the edge of player i's view, one after the other
+  toast(i, title, sub, stars) {
+    const box = (this.huds[i] || this.huds[0]).toasts, q = box.queue || (box.queue = []);
+    q.push(`<div class="t"><i>${'★'.repeat(stars)}</i>${title}</div><div class="s">${sub}</div>`);
+    const next = () => {
+      if (!q.length) { box.busy = false; return; }
+      box.busy = true;
+      const c = document.createElement('div');
+      c.className = 'toast';
+      c.innerHTML = q.shift();
+      box.appendChild(c);
+      setTimeout(() => c.classList.add('out'), 2700);
+      setTimeout(() => { c.remove(); next(); }, 3000);
+    };
+    if (!box.busy) next();
+  }
+
   clearPopups() { for (const h of this.huds) { h.popups.innerHTML = ''; h.countdown.innerHTML = ''; } }
 
   countdown(text) {
@@ -362,10 +354,12 @@ export class UI {
     setTimeout(() => c.remove(), 4800);
   }
 
-  // headline: html; extras: lines under it (new stars, paints)
+  // headline: html; extras: { html, kind } chips under it (new stars, what they unlocked)
   results(list, headline, extras = []) {
     $('#r-head').innerHTML = headline;
-    $('#r-extra').innerHTML = extras.map((x) => `<span>${x}</span>`).join('');
+    const strip = $('#r-extra');
+    strip.innerHTML = extras.map((x, i) => `<span class="${x.kind || ''}" style="animation-delay:${0.25 + i * 0.12}s">${x.html}</span>`).join('');
+    $('#results').style.setProperty('--ex', `${extras.length ? strip.offsetHeight : 0}px`); // the table starts below it
     $('#results').innerHTML = ''; // a new race: rows animate in again
     this.resultRows(list);
   }
