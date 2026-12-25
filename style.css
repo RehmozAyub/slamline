@@ -102,7 +102,7 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 .goals p b { font-variation-settings: 'wdth' 75, 'wght' 700; letter-spacing: 0.06em; }
 .goals p.on i, .goals p.on b { color: var(--yellow); }
 .tw-info.in .name { animation: twIn 0.24s cubic-bezier(.2,.9,.2,1); }
-.tw-info.in .num, .tw-info.in .tag, .tw-info.in .meta, .tw-info.in .prog, .tw-info.in .goals { animation: twIn 0.3s 0.03s cubic-bezier(.2,.9,.2,1) backwards; }
+.tw-info.in .num, .tw-info.in .tag, .tw-info.in .perk, .tw-info.in .meta, .tw-info.in .prog, .tw-info.in .goals { animation: twIn 0.3s 0.03s cubic-bezier(.2,.9,.2,1) backwards; }
 @keyframes twIn { from { opacity: 0; transform: translateX(5vh); } }
 .tw-map { position: absolute; right: 5vw; bottom: 10vh; width: 42vh; height: 27vh; transition: opacity 0.3s; }
 .tw-map .tmap { width: 100%; height: 100%; overflow: visible; }
@@ -126,7 +126,9 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 #s-tracks.go .tw-load { opacity: 1; }
 
 /* ---------- car select ---------- */
-.tw-info .stats { width: 44vh; margin-top: 3.2vh; }
+.tw-info .stats { width: 44vh; margin-top: 2.6vh; }
+.tw-info .perk { margin-top: 1.4vh; font-size: 2.1vh; white-space: nowrap; }
+.tw-info .perk b { margin-right: 1.2vh; font-size: 2.3vh; font-style: italic; font-variation-settings: 'wdth' 75, 'wght' 700; letter-spacing: 0.06em; color: var(--yellow); }
 .stat { display: flex; align-items: center; gap: 2vh; margin-bottom: 1.4vh; font-size: 1.8vh; letter-spacing: 0.2em; }
 .stat span { width: 14vh; opacity: 0.8; }
 .sbar { flex: 1; height: 1.3vh; background: rgba(255,255,255,0.12); transform: skewX(-20deg); }
@@ -431,6 +433,8 @@ body.touch #m-settings .item em::after { content: '\00a0\00a0\25B6'; opacity: 0.
 body.touch .tw-name { font-size: 4vh; }
 body.touch .tw-info .num { font-size: 2.8vh; }
 body.touch .tw-info .tag { font-size: 3.2vh; }
+body.touch .tw-info .perk { font-size: 2.8vh; margin-top: 1vh; }
+body.touch .tw-info .perk b { font-size: 3vh; }
 body.touch .tw-info .meta span, body.touch .tw-info .prog { font-size: 2.7vh; }
 body.touch .tw-info .stars i { font-size: 4vh; }
 body.touch #s-tracks .tw-info .num { display: none; }

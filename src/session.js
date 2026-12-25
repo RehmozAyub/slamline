@@ -11,6 +11,7 @@ import { buildCar, disposeCar } from './carModel.js';
 import { Effects } from './fx.js';
 import { RaceTracker } from './race.js';
 import { BoostSystem, RULES, isNearMiss, isDrafting, classifyImpact, isPushTakedown, isWallCrash } from './burnout.js';
+import { flamePush } from './abilities.js';
 import { CARS, PAINTS, BASE_PAINTS, AI_NAMES, AI_STYLES, LAPS, CAR_COUNT, clampCars } from './config.js';
 import { wrapAngle } from './trackMath.js';
 import { PickupState, layoutPickups, strikeTarget, stepShot, inBox, aiWantsPower, POWERS, PICKUP_RULES, AI_POWER } from './powerups.js';
@@ -105,7 +106,6 @@ export class RaceSession {
     const humanPaints = humanDefs.map((h) => h.paintIndex);
     const paints = shuffle(PAINTS.slice(0, BASE_PAINTS).filter((p, i) => !humanPaints.includes(i)), rand);
     const numbers = shuffle([3, 7, 11, 13, 21, 44, 77, 88, 99, 5, 23, 61], rand);
-    const refTop = humanDefs.reduce((a, h) => a + CARS[h.carIndex].topSpeed, 0) / humanDefs.length;
     // grid size: opts.cars (players + AI); the players start mid-pack (slots 4 and 5 of 8)
     const total = Math.max(humanDefs.length, clampCars(opts.cars ?? CAR_COUNT.def));
     const last = total - 1;
@@ -158,14 +158,14 @@ export class RaceSession {
         id: this.online ? (isPlayer ? (local ? 'player' : hd.id) : `ai${ai}`) : isPlayer ? (hi === 0 ? 'player' : 'player2') : `ai${ai}`,
         name: isPlayer ? (this.split ? `P${hi + 1}` : this.online ? hd.name || (local ? 'YOU' : 'FRIEND') : 'YOU') : names[ai],
         isPlayer, vehicle: v, model, spec, paint, flame, horn: isPlayer ? byId(HORNS, hd.horn) : null, human: null, owner, remote, index: slot,
-        ai: isPlayer || remote ? null : new AIDriver(v, this.track, { lane: lat * 0.6, skill: aiSkill[ai % aiSkill.length], aggression: aiAggro[ai % aiAggro.length], refTopSpeed: refTop, shortcuts: this.shortcuts ? this.shortcuts.list : [], style: aiStyles[ai] }),
+        ai: isPlayer || remote ? null : new AIDriver(v, this.track, { lane: lat * 0.6, skill: aiSkill[ai % aiSkill.length], aggression: aiAggro[ai % aiAggro.length], shortcuts: this.shortcuts ? this.shortcuts.list : [], style: aiStyles[ai] }),
         controls: { steer: 0, throttle: 0, brake: 0, handbrake: false, boost: false },
         power: null, powerTime: 0,
         pushedAt: -99, pushedBy: null, lastContact: -99, prevFwd: [0, 0], respawn: 0, mul: 1,
       };
       if (isPlayer && !remote) {
         const H = {
-          index: this.online ? 0 : hi, car, boost: new BoostSystem(), powerHeld: false, drafting: false,
+          index: this.online ? 0 : hi, car, boost: new BoostSystem(RULES, v.perk), powerHeld: false, drafting: false,
           wrongWayTime: 0, takedowns: 0, boostVis: 0, flash: 0, wasBoosting: false, finished: false,
           rig: game.rigs[this.online ? 0 : hi], input: null, incoming: false, shieldUntil: -99,
           rival: null, crashes: 0, paybacks: 0, drama: '',
@@ -247,6 +247,8 @@ export class RaceSession {
       const v = H.car.vehicle;
       if (H.finished || v.wrecked) continue;
       if (first.id === H.car.id) H.best.lead = (H.best.lead || 0) + dt;
+      if (v.flow < 1) H.cleanRun = false;
+      else if (!H.cleanRun) { H.cleanRun = true; if (!(this.time < H.cleanSaid + 25)) { H.cleanSaid = this.time; this.popup('CLEAN RUN', 'TOP SPEED UP', 'good', H); } }
       H.best.speed = Math.max(H.best.speed || 0, v.speed * 3.6);
       H.best.chain = Math.max(H.best.chain || 0, H.boost.multiplier);
       if (v.onSC !== H.wasSC) { H.wasSC = v.onSC; if (v.onSC) this.deed(H, 'shortcut'); }
@@ -354,13 +356,7 @@ export class RaceSession {
     for (const H of this.humans) {
       const pv = H.car.vehicle;
       let drafting = false;
-      if (racing && !pv.wrecked) {
-        for (const c of this.cars) {
-          if (c === H.car || c.vehicle.wrecked) continue;
-          const r = this.relative(pv, c.vehicle);
-          if (isDrafting({ fwd: r.fwd, lat: r.lat, speed: pv.speed })) drafting = true;
-        }
-      }
+      if (racing && !pv.wrecked) drafting = this.inSlipstream(H.car);
       // riding in a jet's blast counts as drafting, with a shove and a bonus the first time
       if (this.blasts.length && racing && !pv.wrecked && this.inBlast(pv)) {
         drafting = true;
@@ -376,7 +372,11 @@ export class RaceSession {
         boostHeld: this.state === 'racing' && !H.finished && H.input.boost && !pv.wrecked,
       });
       for (const e of events) if (e.type === 'drift') { this.scoreEvent(H, 'DRIFT', e.gained); this.deed(H, 'drift', e.time); }
-      if (H.boost.boosting && !H.wasBoosting) { game.audio.whoosh(true, 0.35); this.shake(H, 0.3); }
+      if (H.boost.boosting && !H.wasBoosting) {
+        const kick = pv.kickReady;
+        game.audio.whoosh(true, kick ? 0.6 : 0.35);
+        this.shake(H, kick ? 0.7 : 0.3);
+      }
       H.wasBoosting = H.boost.boosting;
     }
 
@@ -406,10 +406,13 @@ export class RaceSession {
         const target = H ? null : this.nearestHuman(v).car;
         const ctl = c.ai.think(dt, this.cars, target ? target.vehicle : null, H ? me.progress : hp, me.progress);
         c.mul = H ? (this.autopilotMul ?? 0.85) : c.ai.mul;
+        if (racing && !v.wrecked) this.rivalPerks(c, ctl, dt);
         c.controls = ctl;
         if (ctl.needsReset && !v.wrecked) { v.placeOnTrack(this.track, v.s, 0, 10); v.ghost = 1.5; }
       }
     }
+
+    if (racing) this.flames(dt);
 
     // physics substeps (cars are held on the grid during the countdown)
     if (this.net) this.net.beforePhysics(dt);
@@ -461,6 +464,49 @@ export class RaceSession {
     this.syncModels();
     this.updatePresentation(realDt, dt);
     if (this.net) this.net.afterUpdate(realDt);
+  }
+
+  // --- the cars' abilities (abilities.js) -----------------------------------------------
+  // is car c in somebody's slipstream? (never in that of a car whose boost flame shoves it out)
+  inSlipstream(c) {
+    const v = c.vehicle;
+    for (const o of this.cars) {
+      if (o === c || o.vehicle.wrecked || (o.vehicle.perk.wash && o.vehicle.boosting)) continue;
+      const r = this.relative(v, o.vehicle);
+      if (isDrafting({ fwd: r.fwd, lat: r.lat, speed: v.speed }, v.perk)) return true;
+    }
+    return false;
+  }
+
+  // what fills a player's meter faster fills a rival's too: the slipstream, and long bends for a car
+  // that is paid for drifts (near misses: updateRaceEvents)
+  rivalPerks(c, ctl, dt) {
+    const v = c.vehicle, P = v.perk;
+    let more = 0;
+    if (P.draftGain > 1 && this.inSlipstream(c)) { ctl.draft = true; more += RULES.draftGain * P.draftGain; }
+    if (P.driftGain > 1 && Math.abs(v.yawRate) > 0.45 && v.speed > 30) more += RULES.driftGain * P.driftGain;
+    c.ai.boostFuel = Math.min(100, c.ai.boostFuel + more * dt);
+  }
+
+  // a boost flame that shoves whoever follows: back, and out to the side they are on. Online each
+  // device moves its own cars, by the boosting it sees.
+  flames(dt) {
+    for (const f of this.cars) {
+      const F = f.vehicle, P = F.perk;
+      if (!P.wash || !F.boosting || F.wrecked || F.ride || F.air) continue;
+      for (const c of this.cars) {
+        const v = c.vehicle;
+        if (c === f || c.remote || v.wrecked || v.ghost > 0 || v.ride || v.air || Math.abs(v.y - F.y) > 3) continue;
+        const r = this.relative(F, v), k = flamePush(-r.fwd, r.lat, P);
+        if (!k) continue;
+        const fx = Math.sin(F.heading), fz = Math.cos(F.heading), back = P.wash * k * dt, side = P.washSide * k * dt * (r.lat < 0 ? -1 : 1);
+        v.vx -= fx * back + fz * side; v.vz -= fz * back - fx * side;
+        if (f.isPlayer && !c.isPlayer) { c.pushedAt = this.time; c.pushedBy = f; } // (into the wall: a takedown)
+        const H = c.human;
+        if (H && !(this.time < H.scorchedAt + 6)) { this.popup('SCORCHED', `by ${f.name}`, 'bad', H); this.shake(H, 0.4); }
+        if (H) H.scorchedAt = this.time;
+      }
+    }
   }
 
   // --- shortcut ---------------------------------------------------------------------
@@ -585,7 +631,7 @@ export class RaceSession {
         const dx = v.x - h.x, dz = v.z - h.z, d = Math.hypot(dx, dz), reach = h.r + 1;
         if (d > reach || (v.air ? v.airY : v.y) > h.y + h.r * (h.kind === 'rock' ? 1.3 : 0.5)) continue;
         if (h.kind === 'snow') {
-          const k = Math.max(0, 1 - dt * 2.4);
+          const k = Math.max(0, 1 - dt * 2.4 * v.perk.rough);
           v.vx *= k; v.vz *= k;
           if (Math.random() < dt * 20) this.fx.tyreSmoke(v.x, v.y, v.z, v.vx, v.vz, 0.8);
           continue;
@@ -1092,9 +1138,12 @@ export class RaceSession {
           const ov = c.vehicle;
           const r = this.relative(pv, ov);
           const rel = this.relative(ov, pv);
+          const now = -rel.fwd, was = c.prevFwd[H.index];
+          // a daredevil rival squeezing past is paid for it too
+          if (c.ai && ov.perk.nearMiss > 1 && isNearMiss({ prevFwd: -was, fwd: -now, lat: r.lat, relSpeed: ov.speed - pv.speed, sinceContact: this.time - c.lastContact })) c.ai.boostFuel = Math.min(100, c.ai.boostFuel + RULES.nearMissGain * ov.perk.nearMiss);
           if (!ov.wrecked && Math.abs(r.lat) < 6 && isNearMiss({ prevFwd: c.prevFwd[H.index], fwd: -rel.fwd, lat: r.lat, relSpeed: pv.speed - ov.speed, sinceContact: this.time - c.lastContact })) {
             this.deed(H, 'nearmiss');
-            this.scoreEvent(H, 'NEAR MISS', H.boost.event(RULES.nearMissGain));
+            this.scoreEvent(H, pv.perk.nearMiss > 1 ? 'DAREDEVIL' : 'NEAR MISS', H.boost.event(RULES.nearMissGain * pv.perk.nearMiss));
             this.game.audio.whoosh(false, 0.25);
           }
           c.prevFwd[H.index] = -rel.fwd; // + while the other car is ahead of this human
@@ -1217,20 +1266,24 @@ export class RaceSession {
     const attacker = aAttacks ? ca : cb, victim = aAttacks ? cb : ca;
     const share = aAttacks ? shareA : 1 - shareA;
     const dir = aAttacks ? 1 : -1; // normal points from ca to cb
+    const av = attacker.vehicle, side = Math.abs(nx * Math.sin(av.heading) + nz * Math.cos(av.heading)) < 0.7; // hit with its flank
     // online, the two players: both devices claim the hit, the earliest claim wins (net/hits.js)
     if (this.net && ca.isPlayer && cb.isPlayer) {
-      const kind = classifyImpact({ closing, playerShare: share });
+      const kind = classifyImpact({ closing, playerShare: share, side }, RULES, av.perk);
       if (kind === 'takedown' || kind === 'push') this.net.claimHit(attacker, victim, kind, nx * dir, nz * dir, closing);
       return;
     }
     if (attacker.remote && attacker.isPlayer) return; // the other player rammed an AI: their device decides
     if (attacker.human) {
-      const kind = classifyImpact({ closing, playerShare: share });
-      if (kind === 'takedown') this.takedown(victim, nx * dir, nz * dir, this.takedownName(attacker, victim, nx * dir, nz * dir), false, attacker);
+      const kind = classifyImpact({ closing, playerShare: share, side }, RULES, av.perk);
+      if (kind === 'takedown') {
+        const name = this.takedownName(attacker, victim, nx * dir, nz * dir);
+        this.takedown(victim, nx * dir, nz * dir, name === 'TAKEDOWN!' && side && closing < RULES.takedownImpact ? 'BATTERED' : name, false, attacker);
+      }
       else if (kind === 'push') { victim.pushedAt = this.time; victim.pushedBy = attacker; }
     } else {
       // an AI rammed a human: 'playerWrecked' when the AI supplied almost all the closing speed
-      const kind = classifyImpact({ closing, playerShare: 1 - share }, victim.human.assistOn ? ASSIST_RULES : RULES);
+      const kind = classifyImpact({ closing, playerShare: 1 - share, side }, victim.human.assistOn ? ASSIST_RULES : RULES, av.perk);
       if (kind === 'playerWrecked') {
         attacker.kills = (attacker.kills || 0) + 1;
         this.crashHuman(victim.human, VICTIM_LABEL[this.takedownName(attacker, victim, nx * dir, nz * dir)], nx * dir, nz * dir, attacker);
@@ -1438,6 +1491,8 @@ export class RaceSession {
           v.vx * 0.35 + (Math.random() - 0.5) * 2, 1 + Math.random() * 1.5, v.vz * 0.35 + (Math.random() - 0.5) * 2,
           0.3 + Math.random() * 0.25, 0.3, spray[0], spray[1], spray[2], { drag: 0.2, grow: 0.9, grav: 2, alpha: 0.22 });
       }
+      const P = v.perk, wing = P.glide < 1 && v.air, clean = v.flow > 0.6;
+      if ((wing || clean) && !v.pose && this.nearestHuman(v).d2 < 140 * 140) this.streaks(v, wing ? 1.05 : 0.7, wing ? 0.7 : 0.55, wing ? [0.35, 0.75, 1.2] : [0.8, 0.4, 1.3], wing ? 0.25 : v.flow * 0.2);
       const wash = v.zone && v.zone.spray;
       if (wash && !v.air && !v.pose && v.speed > 10 && this.nearestHuman(v).d2 < 140 * 140 && Math.random() < dt * Math.min(60, v.speed * (c.human ? 0.9 : 0.6))) {
         const side = Math.random() < 0.5 ? -1 : 1, k = 0.5 + v.speed / 90;
@@ -1449,6 +1504,16 @@ export class RaceSession {
         const side = Math.sign(v.lateral);
         fx.sparks(v.x + rx * side * 1.1, v.y + 0.4, v.z + rz * side * 1.1, v.vx, v.vz, 2, 0.6);
       }
+    }
+  }
+
+  // two thin lines of light behind a car (`wide` m apart from its middle, `high` m up): off a glider's
+  // wings in the air, off the tail of one on a clean run
+  streaks(v, wide, high, c, life) {
+    const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+    for (let k = 0; k < 12; k++) {
+      const side = k & 1 ? 1 : -1, back = 1.7 + (k >> 1) * v.speed / 360;
+      this.fx.glow.spawn(v.x - fx * back - fz * side * wide, v.y + high, v.z - fz * back + fx * side * wide, 0, 0, 0, life, 0.09, c[0], c[1], c[2], {});
     }
   }
 
@@ -1488,6 +1553,7 @@ export class RaceSession {
 
   emitFlames(c, count) {
     const v = c.vehicle, m = c.model;
+    const power = v.perk.wash ? 2 : v.kick > 0 ? 1.8 : 1; // (how long the flames are)
     m.root.updateMatrixWorld();
     // on a loop the car really moves along the rail, not along its track-space line
     const P = v.pose, sp = v.ride ? v.ride.vF : v.speed;
@@ -1496,7 +1562,7 @@ export class RaceSession {
     for (const e of m.exhausts) {
       this.tmpV.copy(e);
       m.body.localToWorld(this.tmpV);
-      for (let k = 0; k < count; k++) this.fx.flame(this.tmpV.x, this.tmpV.y, this.tmpV.z, bx, bz, vx, vz, c.flame);
+      for (let k = 0; k < count; k++) this.fx.flame(this.tmpV.x, this.tmpV.y, this.tmpV.z, bx, bz, vx, vz, c.flame, power);
     }
   }
 
@@ -1509,7 +1575,7 @@ export class RaceSession {
     for (const c of this.cars) {
       if (c.human || c.vehicle.wrecked || !(c.remote ? c.vehicle.boosting : c.ai && c.ai.boosting)) continue;
       if (this.nearestHuman(c.vehicle).d2 > 90 * 90) continue;
-      this.emitFlames(c, 1);
+      this.emitFlames(c, c.vehicle.perk.wash ? 3 : 1);
     }
     this.fx.update(dt);
 

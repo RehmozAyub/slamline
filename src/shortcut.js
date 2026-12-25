@@ -386,8 +386,10 @@ export const AIR = {
   donutHold: 0.2, donutTime: 0.4, // drift still held after this long, with this much air left: 720
 };
 
+const gravityOf = (v) => (v.airG || AIR.gravity) * v.perk.glide;
+
 function timeToGround(v, ground) {
-  const above = Math.max(0, v.airY - ground), g = v.airG || AIR.gravity;
+  const above = Math.max(0, v.airY - ground), g = gravityOf(v);
   return (v.vy + Math.sqrt(Math.max(0, v.vy * v.vy + 2 * g * above))) / g;
 }
 
@@ -404,7 +406,7 @@ function startTrick(v, ground, steer) {
 // lip (or drift + steer in the first moments of the jump) does a trick: a flat spin (full ramp)
 // or a barrel roll (half ramp), timed to finish on landing. Landings push
 // { type: 'land', airTime, trick, clean } to v.events.
-// tangent: road direction under the car ({tx, tz}); airborne cars turn toward it (air control)
+// tangent: road direction under the car ({tx, tz, lateral, half}); airborne cars turn toward it (air control)
 function airStep(v, ground, dt, ramp, tangent = null) {
   if (v.wrecked) { v.air = false; v.lastGround = ground; v.roadY = ground; return; }
   v.roadY = ground;
@@ -435,7 +437,7 @@ function airStep(v, ground, dt, ramp, tangent = null) {
     }
   }
   if (v.air) {
-    v.vy -= (v.airG || AIR.gravity) * dt;
+    v.vy -= gravityOf(v) * dt;
     v.airY += v.vy * dt;
     v.airTime += dt;
     // a late trick: drift + steer early in the jump still has time to come round
@@ -443,8 +445,9 @@ function airStep(v, ground, dt, ramp, tangent = null) {
     if (!v.trick && v.airTime < AIR.lateTrick && v.inHandbrake && Math.abs(v.inSteer) > 0.3) startTrick(v, landAt, v.inSteer);
     if (tangent) {
       // arcade air control: the flight eases round to follow the road below, aiming back
-      // toward its middle so a car never flies into the barriers
-      const want = Math.atan2(tangent.tx, tangent.tz) + Math.atan2(tangent.lateral || 0, AIR.aimAhead); // heading + = turn left
+      // toward its middle so a car never flies into the barriers (a glider: toward the lane it steers for)
+      const lane = v.perk.airSteer * (v.inSteer || 0) * (tangent.half || 0);
+      const want = Math.atan2(tangent.tx, tangent.tz) + Math.atan2((tangent.lateral || 0) - lane, AIR.aimAhead); // heading + = turn left
       const back = Math.abs(wrapAngle(v.heading - want)) > Math.PI / 2;
       const target = back ? want + Math.PI : want;
       const d = Math.max(-AIR.airTurn * dt, Math.min(AIR.airTurn * dt, wrapAngle(target - v.heading)));
@@ -518,6 +521,7 @@ export function constrainOnRoads(v, track, set, dt = 1 / 120, tmpP = {}, tmpQ = 
       v.scLat = v.lateral; // real position across the shortcut (v.lateral is parked off-road below)
       v.s = sc.mainS(v.scU);
       v.idx = Math.round(v.s / track.step) % track.n;
+      tmpQ.half = path.halfWidth;
       airStep(v, v.y + sc.rampHeight(v.scU, v.lateral), dt, sc.rampAt(v.scU), tmpQ);
       v.lateral = sc.side * (track.halfWidth + 25); // off the main road for track-space checks
       return hit;
@@ -565,6 +569,7 @@ export function constrainOnRoads(v, track, set, dt = 1 / 120, tmpP = {}, tmpQ = 
   }
   // (air control follows the road for the whole flight: a fast car can still be in the air well
   // past the jump, where the road bends)
+  p.half = track.halfWidth;
   airStep(v, v.y + (j ? j.lift(v.s) : 0), dt, j, j || v.air ? p : null);
   if (j && !v.air && j.onRamp(v.s)) v.pitch -= Math.atan(j.slope(v.s)); // nose up the kicker
   return hit;
