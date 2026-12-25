@@ -603,7 +603,7 @@ export default {
         if (detour) { world.setShortcut(detour, final); detourSign.visible = final; }
         if (!final) return null;
         cut = 0;
-        if (site) { fallen = 0; world.sound?.('creak', { x: site.base.x, y: 20, z: site.base.z, vol: 1.5 }); }
+        if (site) { fallen = 0; world.sound?.('creak', { x: site.base.x, y: 20, z: site.base.z, vol: 1.5, far: 0.15 }); }
         H.idx = -1;
         for (const o of night) o.visible = true;
         return { title: 'POWER CUT', sub: site ? 'A CRANE IS DOWN. THE DETOUR IS OPEN' : 'MIND THE DARK' };
@@ -620,7 +620,7 @@ export default {
           const was = fallen;
           fallen += dt;
           if (fallen < 4) lie(fallen);
-          if (was < 2.6 && fallen >= 2.6) { for (const b of blocks) b.active = true; if (mood.world.rumble) mood.world.rumble(0.9); for (const n of ['thud', 'crack', 'clatter']) mood.world.sound?.(n, { x: site.tip.x, z: site.tip.z, vol: 1.4, pitch: 0.8 }); }
+          if (was < 2.6 && fallen >= 2.6) { for (const b of blocks) b.active = true; if (mood.world.rumble) mood.world.rumble(0.9); for (const n of ['thud', 'crack', 'clatter']) mood.world.sound?.(n, { x: site.tip.x, z: site.tip.z, vol: 1.4, pitch: 0.8, far: 0.2 }); }
           amber.color.setRGB(4, 1.6, 0.1).multiplyScalar(Math.sin(time * 9) > 0 ? 1.2 : 0.1);
           flares.visible = fallen > 1;
           dust.visible = fallen > 2.5 && fallen < 11;

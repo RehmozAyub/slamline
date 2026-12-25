@@ -232,7 +232,7 @@ export function toyroomLife(env) {
   function startStrike(s, lat) {
     track.pointAt(s, lat, P); Object.assign(strike, { on: true, t: 0, s: track.wrapS(s), lat, x: P.x, y: P.y, z: P.z });
     Object.assign(pawRock, { s: strike.s, lat, x: P.x, y: P.y, z: P.z, active: false }); obstacles.push(pawRock);
-    slammed = false; noise('hiss', face);
+    slammed = false; noise('hiss', { ...face, vol: 1.5, far: 0.3 });
   }
   function endStrike() { strike.on = false; strike.rest = 0.5 + rand() * 0.7; strike.off = rand() * 70; pawRock.active = false; obstacles.length = 0; park(warn, ring, curtain, dust); }
   for (let k = 0; k < DUST; k++) put(dust, k, 0, 0, 0); park(dust);
@@ -342,13 +342,13 @@ export function toyroomLife(env) {
 
       // the wall gives way as the race comes round
       if (wall.open && wall.mesh) {
-        if (wall.t < 0) { wall.wait -= dt; const d = track.deltaS(s, wallSc.a); if (wall.wait <= 0 || (d > 0 && d < 330)) { wall.t = 0; for (const n of ['clatter', 'thud']) noise(n, { ...wallSc.path.pointAt(wall.u, 0), vol: 1.4 }); } }
+        if (wall.t < 0) { wall.wait -= dt; const d = track.deltaS(s, wallSc.a); if (wall.wait <= 0 || (d > 0 && d < 330)) { wall.t = 0; for (const n of ['clatter', 'thud']) noise(n, { ...wallSc.path.pointAt(wall.u, 0), vol: 1.4, far: 0.2 }); } }
         else if (wall.t < 3) { wall.t += dt; poseWall(wall.t); }
       }
 
       // the cat's eyes, head and tail
       const hx = CAT.x, hz = CAT.z + 30, dx = F.x - hx, dz = F.z - hz, look = clamp(Math.atan2(dx, dz), -1.25, 1.25), far = Math.hypot(dx, dz);
-      { const by = !!focus && far < 170; if (by && !seen && !hunting) noise('meow', { ...face, pitch: 1.1 }); seen = by; } // (it says hello, as long as the light is on)
+      { const by = !!focus && far < 170; if (by && !seen && !hunting) noise('meow', { ...face, pitch: 1.1, vol: 1.4 }); seen = by; } // (it says hello, as long as the light is on)
       gaze += (look - gaze) * Math.min(1, dt * (hunting ? 7 : 3)); gazeP += (clamp(Math.atan2(50, far), 0.04, 0.5) - gazeP) * Math.min(1, dt * 3);
       head.rotation.set(gazeP - 0.06 + Math.sin(time * 0.9) * 0.012, gaze, Math.sin(time * 0.37) * 0.05 + (hunting ? Math.sin(time * 5) * 0.012 : 0)); head.position.y = (hunting ? 47 : 52) + Math.sin(time * 1.1) * 0.5;
       const blink = Math.sin(time * 0.8) > 0.985 ? 1 : 0, shut = hunting ? 0.12 : 0.42 + 0.1 * Math.sin(time * 0.3); for (const e of eyes) { e.e.rotation.y = clamp((look - gaze) * 0.8, -0.3, 0.3); e.lid.rotation.x = -0.55 + (blink ? 1.7 : shut * 1.5); }

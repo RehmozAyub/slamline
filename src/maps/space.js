@@ -493,7 +493,7 @@ export default {
         if (!wreck || j !== breach) return;
         wreck.t = 0; wreck.g.visible = on; span.visible = !on;
         if (on) mood.flash = 1.2;
-        if (on) for (const [n, pitch] of [['explosion', 0.7], ['crack', 0.7]]) mood.world?.sound?.(n, { x: wreck.mid.x, y: wreck.mid.y, z: wreck.mid.z, vol: 1.4, pitch });
+        if (on) for (const [n, pitch] of [['explosion', 0.7], ['crack', 0.7]]) mood.world?.sound?.(n, { x: wreck.mid.x, y: wreck.mid.y, z: wreck.mid.z, vol: 1.4, pitch, far: 0.3 });
       },
       update(dt, time, camera, focus) {
         mood.update(dt);
@@ -525,7 +525,7 @@ export default {
             f.m.position.set(focus.x + Math.cos(a) * r + Math.cos(a + 1.57) * d, focus.y + 190 + Math.random() * 160, focus.z + Math.sin(a) * r + Math.sin(a + 1.57) * d);
             f.v.set(Math.cos(b) * 250, -28 - Math.random() * 30, Math.sin(b) * 250);
             f.t = 3.4 + Math.random() * 1.6; f.m.visible = true;
-            mood.world.sound?.('jet', { follow: f.m.position, vol: 0.7, pitch: 1.3 });
+            mood.world.sound?.('jet', { follow: f.m.position, vol: 1.5, pitch: 1.3 });
           }
           f.m.position.addScaledVector(f.v, dt);
           f.m.lookAt(f.m.position.x - f.v.x, f.m.position.y - f.v.y, f.m.position.z - f.v.z);

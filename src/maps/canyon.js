@@ -731,7 +731,7 @@ export default {
         whole.visible = !on; holed.visible = pitShow.visible = on;
         sunk = on ? 0 : -1;
         if (on && mood.world && mood.world.rumble) mood.world.rumble(1);
-        if (on) { noise('crack', { x: pit.x, y: pit.y, z: pit.z, vol: 1.4, pitch: 0.6 }); noise('burst', { x: pit.x, y: pit.y, z: pit.z, pitch: 0.6 }); }
+        if (on) { noise('crack', { x: pit.x, y: pit.y, z: pit.z, vol: 1.4, pitch: 0.6, far: 0.2 }); noise('burst', { x: pit.x, y: pit.y, z: pit.z, pitch: 0.6, far: 0.2 }); }
       },
       update(dt, time, camera, focus) {
         mood.update(dt);
@@ -742,8 +742,8 @@ export default {
             blast += dt;
             smoke.visible = fire.visible = true;
             if (sunk >= 0) { sunk += dt; if (sunk < 4) topple(sunk); }
-            for (let k = 0; k < 4; k++) if (was <= k * 0.5 && blast > k * 0.5) { const [x, z] = pit.world(-34 + (k - 1.5) * 9, 0); noise('explosion', { x, y: pit.y, z, vol: 1.2, pitch: 0.8 + k * 0.1 }); }
-            if (down < 3.2 && sunk >= 3.2) for (const n of ['thud', 'clatter']) noise(n, { ...towerAt, vol: 1.4, pitch: 0.7 });
+            for (let k = 0; k < 4; k++) if (was <= k * 0.5 && blast > k * 0.5) { const [x, z] = pit.world(-34 + (k - 1.5) * 9, 0); noise('explosion', { x, y: pit.y, z, vol: 1.2, pitch: 0.8 + k * 0.1, far: 0.3 }); }
+            if (down < 3.2 && sunk >= 3.2) for (const n of ['thud', 'clatter']) noise(n, { ...towerAt, vol: 1.4, pitch: 0.7, far: 0.2 });
             if (blast > 2 && wail(time)) noise('siren', { ...towerAt, vol: 0.9 });
             siren.color.setRGB(Math.sin(time * 10) > 0 ? 9 : 0.4, 0.15, 0.05);
             smokes(time);
@@ -763,7 +763,7 @@ export default {
               const sv = fall.at + k * 11 + (rand() - 0.5) * 4, lat = lane + (rand() - 0.5) * 1.2;
               const top = track.pointAt(track.wrapS(sv), slot.side * (hw + 6));
               hazards.spawn('rock', sv, lat, { x: top.x, y: top.y + 38, z: top.z });
-              noise('crack', { x: top.x, y: top.y + 38, z: top.z, pitch: 0.6 });
+              noise('crack', { x: top.x, y: top.y + 38, z: top.z, pitch: 0.6, vol: 1.5 });
             });
           }
         }

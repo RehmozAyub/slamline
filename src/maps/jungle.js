@@ -535,7 +535,7 @@ export default {
         mood.set(W.on, reset);
         if (flood) flood.zone.on = W.on;
         if (reset) W.k = 0;
-        if (W.on && flood) world.sound?.('burst', { ...flood.from, vol: 1.2 });
+        if (W.on && flood) world.sound?.('burst', { ...flood.from, vol: 1.2, far: 0.25 });
         return W.on ? { title: 'RIVER ON THE ROAD', sub: 'THE SHORTCUT IS DRY. SO FAR.' } : null;
       },
       update(dt, time, camera, focus) {

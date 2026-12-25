@@ -520,7 +520,7 @@ export default {
         if (mood.on || level > SEA) {
           level += ((mood.on ? SURGE : SEA) - level) * Math.min(1, dt * 0.28);
           if (mood.on && mood.world.weather.amount < 1) mood.world.setWeather(ease(0.25, 0.8, mood.k));
-          if (!flood.on && level > lowY + 0.2) mood.world.sound?.('burst', { ...track.pointAt(lowest, 0), vol: 1.5, pitch: 1.2 });
+          if (!flood.on && level > lowY + 0.2) mood.world.sound?.('burst', { ...track.pointAt(lowest, 0), vol: 1.5, pitch: 1.2, far: 0.25 });
           flood.on = level > lowY + 0.2;
           if (mood.k > 0.5 && foghorn(time)) mood.world.sound?.('horn', { x: lp.x, y: 25, z: lp.z, vol: 0.8 }); // (the lighthouse)
           spray.visible = mood.k > 0.4;

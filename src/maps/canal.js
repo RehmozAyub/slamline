@@ -534,7 +534,7 @@ export default {
         if (b) { b.up.visible = on; b.down.visible = !on; }
         if (j.deck) j.deck.visible = !on;
         const p = track.pointAt(j.sLip, 0);
-        noise('creak', { ...p, vol: 1.4 }); noise('thud', { ...p, vol: on ? 0.8 : 1.3 });
+        noise('creak', { ...p, vol: 1.4, far: 0.15 }); noise('thud', { ...p, vol: on ? 0.8 : 1.3, far: 0.15 });
       },
       update(dt, time, camera, focus) {
         water.uniforms.uTime.value = time;

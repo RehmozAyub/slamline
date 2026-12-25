@@ -667,7 +667,7 @@ export default {
         }
         if (!final) return null;
         slide.t = 0;
-        for (const [n, pitch] of [['crack', 0.55], ['burst', 0.7]]) world.sound?.(n, { ...track.pointAt((slide.a + slide.b) / 2, upSide * 150), pitch, vol: 1.3 });
+        for (const [n, pitch] of [['crack', 0.55], ['burst', 0.7]]) world.sound?.(n, { ...track.pointAt((slide.a + slide.b) / 2, upSide * 150), pitch, vol: 1.3, far: 0.3 });
         if (avalanche) avalanche.want = true; // (the gallery's own comes down with it)
         if (world.rumble) world.rumble(1);
         return { title: 'AVALANCHE', sub: 'THE CLIMB IS A SLALOM NOW' };
@@ -705,7 +705,7 @@ export default {
             slide.down = snowed.on = slideMeshes.visible = true;
             for (const [s, sd] of heaps) for (const [k, lat] of [7.4, 4.8, 2.2, 0.2].entries()) { const h = hazards.spawn('snow', s + (k % 2 ? 1.5 : -1.5), sd * lat); h.r = k > 2 ? 1.9 : 2.5; h.life = Infinity; }
             if (mood.world.rumble) mood.world.rumble(0.8);
-            for (const n of ['thud', 'clatter']) mood.world.sound?.(n, { x: mid.x, y: mid.y, z: mid.z, vol: 1.3, pitch: 0.7 });
+            for (const n of ['thud', 'clatter']) mood.world.sound?.(n, { x: mid.x, y: mid.y, z: mid.z, vol: 1.3, pitch: 0.7, far: 0.2 });
           }
         }
         if (avalanche) {
