@@ -789,7 +789,7 @@ class Game {
     for (const [k, d] of [[0, -1], [1, 1]]) {
       document.querySelectorAll('.pshead .arrow')[k].addEventListener('click', () => this.onAction(d < 0 ? 'left' : 'right', this.input.lastDevice));
     }
-    // a click anywhere closes How to Play (not a tap: on a phone the page scrolls, BACK closes it)
+    // a click anywhere closes How to Play (not a tap: on a phone BACK closes it)
     document.getElementById('s-howto').addEventListener('click', () => { if (this.state === 'howto' && this.input.lastDevice !== 'touch') this.showTitle(); });
   }
 

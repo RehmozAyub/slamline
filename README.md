@@ -48,7 +48,7 @@ Arcade 3D takedown racing in the browser — Burnout-style boost, takedowns and 
 | Drive assist on/off | H | H | [ | Back |
 | Pause | Esc | Esc | Esc | Start |
 
-With two gamepads connected, the first controls player 1 and the second player 2. The in-game **How to Play** screen shows all of this too.
+With two gamepads connected, the first controls player 1 and the second player 2. The in-game **How to Play** screen lists the controls too.
 
 **Touch:** the car accelerates by itself. Your left thumb steers with ◀ ▶ (Settings → STEERING switches to a thumb slider or tilt). Your right thumb has DRIFT, BRAKE (hold it when stopped to reverse), BOOST and POWER. Tap BOOST to fire it until the meter runs dry (tap again to stop), or hold it; tapping it before GO gives a perfect start. POWER shows the power-up you hold: tap it to use it. The strip at the top resets the car, pauses and changes camera, and the phone's back button pauses too. Split screen is desktop only.
 
