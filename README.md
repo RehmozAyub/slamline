@@ -16,11 +16,12 @@ Arcade 3D takedown racing in the browser — Burnout-style boost, takedowns and 
 - **Tracks that fight back:** whirlwinds leave sand on Mirage Bay's desert road, a wreck near Alpine's avalanche gallery brings the snow down (drifts bog you down), boulders fall in Scorched Canyon (one lane stays clear), and on Skyport a jet lands on the next runway as you race the one taking off.
 - **Mirrored tracks:** now and then a race runs on the track's mirror image (a MIRRORED banner at the start; signs stay readable). On by default, Settings → MIRRORED TRACKS
 - **Set-piece sounds:** the wormhole roars, the raised drawbridge groans as you come up to it, and the ski jump's crowd cheers you off the lip
-- **Paint picker**: two short rows of chips under the car, recoloured on the spot; hover a chip to preview it, and the paints you are still earning show how close you are
+- **Paint, flame, wheels, horn**: small tabs over a few chips under the car (Tab or RB switches), shown on the car on the spot: 8 boost flame colours, 7 sets of wheels and 8 horns that sound when you take someone down. What you are still earning shows how close you are, and friends online see your flame and wheels
 - **2-3 secret shortcuts** on every track, marked by softly pulsing arrows at the fork (some AI rivals take them too): ramps with airtime boost (drift into a jump for a flat spin, keep holding for an aerial donut, or barrel roll off a half ramp), and hidden ones behind wooden fences you smash through
 - **Rivals:** whoever wrecks you is marked RIVAL; take them out for a PAYBACK boost. About one AI in six of each is a bully who rams, a sneak who takes every shortcut, or a clean racer who gives you room (in proportion to the field size); you find out who is who on the road
 - **Signature takedowns:** four named spots per track; the first one you find snaps a photo of the crash
-- **Three stars per track** (win, 5 takedowns, no crashes) and **earned paints** (takedowns and stars unlock 8 more, including chrome and gold)
+- **Six stars per track**: win, 5 takedowns, no crashes, and three objectives of that track's own. They count the moment you do them, even if you quit the race
+- **27 achievements** worth stars too, a few of them secret. Stars, takedowns and achievements unlock paints (including chrome and gold), flames, wheels and horns; the ACHIEVEMENTS screen shows what comes next
 - **Final lap drama:** the music lifts, and a player right behind the leader gets pulled along
 - **Drive Assist** (on by default, per player): you still steer — it nudges you off the walls, calms over-steering, brakes for bends you would miss and makes wall hits less punishing — toggle it any time with H, [ or the gamepad Back button, or from the pause menu
 - **2-player split screen** on one keyboard (or two gamepads) — take each other out too
