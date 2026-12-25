@@ -24,6 +24,10 @@ Your IP address reaches the server, as it does with any website. Cloudflare uses
 
 **To turn the stats off:** Settings → SHARE PLAY STATS → OFF. Nothing is sent after that, and the two dates above are deleted from your device.
 
+## Updates
+
+When the game starts (and now and then when it comes back to the title screen) it looks up whether a newer version is out. That is a plain download of a small file: the web version asks the site it runs on, the Windows exe reads `version.json` from SLAMLINE's GitHub site, and the Android app asks itch.io which version is up there (and reads the same `version.json` for the line that says what's new). Nothing about you or your game is sent; as with any download, the site sees your IP address. If you pick UPDATE NOW, the exe downloads the new version from GitHub, the Android app opens the itch.io page in your browser, and the web version reloads.
+
 ## Feedback
 
 The FEEDBACK button on the title screen sends what you type, plus the game version, the kind of device, the last track you raced, the graphics level and your country (from the IP address, which isn't stored). It's anonymous: there's no name or contact field, so there's no way to reply. Please don't type personal details; email addresses and phone numbers are removed automatically before anything is saved. Feedback is kept while it's useful for improving the game. If you sent something you want removed, open an issue quoting it.
@@ -46,7 +50,7 @@ Nothing from online play is stored by SLAMLINE.
 
 ## On your device
 
-Your settings, best laps, stars and unlocked paints are saved in your browser's storage (or the exe's own folder in %APPDATA%\Slamline, or the Android app's own storage on the phone). They never leave your device, except the few settings listed under Play stats. With the stats on, the two dates described there are saved alongside them.
+Your settings, best laps, stars and unlocked paints are saved in your browser's storage (or the exe's own folder in %APPDATA%\Slamline, or the Android app's own storage on the phone). They never leave your device, except the few settings listed under Play stats, and an update keeps them. With the stats on, the two dates described there are saved alongside them.
 
 ## Hosting
 
@@ -56,4 +60,4 @@ The web version and the downloads are hosted on GitHub, which keeps its own logs
 
 The anonymous play stats and the limits on how often a connection can send are based on a legitimate interest in keeping the game running and improving it (GDPR Art. 6(1)(f)); you can turn the stats off at any time. Feedback is sent only when you choose to send it. As SLAMLINE can't tell who anyone is, it can't look up data about a particular person, but you can always ask questions through GitHub Issues.
 
-Last updated: 29 November 2026.
+Last updated: 25 December 2026.

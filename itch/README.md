@@ -78,6 +78,9 @@ One-time setup:
 
 `node tools/itch.mjs` builds just the zip, to try it locally.
 
+The `X.Y` at the start of the android channel's version is what the app compares itself with to offer
+an update (UPDATE NOW opens this page), so keep pushing it with `--userversion`.
+
 ## Page text
 
 > **SLAMLINE** is arcade takedown racing: floor it, fill your boost by drifting, near misses and
