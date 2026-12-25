@@ -1,4 +1,6 @@
 // Burnout-style rules: boost meter, adrenaline chain, near misses, drafting, takedowns (pure logic).
+// `perk`: the car's ability (abilities.js), which bends some of them.
+import { PLAIN } from './abilities.js';
 
 export const RULES = {
   maxBoost: 100,
@@ -21,8 +23,9 @@ export const RULES = {
 };
 
 export class BoostSystem {
-  constructor(rules = RULES) {
+  constructor(rules = RULES, perk = PLAIN) {
     this.r = rules;
+    this.perk = perk;
     this.boost = 30;
     this.multiplier = 1;
     this.chainTimer = 0;
@@ -59,12 +62,12 @@ export class BoostSystem {
     const m = this.multiplier;
     if (drifting) {
       this.driftTime += dt;
-      this.add(this.r.driftGain * dt * m);
+      this.add(this.r.driftGain * this.perk.driftGain * dt * m);
     } else if (this.driftTime > 0) {
-      if (this.driftTime > 1.2) events.push({ type: 'drift', gained: this.event(this.r.driftBonusGain), time: this.driftTime });
+      if (this.driftTime > 1.2) events.push({ type: 'drift', gained: this.event(this.r.driftBonusGain * this.perk.driftGain), time: this.driftTime });
       this.driftTime = 0;
     }
-    if (drafting) this.add(this.r.draftGain * dt * m);
+    if (drafting) this.add(this.r.draftGain * this.perk.draftGain * dt * m);
 
     if (boostHeld && (this.boosting ? this.boost > 0 : this.boost >= this.r.minBoostToStart)) {
       this.boosting = true;
@@ -84,17 +87,18 @@ export function isNearMiss({ prevFwd, fwd, lat, relSpeed, sinceContact }) {
 }
 
 // Directly behind another car, close enough to slipstream.
-export function isDrafting({ fwd, lat, speed }) {
-  return fwd > 3 && fwd < 16 && Math.abs(lat) < 1.9 && speed > 22;
+export function isDrafting({ fwd, lat, speed }, perk = PLAIN) {
+  return fwd > 3 && fwd < perk.draftRange && Math.abs(lat) < perk.draftSide && speed > 22;
 }
 
 // Classify a player <-> AI impact.
 // closing: relative speed along the contact normal (m/s, positive = approaching)
 // playerShare: fraction of the closing speed contributed by the player's motion (0..1)
-export function classifyImpact({ closing, playerShare }, r = RULES) {
+// side: the attacker hit with its flank, not its nose; perk: the attacker's
+export function classifyImpact({ closing, playerShare, side = false }, r = RULES, perk = PLAIN) {
   if (closing >= r.takedownImpact && playerShare >= 0.45) return 'takedown';
-  if (closing >= r.playerRamImpact && playerShare < 0.3) return 'playerWrecked';
-  if (closing >= r.pushImpact && playerShare >= 0.35) return 'push';
+  if (closing >= r.playerRamImpact * (side ? perk.sideRam : 1) && playerShare < 0.3) return 'playerWrecked';
+  if (closing >= r.pushImpact && playerShare >= 0.35) return side && closing >= perk.sideHit ? 'takedown' : 'push';
   return null;
 }
 

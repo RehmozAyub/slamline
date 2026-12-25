@@ -217,11 +217,11 @@ export class Effects {
       1.1 + Math.random() * 0.9, 1.0 * amount, c[0], c[1], c[2], { drag: 0.3, grow: 3.5 });
   }
 
-  flame(x, y, z, bx, bz, vx, vz) {
+  flame(x, y, z, bx, bz, vx, vz, power = 1) {
     const blue = Math.random() < 0.55;
-    const sp = 7 + Math.random() * 5;
+    const sp = (7 + Math.random() * 5) * power;
     this.glow.spawn(x, y, z, vx + bx * sp + (Math.random() - 0.5), (Math.random() - 0.3) * 0.8, vz + bz * sp + (Math.random() - 0.5),
-      0.08 + Math.random() * 0.08, 0.35 + Math.random() * 0.25,
+      (0.08 + Math.random() * 0.08) * power, (0.35 + Math.random() * 0.25) * (0.7 + power * 0.3),
       blue ? 1.2 : 6, blue ? 2.5 : 2.2, blue ? 9 : 0.4, { drag: 0.02 });
   }
 
