@@ -10,15 +10,16 @@ import { LAYOUTS } from './layouts.js';
 import { DAM, LEVEL, riverZ, curve } from './dam.data.js';
 import { fbm, noise2, buildTerrain, terrainLocal, terrainSampler, mountainRing } from '../terrain.js';
 import { rng } from '../scenery.js';
+import { markText } from '../textures.js';
 import { addWorldDetail } from '../detail.js';
 import { waterMaterial } from '../water.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
 import { smooth, level, surgeX, waveX, valleyWater, fallsMaterial, ribbon, jet, spray, breakable } from './damWater.js';
-import { damTown } from './damTown.js';
+import { damTown, laneDist } from './damTown.js';
 import { damLife } from './damLife.js';
 
 // through the powerhouse: a tall tiled hall with room for a row of turbines on either side
-TUNNEL_STYLES.turbines = { profile: 'box', width: 13, height: 15, hull: 'slab', top: 25, inner: 'tiles', band: '#1c8f84', glow: 0xffffff, glowI: 0.5, gutter: null, lamps: 'strip', slab: 0xcfc6b2, shade: 0.5 };
+TUNNEL_STYLES.turbines = { profile: 'box', width: 17, height: 15, hull: 'slab', top: 25, inner: 'tiles', band: '#1c8f84', glow: 0xffffff, glowI: 0.5, gutter: null, lamps: 'strip', slab: 0xcfc6b2, shade: 0.5 };
 
 const TOP = DAM.crestY, LAKE_Y = 87.5, DRAINED = 74; // the lake's level, and after the breach
 const SILL = 40; // how far down the breach goes
@@ -126,7 +127,7 @@ export default {
     const heightAt = (x, z) => {
       const q = field(x, z), e = q.e, y = q.y;
       let h = natural(x, z);
-      if (e < 80) h = mix(h, y - 1.35, 1 - smooth(13, 78, e));
+      if (e < 80) h = mix(h, y - 1.35, 1 - smooth(12, 56, e));
       // the river's bed: a stone basin under the dam, then gravel between green banks
       const dz = Math.abs(z - riverZ(x)), basin = smooth(-505, -530, x), w = mix(x > 380 ? 40 : 17, 24, basin);
       const cut = 1 - smooth(w - 4 * (1 - basin), w + mix(15, 3, basin), dz);
@@ -143,6 +144,8 @@ export default {
       const strip = Math.floor((x * 0.94 + z * 0.34) / 34) * 7.13 + Math.floor((z * 0.94 - x * 0.34) / 70) * 3.7, f = strip - Math.floor(strip), flat = smooth(0.985, 0.998, ny) * (y < 9 && Math.abs(z) < 200 ? 1 : 0);
       if (flat > 0) { if (f < 0.25) c.lerp(dry, 0.62 * flat); else if (f < 0.5) c.lerp(wood, 0.4 * flat); }
       c.lerp(wood, 0.5 * smooth(0.5, 0.7, fbm(x * 0.006 + 50, z * 0.006, 3)) * smooth(20, 60, y));
+      const lane = laneDist(x, z);
+      if (lane < 6) c.lerp(gravel, 0.85 * smooth(5.5, 2.5, lane));
       if (ny < 0.86) c.lerp(n > 0.5 ? rock : dark, Math.min(1, (0.86 - ny) * 5));
       if (y < 1.6) c.lerp(y < -3.2 ? silt : gravel, smooth(1.6, 0.2, y));
       const line = 250 + (fbm(x * 0.01, z * 0.01, 2) - 0.5) * 80;
@@ -216,6 +219,16 @@ export default {
     const plug = breakable(blocks, pMat, 'dam');
     scene.add(plug.mesh);
 
+    // the town's name in letters 15 m high, one half either side of where it will go
+    for (const [word, u0] of [['STILL', -128], ['WATER', 52]]) {
+      const rowsL = [84, 79, 74, 69].map((y) => Array.from({ length: 13 }, (_, i) => at(u0 + (i / 12) * 76, face(y) + 0.25, y))), g = ribbon(rowsL), e = g.attributes.aEdge, t = g.attributes.uv;
+      for (let i = 0; i < e.count; i++) t.setXY(i, e.getX(i), 1 - e.getY(i));
+      const m = mesh(g, new THREE.MeshStandardMaterial({ map: markText(letters(word)), transparent: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }), scene, false);
+      m.renderOrder = 1;
+    }
+    const cracks = crackMesh(rand, (u, y) => at(u, face(y) + 0.14, y));
+    scene.add(cracks.mesh);
+
     // --- the lake -------------------------------------------------------------------------------------
     const lakeMat = waterMaterial({ sunDir, deep: 0x0f3f52, shallow: 0x2f7f86, skyTop: 0x2468c4, skyHorizon: 0xd4e6f2, sunColor: 0xfff0d0, spec: 7, ripple: 1.4 });
     lakeMat.uniforms.uDip = { value: 0 };
@@ -278,8 +291,8 @@ export default {
     const mood = moods();
     const state = { gloom: 0, storm: 0, tBreak: -1, tBridge: -1, world: null, warn: 0, laps: 3 };
     const wet = { a: 0, b: 0, grip: 0.85, drag: 0, spray: [0.86, 0.9, 0.9], on: false };
-    const south = { ...wet }, north = { ...wet }, splash = { ...wet }, drowned = { sc: bed, grip: 0.7, drag: 0.35, spray: [0.8, 0.82, 0.78], on: false }, mist = { a: bridge.sRamp - 25, b: bridge.sLand + 12, grip: 0.9, drag: 0.03, spray: [0.95, 0.97, 1], on: false };
-    const zones = [south, north, splash, mist, drowned];
+    const south = { ...wet }, north = { ...wet }, drowned = { sc: bed, grip: 0.7, drag: 0.35, spray: [0.8, 0.82, 0.78], on: false }, mist = { a: bridge.sRamp - 25, b: bridge.sLand + 12, grip: 0.9, drag: 0.03, spray: [0.95, 0.97, 1], on: false };
+    const zones = [south, north, mist, drowned];
     // the low stretches, a point every few metres, to see which of it is under water right now
     const low = [[1330, 1720, south], [150, 520, north]].map(([a, b, zone]) => ({ zone, pts: Array.from({ length: Math.floor((b - a) / 6) }, (_, i) => { const p = track.pointAt(a + i * 6, 0, {}); return { s: a + i * 6, x: p.x, y: p.y, z: p.z }; }) }));
     const wash = () => {
@@ -318,20 +331,23 @@ export default {
         }
         return lap === 2 && !fresh ? { title: 'SLUICES OPEN', sub: 'THE RIVER IS RISING' } : null;
       },
-      onDrop(jump, on) { if (!on) return; if (jump === crest) state.crestFell = true; else state.bridgeFell = true; },
+      onDrop(jump, on) { if (on && jump === bridge) state.tBridge = 0; },
       update(dt, time, camera, focus) {
         if (flood.t2 >= 0) { flood.t2 += dt; flood.wet += Math.max(0, Math.min(dt * 0.09, state.wetTo - flood.wet)); }
         if (state.tBreak >= 0) {
           const was = state.tBreak;
-          state.tBreak += dt;
+          // (it holds as long as somebody is still on that stretch of the crest)
+          if (was < 2.2 && was + dt >= 2.2) crest.due = !crest.on;
+          state.tBreak = crest.on ? was + dt : Math.min(2.2, was + dt);
           if (state.tBreak > 2.2 && flood.t3 < 0) flood.t3 = 0;
-          if (was < 2.2 && state.tBreak >= 2.2) crest.due = !crest.on;
           if (flood.t3 >= 0) flood.t3 += dt;
           // the wave takes the bridge as it gets there
           if (!bridge.on && !bridge.due && waveX(flood.t3) > DAM.footX - 20) bridge.due = true;
+          if (state.tBridge >= 0) state.tBridge += dt;
         }
         const tb = state.tBreak < 0 ? -1 : state.tBreak - 2.2;
         plug.uT.value = Math.max(0, tb);
+        cracks.grow.value = tb > 0 ? 0 : 0.16 + 0.44 * smooth(0, 30, flood.t2) + 0.4 * smooth(0, 2.2, state.tBreak);
         const burst = smooth(0, 1.4, tb), drain = tb < 0 ? 0 : 1 - Math.exp(-tb / 22);
         const lakeY = mix(LAKE_Y, DRAINED, drain);
         lake.position.y = lakeY; lakeMat.uniforms.uDip.value = burst * Math.max(0, lakeY - 69); lakeMat.uniforms.uTime.value = time;
@@ -345,7 +361,6 @@ export default {
         for (const k in clouds) { const u = clouds[k].u; u.uTime.value = time; u.uAmt.value = amount[k]; u.uPx.value = innerHeight * 0.9; u.uColor.value.setScalar(light); }
         clouds.wave.u.uAt.value.set(fx - 8, LEVEL[2](fx) + 3, riverZ(fx));
         mist.on = flood.t2 > 2;
-        if (flood.t3 >= 0 && fx < 500) { splash.on = false; }
 
         // sun, cloud, storm
         state.gloom += ((flood.t2 >= 0 ? 1 : 0) - state.gloom) * Math.min(1, dt * 0.35);
@@ -355,8 +370,8 @@ export default {
         for (const r of rainMeshes) { r.visible = state.storm > 0.05; r.material.opacity = 0.26 * state.storm; }
 
         if ((tick += dt) > 0.2) { tick = 0; wash(); }
-        life.update(dt, time, camera, focus, { flood, tb, state, light });
-        town.update(dt, time, { flood, tb, state, light });
+        life.update(dt, time, camera, focus, { flood, tb, state, light, lakeY });
+        town.update(dt, time, { flood, tb, state, light, lakeY });
       },
     };
   },
@@ -386,6 +401,48 @@ function moods() {
     // (world.js sets these every frame just before the map's update)
     sun.intensity *= num('sun', g, s); hemi.intensity *= num('hemi', g, s); scene.environmentIntensity *= num('env', g, s);
   };
+}
+
+// faded painted letters for the dam's face
+function letters(word) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = 1024; c.height = 208;
+  g.font = '900 230px Bahnschrift, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(28,84,92,0.86)';
+  g.fillText(word, 512, 114, 1010);
+  g.globalCompositeOperation = 'destination-out'; // worn off here and there
+  for (let k = 0; k < 90; k++) { g.fillStyle = `rgba(0,0,0,${0.1 + 0.25 * ((k * 7) % 5) / 5})`; g.fillRect((k * 379) % 1024, (k * 97) % 60, 2 + (k % 7), 60 + ((k * 53) % 150)); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+// cracks across the part that will burst: jagged lines that run out from the middle as uGrow goes to 1
+function crackMesh(rand, on) {
+  const pos = [], when = [], grow = { value: 0 };
+  const line = (u, y, a, len, w, t0) => {
+    let t = t0;
+    for (let k = 0; k < len; k++) {
+      a += (rand() - 0.5) * 1.1;
+      const L = 2.2 + rand() * 2, u1 = u + Math.cos(a) * L, y1 = y + Math.sin(a) * L * 0.9, n = [-Math.sin(a), Math.cos(a)], w0 = w * (1 - k / len) + 0.05, w1 = w * (1 - (k + 1) / len) + 0.05, t1 = t + 1 / 26;
+      if (Math.abs(u1) > 24 || y1 > 90 || y1 < 42) return;
+      const A = on(u + n[0] * w0, y + n[1] * w0), B = on(u - n[0] * w0, y - n[1] * w0), C = on(u1 + n[0] * w1, y1 + n[1] * w1), D = on(u1 - n[0] * w1, y1 - n[1] * w1);
+      pos.push(...A, ...B, ...C, ...B, ...D, ...C); when.push(t, t, t1, t, t1, t1);
+      if (rand() < 0.34) line(u1, y1, a + (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * 0.6), Math.floor((len - k) * 0.7), w * 0.65, t1);
+      u = u1; y = y1; t = t1;
+    }
+  };
+  for (let k = 0; k < 7; k++) line(1, 64, (k / 7) * 6.283 + 0.3, 16, 0.42, 0);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aWhen', new THREE.Float32BufferAttribute(when, 1));
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, transparent: true, uniforms: { uGrow: grow }, polygonOffset: true, polygonOffsetFactor: -3,
+    vertexShader: 'attribute float aWhen; varying float vW; void main() { vW = aWhen; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uGrow; varying float vW; void main() { if (vW > uGrow) discard; gl_FragColor = vec4(0.05, 0.05, 0.045, 0.9); }',
+  });
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.renderOrder = 1;
+  return { mesh, grow };
 }
 
 // a dam's face, one tile = 60 x 48 m: lifts of concrete, joints between the blocks, streaks of lime and moss
