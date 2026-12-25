@@ -1070,3 +1070,28 @@ test('every track has its own song, written out correctly', () => {
   }
   assert.equal(tunes.size, Object.keys(SONGS).length * 2, 'two songs share a tune');
 });
+
+// --- COASTER PARK's roller coaster ------------------------------------------------------------------
+import { screamline, nuggetRun, flumeRun } from '../game/src/maps/coasterPath.js';
+import { TrackIndex } from '../game/src/terrain-index.js';
+
+test('the coasters run smoothly, clear of the road, slow over the crests and fast in the dips', () => {
+  const track = new TrackPath(LAYOUTS.coaster.points, { width: LAYOUTS.coaster.width });
+  const index = new TrackIndex(track, 40), F = layoutFeatures(track, LAYOUTS.coaster), sc = findShortcuts(track, index, 3, undefined, F.avoid).find((q) => q.a > 3200);
+  assert.ok(sc, 'the way through the station is gone');
+  for (const [path, crossings] of [[screamline(track, sc), 4], [nuggetRun(), 2], [flumeRun(), 0]]) {
+    let over = 0, was = false;
+    for (let i = 0; i < path.n; i++) {
+      const j = (i + 1) % path.n, near = index.nearest(path.x[i], path.z[i], 2), on = near.dist < track.halfWidth + 1.5;
+      if (on) assert.ok(path.y[i] - near.y > 11, `only ${(path.y[i] - near.y).toFixed(1)} m over the road at ${i}`);
+      if (on && !was) over++;
+      was = on;
+      assert.ok(path.tx[i] * path.tx[j] + path.ty[i] * path.ty[j] + path.tz[i] * path.tz[j] > 0.97, `a kink at ${i}`);
+      assert.ok(path.v[i] > 1 && path.v[i] < 60, `${path.v[i].toFixed(1)} m/s at ${i}`);
+    }
+    assert.equal(over, crossings);
+    for (const t of [0, 7.3, path.period * 0.6]) assert.ok(Math.abs(path.timeAt(path.uAt(t)) - t) < 0.1, 'time and place disagree');
+  }
+  const s = screamline(track, sc);
+  assert.ok(s.v[Math.round(s.uAt(s.timeAt(s.u.splash)))] > 2 * s.v[Math.round(s.u.top)], 'no thrill at the bottom');
+});
