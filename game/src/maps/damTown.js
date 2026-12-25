@@ -252,7 +252,7 @@ export function damTown(env) {
   const brooks = [[2330, -1, 1], [3610, -1, 1], [3980, -1, 1], [2068, -1, 3.4], [2590, -1, 4], [3285, -1, 4], [3470, -1, 3.2]].map(([s, sd, big]) => {
     const rows = [], q = V(s, sd * (hw + 15)), px = q.x, pz = q.z, nx = q.rx * sd, nz = q.rz * sd;
     const top = big > 1 ? 46 : 34;
-    for (let k = top; k >= 0; k--) { const d = k * 5, w = (2.2 + 1.8 * (1 - k / top)) * big, wob = Math.sin(k * 0.6 + s) * 3 * (k / 34); rows.push(Array.from({ length: 5 }, (_, i) => { const o = (i / 2 - 1) * w + wob, x = px + nx * d + q.tx * o, z = pz + nz * d + q.tz * o; return [x, ground(x, z) + 0.45 + (i % 4 ? 0.35 : -0.3), z]; })); }
+    for (let k = top; k >= 0; k--) { const d = k * 5, w = (2.2 + 1.8 * (1 - k / top)) * big, wob = Math.sin(k * 0.6 + s) * 3 * (k / 34); rows.push(Array.from({ length: 5 }, (_, i) => { const o = (i / 2 - 1) * w + wob, x = px + nx * d + q.tx * o, z = pz + nz * d + q.tz * o; return [x, ground(x, z) + (big > 1 ? 1.8 : 0.45) + (i % 4 ? 0.35 * big : -0.3), z]; })); }
     env.fall(rows, big > 1 ? 'storm' : 'brooks');
     taken.push([px, pz, 12], [px + nx * 25, pz + nz * 25, 10], [px + nx * 50, pz + nz * 50, 9], [px + nx * 80, pz + nz * 80, 9], [px + nx * 110, pz + nz * 110, 9]);
     if (big > 1) for (let d = 10; d < 230; d += 12) taken.push([px + nx * d, pz + nz * d, 5 + big * 3]);
@@ -288,7 +288,7 @@ export function damTown(env) {
     // red-and-white level posts where the road floods, a metre a band
     for (const [a, b] of [[1410, 1590], [200, 420]]) for (let s = a; s <= b; s += 30) for (const sd of [-1, 1]) posts.push(V(s, sd * (hw + 1.9)));
     for (const q of posts) for (let k = 0; k < 4; k++) p.push(box(0.34, 0.8, 0.34, k % 2 ? 0xf4f0e6 : 0xd02a20, q.x, q.y + 0.4 + k * 0.8, q.z));
-    for (const [s, l] of [[150, 14], [470, -15], [905, 15], [1290, -15], [1770, 15], [4180, -15], [2560, 17], [3120, -17]]) {
+    for (const [s, l] of [[150, 14], [400, -15], [905, 15], [1290, -15], [1770, 15], [4180, -15], [2560, 17], [3120, -17]]) {
       const q = V(s, l), y = Math.min(q.y, ground(q.x, q.z) ?? q.y) - 1, h = q.y + 11 - y;
       p.push(tube(0.42, 0.28, h, 0x5c666c, q.x, y + h / 2, q.z, 8), box(1.6, 0.3, 1.6, 0x4a5258, q.x, y + h, q.z));
       for (let k = 0; k < 4; k++) p.push(colored(new THREE.CylinderGeometry(0.75, 0.2, 1.5, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 1).rotateY((k * Math.PI) / 2).translate(q.x, y + h - 1, q.z), 0xe0a820));
