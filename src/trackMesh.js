@@ -582,9 +582,10 @@ function railMatrix(rail, u, lat, h, m = new THREE.Matrix4(), P = {}) {
 }
 
 // the road's asphalt, sampled triplanar (for road surfaces that tip up: rails, wall-rides)
-function tippedRoad(roadMat, style) {
+// tint: the set piece's own colour (style.rail.road, a bank's look.road) in place of the asphalt's
+function tippedRoad(roadMat, style, tint = null) {
   const mat = new THREE.MeshStandardMaterial({
-    map: roadMat.map, normalMap: roadMat.normalMap, normalScale: roadMat.normalScale, roughnessMap: roadMat.roughnessMap,
+    map: tint === null ? roadMat.map : null, color: tint ?? 0xffffff, normalMap: roadMat.normalMap, normalScale: roadMat.normalScale, roughnessMap: roadMat.roughnessMap,
     roughness: 1, metalness: roadMat.metalness, envMapIntensity: roadMat.envMapIntensity,
   });
   return addWorldDetail(mat, { fine: [1.4, 0.14], macro: [0.011, 0.26], rough: 0.12, triplanar: true, minRough: style.road.minRough ?? 0.02, sunSpec: style.road.sunSpec ?? 0.3 });
@@ -703,7 +704,7 @@ function buildRail(rail, style, roadMat) {
   const vOf = (u) => (u <= lead ? rail.sA + u : u >= lead + mid ? rail.s1 + extra + u - (lead + mid) : rail.s0 + (u - lead) * k) / 40;
   const look = style.rail || style.loop || {};
 
-  const road = new THREE.Mesh(railRibbon(rail, us, [-hw, 0], [hw, 0], vOf), tippedRoad(roadMat, style));
+  const road = new THREE.Mesh(railRibbon(rail, us, [-hw, 0], [hw, 0], vOf), tippedRoad(roadMat, style, look.road));
   road.receiveShadow = true;
   group.add(road);
 
@@ -906,12 +907,12 @@ function buildBank(b, style, roadMat, shoulderMat) {
   // the road itself: the main road's material, mapped like the main road (u across, v along),
   // so its texture and lane lines carry on up the curl without a seam
   const roadUv = (c, i) => [c / 24, (i * track.step) / 40];
-  grid(-hw, hw, 24, 0, roadMat, { uv: roadUv, flip: true });
+  const look = b.spec.look || {};
+  grid(-hw, hw, 24, 0, look.road ? tippedRoad(roadMat, style, look.road) : roadMat, { uv: roadUv, flip: true });
   // shoulder strips: the flat side as usual, the curl side runs on up to the lip
   grid(-sd * (hw + 2.2), -sd * hw, 2, -0.03, shoulderMat, { flip: sd > 0 });
   grid(sd * hw, sd * (hw + 0.5), 2, -0.01, shoulderMat, { flip: sd > 0 });
   const bs = style.barrier || {};
-  const look = b.spec.look || {};
   const wallMat = addWorldDetail(new THREE.MeshStandardMaterial({ color: look.wall ?? bs.color ?? 0x5a5c66, roughness: 0.75, metalness: 0.1, side: THREE.DoubleSide }), { fine: [1.2, 0.35], macro: [0.04, 0.25], rough: 0.2, triplanar: true });
   const glow = new THREE.Color(look.glow ?? (bs.glow ? bs.glow[sd < 0 ? 0 : 1] ?? bs.glow[0] : 0xffd23f)).multiplyScalar(look.glowIntensity ?? 3.2);
   // (the lip line stays bright but short of a bloom that would haze over a car riding below it)
