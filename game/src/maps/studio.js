@@ -70,9 +70,9 @@ export default {
   bloom: { strength: 0.24, radius: 0.4, threshold: 1.1 },
   fog: { color: 0xf0cc96, density: 0.00042 },
   sky: {
-    top: 0x0f86d8, horizon: 0xffdc98, bottom: 0xb09070,
-    sunDir: new THREE.Vector3(-0.78, 0.44, 0.5), sunColor: 0xffd08a, sunSize: 0.0012, sunIntensity: 7, glow: 0.55,
-    stars: 0.001, clouds: 0.2, cloudColor: 0xfff0d4, horizonSharp: 0.62, rays: 0.05,
+    top: 0x0a7ee0, horizon: 0xffda94, bottom: 0xb09070,
+    sunDir: new THREE.Vector3(-0.78, 0.44, 0.5), sunColor: 0xffd08a, sunSize: 0.0012, sunIntensity: 7, glow: 0.45,
+    stars: 0.001, clouds: 0.3, cloudColor: 0xfffaf0, horizonSharp: 0.5, rays: 0.05,
   },
   sun: { color: 0xffd494, intensity: 4.2 },
   hemi: { sky: 0xb4d0f4, ground: 0xc89058, intensity: 1.15 },
@@ -332,7 +332,7 @@ export default {
       const teacup = merge([colored(new THREE.LatheGeometry([[0.1, 0], [2.4, 0], [2.6, 0.6], [4.4, 3], [5, 6], [4.7, 6], [4, 3], [0.1, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 26), 0xf4f0e8), colored(new THREE.TorusGeometry(1.7, 0.4, 8, 18).translate(5.6, 3.8, 0), 0xf4f0e8), colored(new THREE.CylinderGeometry(4.5, 4.5, 0.2, 24).translate(0, 5, 0), 0x7a4a24), colored(new THREE.TorusGeometry(4.95, 0.2, 6, 30).rotateX(Math.PI / 2).translate(0, 5.3, 0), 0x3a6ab8)]);
       const head = merge([loft([[0, 0, 0, 3.6, 3.2], [0, 4, 0, 3.4, 3.4], [0, 9, 0.3, 3.2, 3.3], [0, 12, 0, 2.6, 2.8], [0, 13, 0, 1.6, 1.8]], () => 0xd8c8a0, 14), box(6.4, 1.2, 1.4, 0, 9.4, 3, 0xc8b88c), box(1.7, 4, 2, 0, 7, 3.8, 0xe0d0a8), box(3.4, 0.7, 0.8, 0, 4, 3.5, 0xa89868), ...[-1, 1].map((s) => box(1, 4.6, 1.6, s * 3.6, 7.4, 0, 0xc8b88c)), ...[-1.8, 1.8].map((x) => box(1.4, 0.7, 0.3, x, 8.2, 3.3, 0x2a2418))]);
       const chicken = merge([ball(4, 0, 6.6, 0, 0xfff8ec, 0.85, 0.9, 1.15, 16), loft([[0, 7.6, 2.6, 1.9, 1.9], [0, 10.4, 3.6, 1.4, 1.4], [0, 12.6, 3.8, 1.5, 1.4], [0, 13.6, 3.8, 0.7, 0.7]], () => 0xfff8ec, 12), colored(new THREE.ConeGeometry(0.7, 1.7, 8).rotateX(Math.PI / 2).translate(0, 12.4, 5.9), 0xffa020), box(0.4, 1.9, 2.2, 0, 14.4, 3.7, 0xe03020), ball(0.24, 1.3, 13, 4.4, 0x101010), ball(0.24, -1.3, 13, 4.4, 0x101010), ...[-1, 1].flatMap((s) => [ball(2.6, s * 3, 6.8, -0.4, 0xf4e6cc, 0.35, 0.7, 1.1), cyl(0.25, 0.25, 3.4, s * 1.4, 1.7, 0, 0xffa020, 7), box(1.6, 0.2, 2, s * 1.4, 0.2, 0.5, 0xffa020)]), ...[-0.5, 0, 0.5].map((x) => box(0.4, 3.6, 1.6, x * 2, 9.4, -4.6, 0xf4e6cc, x))]);
-      const items = [[saucer, 545, -205, 1.2, 1], [head, 572, -232, 0.5, 1], [chicken, 606, -205, 0.4, 1], [teacup, 518, -238, 0.3, 1], [donut, 628, -238, 0.2, 1, 6], [chicken, 700, -108, -1.9, 0.62], [saucer, 712, -470, -2.4, 0.9], [head, 745, -238, -1.6, 0.8]];
+      const items = [[saucer, 545, -205, 1.2, 1], [head, 572, -232, 0.5, 1], [chicken, 606, -205, 0.4, 1], [teacup, 518, -238, 0.3, 1], [donut, 628, -238, 0.2, 1, 6], [chicken, 700, -108, -1.9, 0.62], [saucer, 712, -470, -2.4, 0.9], [head, 745, -238, -1.6, 0.8], [chicken, 452, -318, 1.9, 1.1], [teacup, 420, -338, 0.4, 0.9], [donut, 372, -345, 1.1, 1.1, 6]];
       for (const [g, x, z, ry, s, up = 0] of items) { yard.add(M.paint, g, x, -0.3 + up * s, z, ry, s); solid.push([x, z, 7 * s]); if (up) yard.add(M.paint, box(5, 1, 3, 0, 0.3, 0, TIMBER), x, -0.3, z, ry, s); }
       const q = at(1120, -(hw + 9)); signs.add('PROP YARD\nBRING IT BACK', 10, 4, q.x, 5, q.z, face(q, -1), { bg: '#e8c890', fg: '#5a2414', px: 600 });
       yard.add(M.paint, merge([box(0.35, 6, 0.35, -4, 3, -0.3, TIMBER), box(0.35, 6, 0.35, 4, 3, -0.3, TIMBER)]), q.x, -0.3, q.z, face(q, -1));
@@ -372,7 +372,7 @@ export default {
         for (const x of [-8.6, 0, 8.6]) parts.push(bar([x, 0, 0.4], [x, 9, -10.6], 0.35, STEEL), box(0.35, 9, 0.35, x, 4.4, -10.8, STEEL), box(0.3, 6, 0.3, x, 12, -10.8, STEEL));
         parts.push(box(18.6, 0.3, 8, 0, 14.8, -7.4, b % 2 ? TERRACOTTA : 0x2f6a7a), box(18.6, 1.1, 0.2, 0, 14.3, -3.4, 0xffcf6a), box(18, 1.4, 0.2, 0, 0.8, 0.8, b % 2 ? 0x2f6a7a : TERRACOTTA));
         yard.add(M.paint, merge(parts), p.x, -0.3, p.z, ry);
-        for (let r = 0; r < 9; r++) for (let x = -8.4; x < 8.6; x += 0.85) if (rand() < 0.62 * Math.max(0.5, density)) crowd(people, p.x + x * c + -r * 1.25 * s, 1.55 + r * 0.9, p.z - x * s + -r * 1.25 * c, ry);
+        for (let r = 0; r < 9; r++) for (let x = -8.4; x < 8.6; x += 0.85) if (rand() < 0.52 * Math.max(0.5, density)) crowd(people, p.x + x * c + -r * 1.25 * s, 1.55 + r * 0.9, p.z - x * s + -r * 1.25 * c, ry);
         solid.push([p.x, p.z, 14]);
       }
       const m = at(jump.sLip + 30, 0); // the burning ring: a hoop on two masts
@@ -386,17 +386,17 @@ export default {
     const rexAt = { s: 2452, lat: hw + 11.5 };
     const jungle = { a: 2075, b: 2850 };
     {
-      const trees = [[], [], []], far = [[], [], []], ferns = [[], []], keep = (x, z, r) => index.nearest(x, z, 4).dist > hw + r;
+      const trees = [[], [], []], mid = [[], [], []], far = [[], [], []], ferns = [[], []], keep = (x, z, r) => index.nearest(x, z, 4).dist > hw + r;
       const rp = at(rexAt.s, rexAt.lat), nearRex = (x, z) => { const s = track.project(x, z).s, d = track.deltaS(rexAt.s, s), lat = track.project(x, z).lateral; return d > -26 && d < 215 && lat > hw && lat < hw + 34; }; // (his clearing, and the way he walks)
       const open = (x, z, r) => keep(x, z, r) && !nearRex(x, z) && !solid.some(([a, b, q]) => Math.hypot(a - x, b - z) < q + 5);
       for (let s = jungle.a; s < jungle.b; s += 6.5) for (const side of [-1, 1]) for (const lat of [hw + 8, hw + 17, hw + 29]) {
         const p = at(s + rand() * 5, side * (lat + rand() * 6)), y = groundY(p.x, p.z);
         if (gap(s, side, 6) || !open(p.x, p.z, 5.5)) continue;
-        if (rand() < (lat < hw + 10 ? 0.42 : 0.5) * (0.45 + 0.55 * density)) trees[Math.floor(rand() * 3)].push({ x: p.x, y: y - 0.4, z: p.z, ry: rand() * 6.28, s: 0.72 + rand() * 0.55 });
-        for (let k = 0; k < 3; k++) { const a = rand() * 6.28, r = rand() * 5, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (keep(x, z, 3.2) && rand() < density) ferns[k % 2].push({ x, y: groundY(x, z) - 0.15, z, ry: a, s: 0.7 + rand() * 0.9 }); }
+        if (rand() < (lat < hw + 10 ? 0.42 : 0.5) * (0.45 + 0.55 * density)) (lat < hw + 10 ? trees : lat < hw + 20 ? mid : far)[Math.floor(rand() * 3)].push({ x: p.x, y: y - 0.4, z: p.z, ry: rand() * 6.28, s: 0.72 + rand() * 0.55 });
+        for (let k = 0; k < 2; k++) { const a = rand() * 6.28, r = rand() * 5, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (keep(x, z, 3.2) && rand() < density) ferns[k % 2].push({ x, y: groundY(x, z) - 0.15, z, ry: a, s: 0.7 + rand() * 0.9 }); }
       }
       for (let k = 0; k < 190 * density; k++) { const x = -540 + rand() * 600, z = -620 + rand() * 470; if (lotY(x, z) < 0.25 && z > -425) continue; if (open(x, z, 12)) far[k % 3].push({ x, y: groundY(x, z) - 0.4, z, ry: rand() * 6, s: 0.8 + rand() * 0.6 }); }
-      trees.forEach((l, k) => { const g = SET.jungleTree(k); scene.add(instanced(g, M.leaf, l), instanced(g, M.leaf, far[k], { cast: false })); });
+      trees.forEach((l, k) => { const g = SET.jungleTree(k, 0); scene.add(instanced(SET.jungleTree(k), M.leaf, l), instanced(g, M.leaf, mid[k]), instanced(g, M.leaf, far[k], { cast: false })); });
       // along the way through the trees
       const way = scs.find((q) => q.a > 2000 && q.a < 2300);
       if (way) for (let u = 40; u < way.path.length - 40; u += 5) for (const sd of [-1, 1]) for (const lat of [9, 13, 19]) {
@@ -459,7 +459,7 @@ export default {
     }
 
     // --- the miniature city, half of it already flat ----------------------------------------------------------------------
-    const city = { x: -527, z: 96, a: 3400, b: 3870 };
+    const city = { x: -527, z: 80, a: 3400, b: 3870 };
     {
       const day = ['#d8b8a0', '#a8bcc4', '#e0d0a8', '#c08a78'].map((w, i) => { const t = windowTextures({ cols: 6, rows: 8, wall: w, frame: '#5a5048', lit: ['#ffe0a0', '#ffd080', '#fff4d0'], litChance: 0.5, seedValue: 7 + i * 9 }); return new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissive, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.75 }); });
       night.emissive.push(...day.map((m) => [m, 0.12, 1.3]));
@@ -470,18 +470,20 @@ export default {
       for (let gx = -1; gx < 40; gx++) for (let gz = -15; gz < 32; gz++) {
         const x = -770 + gx * 11.5, z = 34 + gz * 11.5;
         if (x > -375 || z > 330 || (x > -430 && z < 40) || (z < 20 && (x > -455 || lotY(x, z) > 0.02))) continue;
-        const d = index.nearest(x, z, 4).dist, wide = Math.floor(gx / 3) !== Math.floor((gx - 1) / 3) || Math.floor(gz / 3) !== Math.floor((gz - 1) / 3); // (every third row is a street)
+        const g = paint.g, d = index.nearest(x, z, 4).dist, wide = Math.floor(gx / 3) !== Math.floor((gx - 1) / 3) || Math.floor(gz / 3) !== Math.floor((gz - 1) / 3); // (every third row is a street)
+        if (z < 285 || x > -460) { g.fillStyle = wide ? '#94928e' : '#d8d0c4'; g.fillRect(x - 5.8, z - 5.8, 11.6, 11.6); }
         if (d < hw + 6.4 || solid.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + 5)) continue;
         if (z > 290 && x < -460) continue;
         if (wide) { if (rand() < 0.5) cars.push({ x, y: -0.12, z, ry: Math.floor(rand() * 4) * 1.571, color: CLOTHES[Math.floor(rand() * 8)] }); continue; }
         if (trail(x, z) || rand() < 0.07) { crushed.push({ x, y: -0.3, z, ry: rand() * 6, s: 0.8 + rand() * 0.5 }); continue; }
-        const near = smooth(95, 30, Math.hypot(x - city.x, z - city.z)), view = z < city.z + 10 && Math.abs(x - city.x) < 75, k = !view && rand() < 0.3 + near * 0.45 ? 1 + 2 * Math.floor(rand() * 2) : [0, 2, 4][Math.floor(rand() * 3)], sy = (0.75 + rand() * 0.6) * (d < hw + 12 ? 0.75 : 1);
+        const near = smooth(95, 30, Math.hypot(x - city.x, z - city.z)), view = z < city.z + 50 && x > -705 && x < city.x + 80, k = !view && rand() < 0.3 + near * 0.45 ? 1 + 2 * Math.floor(rand() * 2) : [0, 2, 4][Math.floor(rand() * 3)], sy = (0.75 + rand() * 0.6) * (d < hw + 12 ? 0.75 : 1);
         yard.add(day[Math.floor(rand() * 4)], protos[k], x + rand() - 0.5, -0.3, z + rand() - 0.5, Math.floor(rand() * 4) * 1.571, [1, sy, 1]);
         if (rand() < 0.5) roofs.push({ x, y: -0.3 + [9, 13, 6, 17, 4][k] * sy, z, s: 0.7 + rand() * 0.6 });
       }
       scene.add(instanced(merge([cyl(0.7, 0.7, 1.2, 0, 1, 0, 0x8a5a3a, 8), colored(new THREE.ConeGeometry(0.8, 0.6, 8).translate(0, 1.9, 0), 0x5a3a2a), box(1.6, 0.8, 1.2, 1.2, 0.4, 0.6, 0x9aa0a4)]), M.paint, roofs));
       scene.add(instanced(merge([box(0.5, 0.25, 1.1, 0, 0.22, 0, 0xffffff), box(0.44, 0.2, 0.55, 0, 0.42, -0.05, 0xd8e4ea)]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), cars));
       scene.add(instanced(merge([...Array.from({ length: 9 }, () => box(1 + rand() * 3, 0.4 + rand() * 1.6, 0.4 + rand() * 2, (rand() - 0.5) * 7, 0.5 + rand() * 0.6, (rand() - 0.5) * 7, [0xb8a898, 0x9a8a80, 0xd0c0a0][Math.floor(rand() * 3)], rand() * 3)), box(6, 0.3, 5, 0, 0.2, 0, 0x7a706a)]), M.paint, crushed));
+      paint.flush();
       const t = at(3352, -(hw + 9)), ry = face(t, -1) + 0.5; signs.add('RUBBER TERROR\nCITY SCALE 1:12. TERROR SCALE 1:1', 15, 5, t.x, 6, t.z, ry, { bg: '#4a1a6a', fg: '#d8f050', px: 900, rim: '#d8f050' });
       yard.add(M.paint, merge([box(0.4, 8, 0.4, -6, 4, -0.3, STEEL), box(0.4, 8, 0.4, 6, 4, -0.3, STEEL), box(15.4, 5.4, 0.2, 0, 6.3, -0.15, 0x2a1040)]), t.x, -0.3, t.z, ry);
       for (const [s, lat] of [[3440, -17], [3560, -17], [3660, -18], [3790, -17], [3900, -17]]) { const p = at(s, lat); if (clear(p.x, p.z, 5)) { lampTower(p.x, p.z, face(p, Math.sign(lat)), 14); crowd(people, p.x + 3, -0.2, p.z, face(p, Math.sign(lat))); crowd(people, p.x - 2, -0.2, p.z + 1, face(p, Math.sign(lat))); } }
@@ -500,7 +502,7 @@ export default {
         return [p.x, y, p.z, ry];
       };
       put(M.ship, PROP.castle(rand), 1452, hw + 24, 46, 12, 'SIR LOIN AND THE\nHALF CASTLE', { bg: '#2f5a8a', fg: '#ffe6a0' });
-      put(M.paint, PROP.temple(), 1655, -(hw + 24), 34, 0, 'TOGAS: THE MUSICAL', { bg: '#f4ead4', fg: '#b04a28' });
+      put(M.paint, PROP.temple(), 1650, hw + 24, 34, 0, 'TOGAS: THE MUSICAL', { bg: '#f4ead4', fg: '#b04a28' });
       const h = put(M.paint, PROP.crookedHouse(), 1160, -(hw + 26), 26, 9, 'THE HOUSE THAT\nMOANED', { bg: '#2c2438', fg: '#a8f070' });
       yard.add(M.bulb, PROP.crookedLights(), ...h);
       put(M.paint, PROP.northPole(rand), 2985, -(hw + 26), 44, 0, 'POLE POSITION.\nSNOW BY THE BUCKET', { bg: '#d8ecf8', fg: '#1c4a7a' });
