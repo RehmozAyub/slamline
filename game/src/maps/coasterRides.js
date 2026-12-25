@@ -13,7 +13,8 @@ const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Eule
 
 function group(K, x, y, z, ry = 0, s = 1) { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); K.scene.add(g); return g; }
 const put = (g, geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = cast; g.add(m); return m; };
-const mover = (g, geo, mat, n, cast = true) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.castShadow = cast; g.add(m); return m; };
+// n moving things that never leave the sphere of radius r round (0, y, 0)
+const mover = (g, geo, mat, n, r, y = 0, cast = true) => { const m = new THREE.InstancedMesh(geo, mat, n); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, y, 0), r); m.castShadow = cast; g.add(m); return m; };
 const set = (m, i, x, y, z, rx, ry, rz) => m.setMatrixAt(i, m4.compose(v4.set(x, y, z), q4.setFromEuler(e4.set(rx, ry, rz)), s4));
 
 // THE SUNFLOWER: a giant wheel like a flower, petals of light round a golden face, parasol gondolas
@@ -33,9 +34,9 @@ export function giantWheel(K, x, y, z, ry, R = 46) {
   for (let k = 0; k < N; k++) {
     const a = (k / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
     parts.push(bar([c * 6, s * 6, 2.4], [c * R, s * R, 2.4], 0.22, WHITE, 5), bar([c * 6, s * 6, -2.4], [c * R, s * R, -2.4], 0.22, WHITE, 5));
-    for (const sd of [-1, 1]) for (let j = 0; j < 26; j++) { // a petal between two spokes
-      const f = j / 25, w = Math.sin(f * Math.PI) * 0.15, r = R * (0.2 + 0.74 * f);
-      for (const o of [-w, w]) b.add(Math.cos(a + o) * r, Math.sin(a + o) * r, sd * 3, HUES[k % 6], { size: 0.62, ph: f * 1.6 + k / N, rate: 0.55 });
+    for (const sd of [-1, 1]) for (let j = 0; j < 20; j++) { // a petal between two spokes
+      const f = j / 19, w = Math.sin(f * Math.PI) * 0.15, r = R * (0.2 + 0.74 * f);
+      for (const o of [-w, w]) b.add(Math.cos(a + o) * r, Math.sin(a + o) * r, sd * 3, HUES[k % 6], { size: 0.5, ph: f * 1.6 + k / N, rate: 0.55 });
     }
   }
   parts.push(colored(new THREE.CylinderGeometry(7, 7, 6.6, 28).rotateX(Math.PI / 2), GOLD));
@@ -45,7 +46,7 @@ export function giantWheel(K, x, y, z, ry, R = 46) {
   const smile = put(g, merge(face).translate(0, H, 0), K.paint, false);
   b.mesh(rim, K.thin);
   const cab = merge([cyl(1.7, 1.2, 1.5, 0, -3.3, 0, WHITE, 12), cyl(0.09, 0.09, 3.4, 0, -1.4, 0, GOLD, 5), stripes(12, 2.5, -0.9, 0.1, 0.4, [WHITE, 0xffe2a8]), ball(0.32, 0.6, -2.3, 0.2, 0xe0a880, 6), ball(0.32, -0.5, -2.3, -0.3, 0x9a6a48, 6)]);
-  const cabs = mover(g, cab, K.paint, N);
+  const cabs = mover(g, cab, K.paint, N, R + 5, H);
   for (let k = 0; k < N; k++) cabs.setColorAt(k, new THREE.Color(HUES[k % 6]));
   let turn = 0;
   return { r: R * 0.7, update(dt, time, wild) {
@@ -74,7 +75,7 @@ export function carousel(K, x, y, z, s = 1.5) {
   for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2; b.line([Math.cos(a) * 11, 6.7, Math.sin(a) * 11], [Math.cos(a) * 1.6, 9.9, Math.sin(a) * 1.6], 12, [0xffe0a0], { ph: k / 24, wave: 12, size: 0.3 }); }
   b.mesh(top, K.thin);
   put(top, cyl(2.0, 2.0, 0.3, 0, 6.35, 0, 0xffe0a0, 14).scale(4.4, 1, 4.4), glowMat(0xffd890, 0.9), false);
-  const N = 26, h = mover(g, horseGeo(), K.paint, N), TINT = [0xffffff, 0xffd8b0, 0xc8e8ff, 0xffc0d8, 0xd8ffd0];
+  const N = 26, h = mover(g, horseGeo(), K.paint, N, 13), TINT = [0xffffff, 0xffd8b0, 0xc8e8ff, 0xffc0d8, 0xd8ffd0];
   for (let k = 0; k < N; k++) h.setColorAt(k, new THREE.Color(TINT[k % 5]));
   let turn = 0;
   return { r: 12 * s, update(dt, time, wild) {
@@ -102,7 +103,7 @@ export function swingRide(K, x, y, z, H = 25) {
   tb.mesh(g, K.thin);
   // a chair hangs from the origin, chains and all
   const L = 11.5, chair = merge([...[-0.28, 0.28].map((o) => bar([o * 0.4, 0, 0], [o, -L, 0], 0.03, 0xd8dce8, 3)), box(0.75, 0.1, 0.6, 0, -L, 0, RED), box(0.75, 0.6, 0.08, 0, -L + 0.3, -0.3, RED), ridersGeo(true, [[0, 0]]).translate(0, -L - 1.0, 0.05), box(0.2, 0.2, 0.75, -0.14, -L - 0.05, 0.5, 0x2a3458), box(0.2, 0.2, 0.75, 0.14, -L - 0.05, 0.5, 0x2a3458)]);
-  const chairs = mover(crown, chair, K.paint, N);
+  const chairs = mover(crown, chair, K.paint, N, 24);
   let turn = 0, out = 0.8;
   return { r: 24, update(dt, time, wild) {
     turn += dt * (0.95 + 0.5 * wild);
@@ -173,10 +174,10 @@ export function octopus(K, x, y, z) {
   put(body, merge(p), K.paint);
   b.ring(0, 14.4, 0, 5.6, 28, [0xffd070, 0xffffff], { size: 0.45 }).ring(0, 0.9, 0, 14.8, 60, [0x35d6ff, 0xff7ad0], { wave: 8, size: 0.45 }).mesh(body, K.thin);
   g.add(body);
-  const seg = mover(g, colored(new THREE.SphereGeometry(1, 9, 7), 0xffffff), K.paint, N * SEG), sucker = mover(g, colored(new THREE.SphereGeometry(0.42, 6, 5), P2), K.paint, N * SEG, false);
+  const seg = mover(g, colored(new THREE.SphereGeometry(1, 9, 7), 0xffffff), K.paint, N * SEG, 18, 6), sucker = mover(g, colored(new THREE.SphereGeometry(0.42, 6, 5), P2), K.paint, N * SEG, 18, 6, false);
   for (let i = 0; i < N * SEG; i++) seg.setColorAt(i, new THREE.Color(i % 2 ? P1 : 0xff7aa0));
   const pod = merge([cyl(1.7, 1.3, 1.3, 0, 0, 0, WHITE, 12, true), cyl(1.3, 1.3, 0.15, 0, -0.6, 0, GOLD, 12), cyl(1.85, 1.75, 0.25, 0, 0.7, 0, GOLD, 12, true), ridersGeo(true, [[-0.5, 0], [0.5, 0]]).translate(0, -1, 0)]);
-  const pods = mover(g, pod, K.paint, N);
+  const pods = mover(g, pod, K.paint, N, 19, 6);
   for (let k = 0; k < N; k++) pods.setColorAt(k, new THREE.Color(HUES[k % 6]));
   let turn = 0;
   return { r: 15, update(dt, time, wild) {
@@ -207,7 +208,7 @@ export function bumperCars(K, x, y, z, ry, w = 34, d = 20) {
   const sign = put(g, new THREE.PlaneGeometry(16, 3), new THREE.MeshBasicMaterial({ map: textTexture('BUMP & RUN', { bg: '#1a2a6a', fg: '#ffe28a', accent: '#ff5fa8' }), side: THREE.DoubleSide }), false);
   sign.position.set(0, 9.9, d / 2 + 1);
   const car = merge([cyl(1.15, 1.25, 0.5, 0, 0.6, 0, 0x20222c, 14).scale(0.85, 1, 1.25), colored(new THREE.SphereGeometry(1.05, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.85, 0.65, 1.25).translate(0, 0.8, 0), WHITE), cyl(0.04, 0.04, 5.2, 0, 4, -1.0, 0xc8d0e0, 4), ridersGeo(false, [[0, -0.1]]).translate(0, 0.1, 0)]);
-  const N = 11, cars = mover(g, car, K.paint, N);
+  const N = 11, cars = mover(g, car, K.paint, N, w);
   for (let k = 0; k < N; k++) cars.setColorAt(k, new THREE.Color(HUES[k % 6]));
   const at = (k, t, o) => { o[0] = Math.sin(t * (0.42 + k * 0.031) + k * 2.1) * (w / 2 - 2.6); o[1] = Math.sin(t * (0.57 + k * 0.043) + k * 1.3) * (d / 2 - 2.4); return o; }, A = [0, 0], B = [0, 0];
   let t = 0;
@@ -232,7 +233,8 @@ export function helterSkelter(K, x, y, z, H = 27) {
   put(g, merge(p), K.paint);
   for (let k = 0; k <= N; k++) { const c = at(k, 2.3); b.add(c[0], c[1] + 0.8, c[2], [0xffd070, 0xffffff][k % 2], { ph: -k / 8, size: 0.42, rate: 1.4 }); }
   b.ring(0, H + 3.8, 0, 4.9, 26, [0xff4b5c, 0xffc23a], { size: 0.45 }).mesh(g, K.thin);
-  const kids = mover(g, ridersGeo(true, [[0, 0]]).translate(0, -0.7, 0), K.paint, 4);
+  const kids = mover(g, ridersGeo(true, [[0, 0]]).translate(0, -0.7, 0), K.paint, 4, 9, H / 2);
+  kids.boundingSphere.radius = H;
   return { r: 10, update(dt, time) {
     for (let k = 0; k < 4; k++) { const f = 1 - ((time * 0.16 + k / 4) % 1), c = at(f * N, 0.9); set(kids, k, c[0], c[1], c[2], 0, -f * turns * Math.PI * 2 + Math.PI, 0); }
     kids.instanceMatrix.needsUpdate = true;
@@ -297,6 +299,58 @@ export function clownGate(K, p, w = 14.2) {
       const ex = (i ? 1 : -1) * 9.6, dx = to.x - ex, dy = to.y - 30.5, l = Math.hypot(dx, dy, to.z + 6) || 1, k = to.z > 20 ? 0.4 : 1; // (once past, he squints after you)
       m.position.set(ex + Math.max(-3, Math.min(3, (dx / l) * 9)) * k, 30.5 + Math.max(-3.6, Math.min(3, (dy / l) * 6)) * k, -7.75);
     });
+  } };
+}
+
+// THE PENDULUM: a wheel of seats on a long arm, swinging higher and higher between two great legs
+export function pendulum(K, x, y, z, ry, H = 34) {
+  const g = group(K, x, y, z, ry), arm = new THREE.Group(), disc = new THREE.Group(), L = H - 6, b = new Bulbs(K.bulbMat), p = [cyl(15, 15.6, 1, 0, 0.5, 0, 0x2a2a5a, 32)];
+  for (const sd of [-1, 1]) for (const k of [-1, 1]) { p.push(bar([0, H, sd * 5], [k * 13, 0, sd * 9.5], 0.95, 0x24d0c4, 9)); b.line([0, H, sd * 6.2], [k * 13, 1, sd * 10.8], 40, [0x35d6ff, 0xffffff], { wave: 10, size: 0.55 }); }
+  p.push(bar([0, H, -6.6], [0, H, 6.6], 1.7, GOLD, 14), ball(2, 0, H, 7, PINK, 12), ball(2, 0, H, -7, PINK, 12));
+  put(g, merge(p), K.paint); b.mesh(g, K.thin);
+  arm.position.y = H; disc.position.y = -L;
+  g.add(arm); arm.add(disc);
+  put(arm, merge([bar([0, 9, 0], [0, -L, 0], 0.8, WHITE, 10), ball(3, 0, 9.5, 0, PINK, 12), box(2.4, 2.4, 2.4, 0, 0, 0, GOLD)]), K.paint);
+  new Bulbs(K.bulbMat).line([0, 7, 1.1], [0, -L + 2, 1.1], 46, [0xffc23a, 0xff5fa8], { wave: 9, size: 0.55 }).line([0, 7, -1.1], [0, -L + 2, -1.1], 46, [0xffc23a, 0xff5fa8], { wave: 9, size: 0.55 }).mesh(arm, K.thin);
+  const ring = [cyl(2.4, 1.2, 2, 0, 0, 0, GOLD, 14), colored(new THREE.TorusGeometry(6.4, 0.55, 7, 32).rotateX(Math.PI / 2), 0x8a4cff)];
+  for (let k = 0; k < 18; k++) { const a = (k / 18) * Math.PI * 2; ring.push(merge([box(1.1, 1.8, 0.3, 0, 0.6, 7.0, HUES[k % 6]), ridersGeo(true, [[0, 7.5]]).translate(0, -0.8, 0)]).rotateY(a)); if (k % 3 === 0) ring.push(bar([0, 0, 0], [Math.cos(a) * 6.4, 0, Math.sin(a) * 6.4], 0.3, WHITE, 6)); }
+  put(disc, merge(ring), K.paint);
+  new Bulbs(K.bulbMat).ring(0, -0.8, 0, 6.6, 44, [0x35d6ff, 0xffffff, 0xff7ad0], { wave: 7, size: 0.6 }).mesh(disc, K.thin);
+  let t = 0;
+  return { r: 22, update(dt, time, wild) { t += dt; arm.rotation.z = Math.sin(t * 1.22) * (1.05 + 0.5 * Math.sin(t * 0.11) + 0.45 * wild); disc.rotation.y = t * 1.3; } };
+}
+
+// STORM IN A TEACUP: cups that spin on three plates on a plate that turns, round a steaming pot
+export function teacups(K, x, y, z) {
+  const g = group(K, x, y, z), N = 12, b = new Bulbs(K.bulbMat), pot = [cyl(15, 15.5, 0.9, 0, 0.45, 0, 0x8a3a7a, 36), cyl(14.4, 14.4, 0.1, 0, 0.92, 0, 0xffe0ec, 36), ball(3, 0, 4, 0, WHITE, 16, 1, 0.9, 1), cyl(1.7, 1.9, 0.5, 0, 6.6, 0, BLUE, 14), ball(0.6, 0, 7.3, 0, GOLD, 8), cyl(2, 2.6, 1.6, 0, 1.6, 0, BLUE, 14), bar([2.4, 3.6, 0], [5, 6, 0], 0.5, WHITE, 8), colored(new THREE.TorusGeometry(1.5, 0.32, 6, 14).translate(-3.3, 4.2, 0), WHITE)];
+  for (let k = 0; k < 10; k++) { const a = k * 0.628; pot.push(ball(0.5, Math.cos(a) * 2.8, 4, Math.sin(a) * 2.8, PINK, 6)); }
+  for (let k = 0; k < 6; k++) { const a = k * 1.047; pot.push(bar([Math.cos(a) * 15.6, 0, Math.sin(a) * 15.6], [Math.cos(a) * 15.6, 9, Math.sin(a) * 15.6], 0.16, WHITE)); for (let j = 1; j < 2; j++) b.line([Math.cos(a) * 15.6, 9, Math.sin(a) * 15.6], [Math.cos(a + 1.047) * 15.6, 9, Math.sin(a + 1.047) * 15.6], 18, HUES, { sag: 1.2, wave: 8, size: 0.45 }); }
+  put(g, merge(pot), K.paint);
+  b.ring(0, 0.9, 0, 15.3, 60, [0xff7ad0, 0xffffff], { wave: 8, size: 0.45 }).mesh(g, K.thin);
+  const cup = merge([cyl(2, 1.2, 1.7, 0, 1.0, 0, WHITE, 14, true), cyl(2.3, 1.8, 0.2, 0, 0.12, 0, GOLD, 14), cyl(1.6, 1.6, 0.1, 0, 0.9, 0, 0x8a5a3a, 12), colored(new THREE.TorusGeometry(0.6, 0.14, 5, 10).translate(2.1, 1.1, 0), WHITE), ridersGeo(true, [[-0.7, 0.5], [0.7, 0.4], [0, -0.8]]).translate(0, -0.3, 0)]);
+  const cups = mover(g, cup, K.paint, N, 16);
+  for (let k = 0; k < N; k++) cups.setColorAt(k, new THREE.Color([0xffa0b8, 0x9ad8ff, 0xffe08a, 0xb8ffb0, 0xd0b0ff][k % 5]));
+  let t = 0;
+  return { r: 16, update(dt, time, wild) {
+    t += dt * (1 + 0.8 * wild);
+    for (let k = 0; k < N; k++) { const a = t * 0.45 + Math.floor(k / 4) * 2.094, c = -t * 1.3 + (k % 4) * 1.571; set(cups, k, Math.cos(a) * 8.9 + Math.cos(c) * 3.5, 0.95, Math.sin(a) * 8.9 + Math.sin(c) * 3.5, 0, t * (2.2 + (k % 3) * 0.5) * (k % 2 ? 1 : -1), 0); }
+    cups.instanceMatrix.needsUpdate = true;
+  } };
+}
+
+// a rainbow slide, eight lanes wide, people coming down on mats
+export function rainbowSlide(K, x, y, z, ry) {
+  const g = group(K, x, y, z, ry), W = 18, D = 30, H = 15, b = new Bulbs(K.bulbMat), p = [], N = 10, C = [0xff4b5c, 0xff9a2e, 0xffd23f, 0x4ad06a, 0x35c2ff, 0x4a6aff, 0xb47bff, 0xff7ad0];
+  const h = (f) => H * (1 - f) + Math.sin(f * Math.PI * 5) * 0.7 * (1 - f * 0.4) * Math.min(1, f * 8) + 0.5; // f: 0 at the top
+  for (let k = 0; k < 8; k++) for (let j = 0; j < 20; j++) { const f = j / 20, f1 = (j + 1) / 20, x0 = -W / 2 + (k + 0.5) * (W / 8), a = -D / 2 + f * D, c = -D / 2 + f1 * D, l = Math.hypot(c - a, h(f1) - h(f)); p.push(colored(new THREE.BoxGeometry(W / 8 - 0.12, 0.3, l + 0.05).rotateX(-Math.atan2(h(f1) - h(f), c - a)).translate(x0, (h(f) + h(f1)) / 2, (a + c) / 2), C[k])); }
+  p.push(box(W + 2, 0.5, 6, 0, H + 0.4, -D / 2 - 3, GOLD)); for (const sx of [-1, 1]) for (const z0 of [-D / 2 - 5, -D / 2 - 0.5, -D / 4, 0]) { const t = h(Math.max(0, (z0 + D / 2) / D)); p.push(box(0.6, t, 0.6, sx * (W / 2), t / 2, z0, WHITE)); }
+  for (let j = 0; j < 5; j++) p.push(box(W + 1.4, H, 0.3, 0, H / 2, -D / 2 - 6, j ? CREAM : 0x5a3aa0));
+  for (const sx of [-1, 1]) { p.push(stripes(10, 3.4, H + 6, 0.2, H + 10, [RED, CREAM]).translate(sx * (W / 2 - 2), 0, -D / 2 - 3.4), cyl(0.2, 0.2, 6, sx * (W / 2 - 2), H + 3.4, -D / 2 - 3.4, WHITE)); b.line([sx * (W / 2 + 0.4), H + 1.6, -D / 2], [sx * (W / 2 + 0.4), 1.6, D / 2], 34, C, { wave: 9, size: 0.5 }); }
+  put(g, merge(p), K.paint); b.mesh(g, K.thin);
+  const kids = mover(g, merge([ridersGeo(true, [[0, 0]]).translate(0, -1, 0), box(0.8, 0.1, 1.5, 0, 0.05, 0.3, 0x6a4a2a)]), K.paint, N, 22, 8);
+  return { r: 19, update(dt, time) {
+    for (let k = 0; k < N; k++) { const f = (time * (0.22 + (k % 3) * 0.03) + k * 0.37) % 1, q = f * f * 0.55 + f * 0.45; set(kids, k, -W / 2 + ((k * 3) % 8 + 0.5) * (W / 8), h(q) + 0.2, -D / 2 + q * D, Math.atan2(h(q) - h(Math.min(1, q + 0.03)), 0.03 * D), 0, 0); }
+    kids.instanceMatrix.needsUpdate = true;
   } };
 }
 
