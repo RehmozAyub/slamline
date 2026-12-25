@@ -354,8 +354,12 @@ export class UI {
     setTimeout(() => c.remove(), 4800);
   }
 
+  // (what was not shown yet stands on the results screen anyway)
+  clearToasts() { for (const h of this.huds) { h.toasts.innerHTML = ''; if (h.toasts.queue) h.toasts.queue.length = 0; } }
+
   // headline: html; extras: { html, kind } chips under it (new stars, what they unlocked)
   results(list, headline, extras = []) {
+    this.clearToasts();
     $('#r-head').innerHTML = headline;
     const strip = $('#r-extra');
     strip.innerHTML = extras.map((x, i) => `<span class="${x.kind || ''}" style="animation-delay:${0.25 + i * 0.12}s">${x.html}</span>`).join('');

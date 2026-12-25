@@ -549,6 +549,7 @@ class Game {
     this.pendingShot = null;
     this.recorder.stop();
     this.career.save();
+    this.ui.clearToasts();
     this.setMirror(false);
     if (!this.session) return;
     this.session.dispose();
