@@ -512,8 +512,8 @@ export default {
 
     const wu = water.material.uniforms;
     const mood = new Mood({
-      top: 0x0a0c0a, horizon: 0x5c5a24, bottom: 0x201a10, cloudColor: 0x161a14, fog: 0x2e3018, density: 0.0031,
-      sun: 0xc8b070, hemiSky: 0x9a9460, hemiGround: 0x3a2a16, sunK: 0.8, hemiK: 0.95,
+      top: 0x0a0c0a, horizon: 0x5c5a24, bottom: 0x201a10, cloudColor: 0x161a14, fog: 0x3a3c20, density: 0.0028,
+      sun: 0xc8b070, hemiSky: 0x9a9460, hemiGround: 0x4a3a1e, sunK: 1, hemiK: 1.35,
     }, { secs: 7, more: [[glyphMat.color, new THREE.Color(9, 0.12, 0.08)], [flies.material.color, 0xff5a20], [wu.uDeep.value, 0x2e2614], [wu.uShallow.value, 0x5a4a28], [wu.uSkyHorizon.value, 0x5c5a24], [wu.uSkyTop.value, 0x14160e]] });
 
     // signature spots: where the road crosses the river
