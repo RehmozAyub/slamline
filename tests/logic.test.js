@@ -362,7 +362,7 @@ test('every car spends the points budget (within 10%), most exactly', () => {
 });
 
 import { findShortcuts, constrainOnRoads, ShortcutSet, SHORTCUT } from '../game/src/shortcut.js';
-import { layoutFeatures, gripAt } from '../game/src/features.js';
+import { layoutFeatures, gripAt, jumpAt } from '../game/src/features.js';
 import { AIDriver } from '../game/src/ai.js';
 import { signatureAt, hairpinS, SIGNATURES, SIGNATURE_KINDS } from '../game/src/signatures.js';
 import { recordRace, discoverSignature, unlockedPaints, emptyProgress, starsEarned } from '../game/src/progress.js';
@@ -740,12 +740,28 @@ test('set-piece jumps: however fast a car arrives, it follows the road through t
   for (const id of Object.keys(LAYOUTS)) {
     const lay = LAYOUTS[id], t = new TrackPath(lay.points, { width: lay.width }), F = layoutFeatures(t, lay);
     for (const j of F.jumps) {
+      j.on = true; // (one that only opens on a later lap: the road has fallen)
       for (const sp of [56, 80, 105]) for (const lat of [-6, 0, 6]) {
         const r = jumpRun(t, F, j, { sp, lat, boost: sp > 90 });
         assert.ok(r.land, `${id}: landed (speed ${sp}, lane ${lat})`);
         assert.ok(r.slam < 3, `${id}: hit a wall in the air at ${r.slam.toFixed(1)} m/s (speed ${sp}, lane ${lat})`);
         assert.ok(!r.crash, `${id}: crashed after the jump (speed ${sp}, lane ${lat})`);
       }
+    }
+  }
+});
+
+test('a jump of the final lap is ordinary road until it falls, and leaves the other set pieces room', () => {
+  for (const id of ['snow', 'canyon']) {
+    const lay = LAYOUTS[id], t = new TrackPath(lay.points, { width: lay.width }), F = layoutFeatures(t, lay);
+    const j = F.jumps.find((q) => q.fromLap === 'final'), mid = t.wrapS(j.sLip + j.gap / 2);
+    assert.ok(j, `${id} has one`);
+    assert.equal(jumpAt(F.jumps, mid), null, `${id}: whole at first`);
+    j.on = true;
+    assert.equal(jumpAt(F.jumps, mid), j, `${id}: open once it has fallen`);
+    for (const o of [...F.jumps.filter((q) => q !== j).map((q) => q.sRamp), ...F.banks.map((q) => q.s0)]) {
+      const d = t.deltaS(j.sLand, o);
+      assert.ok(d < 0 || d > 120, `${id}: room to land (${d.toFixed(0)} m to the next set piece)`);
     }
   }
 });
