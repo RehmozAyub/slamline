@@ -52,11 +52,13 @@ try {
   fail('GitHub has commits on main that this folder lacks; pull them first.');
 }
 
+// the exe just built: in release/next/ if release/Slamline.exe was running (build.mjs)
+const exePath = () => [join(root, 'release', 'next', 'Slamline.exe'), join(root, 'release', 'Slamline.exe')].find(existsSync) || fail('release/Slamline.exe is missing.');
+
 // step 4: the website goes live with a version.json that names the exe of `version`
 async function publish(version) {
   step('Checking that the new exe can be downloaded');
-  const exe = join(root, 'release', 'Slamline.exe');
-  if (!existsSync(exe)) fail('release/Slamline.exe is missing, so there is nothing to compare the GitHub release with.');
+  const exe = exePath(); // (to compare the GitHub release with)
   const info = await exeInfo(exe);
   const bad = assetProblem(JSON.parse(sh(`gh api repos/${REPO}/releases/tags/v${version}`)), info);
   if (bad) fail(bad);
@@ -134,15 +136,14 @@ if (versionNew !== versionSrc || logNew !== logSrc) {
 }
 
 const started = Date.now() - 1000;
-const built = (file) => {
-  const path = join(root, 'release', file);
+const built = (file, path = join(root, 'release', file)) => {
   if (!existsSync(path) || statSync(path).mtimeMs < started) fail(`release/${file} was not rebuilt.`);
   return path;
 };
 
 step('Building the Windows exe');
 run('node tools/build.mjs');
-const exe = built('Slamline.exe');
+const exe = built('Slamline.exe', exePath());
 
 step('Building the Android apk (stays in release/, not published)');
 run('node tools/build-apk.mjs', { SLAMLINE_VERSION: version });

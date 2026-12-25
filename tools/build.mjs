@@ -39,5 +39,15 @@ run('npx electron-builder --win portable --x64');
 
 const exe = join(build, 'dist', 'Slamline.exe');
 mkdirSync(join(root, 'release'), { recursive: true });
-copyFileSync(exe, join(root, 'release', 'Slamline.exe'));
+// someone is playing release/Slamline.exe: it can't be replaced now, so the new one goes to release/next/
+const next = join(root, 'release', 'next');
+rmSync(next, { recursive: true, force: true });
+try {
+  copyFileSync(exe, join(root, 'release', 'Slamline.exe'));
+} catch (e) {
+  if (!['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw e;
+  mkdirSync(next, { recursive: true });
+  copyFileSync(exe, join(next, 'Slamline.exe'));
+  console.warn('release/Slamline.exe is running, so the new one is in release/next/.');
+}
 console.log(`\nBuilt release/Slamline.exe (${(statSync(exe).size / 1048576).toFixed(1)} MB)`);
