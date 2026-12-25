@@ -547,6 +547,7 @@ export class RaceSession {
         roar = Math.max(roar, k * Math.min(1, 0.4 + v.speed / 80));
       }
       for (const j of this.drawbridges) {
+        if (!j.on) continue;
         const mark = T.wrapS(j.sRamp - 70);
         if (T.deltaS(mark, prev) < 0 && T.deltaS(mark, s) >= 0 && T.deltaS(mark, s) < 20 && !(this.time < H.creakAt + 4)) { audio.creak(0.9); H.creakAt = this.time; }
       }
@@ -587,7 +588,7 @@ export class RaceSession {
         if (v.ghost > 0) continue; // just back on the road
         const sp = v.speed, nx = dx / (d || 1), nz = dz / (d || 1);
         if (sp > 16) {
-          if (c.human) this.crashHuman(c.human, 'ROCKFALL', -nx, -nz);
+          if (c.human) this.crashHuman(c.human, h.label || 'ROCKFALL', -nx, -nz);
           else { c.crashS = v.s; v.crash(-nx, -nz, 1); c.respawn = 2.8; this.fx.explosion(v.x, v.y + 0.6, v.z, v.vx, v.vz, c.paint, v.y); this.noteWreck(v); }
         } else {
           v.x = h.x + nx * reach; v.z = h.z + nz * reach;
