@@ -274,10 +274,7 @@ export class Shortcut {
     }
     const ys = Float32Array.from(path.y);
     for (let j = 2; j < path.n - 2; j++) path.y[j] = (ys[j - 2] + ys[j - 1] + ys[j] + ys[j + 1] + ys[j + 2]) / 5;
-    for (let j = 0; j < path.n; j++) {
-      const i0 = Math.max(0, j - 1), i1 = Math.min(path.n - 1, j + 1);
-      path.grade[j] = (path.y[i1] - path.y[i0]) / ((i1 - i0) * path.step || 1);
-    }
+    this.regrade();
     // main-road barrier samples on the shortcut's side that lie on (or right by) the shortcut
     // are left out. The physics (constrainOnRoads) lets cars cross exactly there.
     const G = SHORTCUT;
@@ -331,6 +328,24 @@ export class Shortcut {
     this.fenceU = this.overlapIn + 10; // where a fence blocks the way in (fenced shortcuts)
   }
 
+  regrade() {
+    const path = this.path;
+    for (let j = 0; j < path.n; j++) {
+      const i0 = Math.max(0, j - 1), i1 = Math.min(path.n - 1, j + 1);
+      path.grade[j] = (path.y[i1] - path.y[i0]) / ((i1 - i0) * path.step || 1);
+    }
+  }
+
+  // sink the middle by `depth` metres (a dry riverbed), easing down between the fork and the merge
+  sink(depth) {
+    const path = this.path, a = this.overlapIn + 4, len = path.length - this.overlapOut - 4 - a;
+    for (let j = 0; j < path.n; j++) {
+      const f = Math.max(0, Math.min(1, (j * path.step - a) / len));
+      path.y[j] -= depth * smoothstep(Math.min(1, Math.min(f, 1 - f) * 2.5));
+    }
+    this.regrade();
+  }
+
   // main-road s for a distance u along the shortcut (progress is linear, so it gains on the loop)
   mainS(u) { return this.track.wrapS(this.a + (this.b - this.a) * (u / this.path.length)); }
 
@@ -359,6 +374,12 @@ export class ShortcutSet {
   constructor(track, list) {
     this.track = track;
     this.list = list;
+  }
+
+  // the one that passes nearest to a point
+  nearestTo(x, z) {
+    const far = (sc) => { const q = sc.path.project(x, z); return Math.hypot(q.lateral, q.beyond); };
+    return this.list.reduce((a, b) => (!a || far(b) < far(a) ? b : a), null);
   }
 
   isGap(s, side) { return this.list.some((sc) => sc.isGap(s, side)); }
