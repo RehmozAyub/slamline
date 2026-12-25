@@ -587,7 +587,7 @@ export class RaceSession {
         if (v.ghost > 0) continue; // just back on the road
         const sp = v.speed, nx = dx / (d || 1), nz = dz / (d || 1);
         if (sp > 16) {
-          if (c.human) this.crashHuman(c.human, 'ROCKFALL', -nx, -nz);
+          if (c.human) this.crashHuman(c.human, h.label || 'ROCKFALL', -nx, -nz);
           else { c.crashS = v.s; v.crash(-nx, -nz, 1); c.respawn = 2.8; this.fx.explosion(v.x, v.y + 0.6, v.z, v.vx, v.vz, c.paint, v.y); this.noteWreck(v); }
         } else {
           v.x = h.x + nx * reach; v.z = h.z + nz * reach;
