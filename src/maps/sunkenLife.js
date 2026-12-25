@@ -12,7 +12,7 @@ const FLAP = 'ph = float(gl_InstanceID) * 1.73;'; // (these move about: a phase 
 
 // --- shapes, heads along +z -----------------------------------------------------------------------------
 function whaleGeo() { // 36 m, back dark, belly pale with its grooves
-  const g = new THREE.SphereGeometry(1, 48, 28), p = g.attributes.position, col = new Float32Array(p.count * 3), a = new THREE.Color(0x3a5f7c), b = new THREE.Color(0xd8e8e4), c = new THREE.Color();
+  const g = new THREE.SphereGeometry(1, 48, 28), p = g.attributes.position, col = new Float32Array(p.count * 3), a = new THREE.Color(0x17304a), b = new THREE.Color(0x9ab4b8), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = (1 - z) / 2; // f 0 at the nose, 1 at the tail
     const w = f < 0.35 ? 1 : 1 - smooth(0.35, 1, f) * 0.86, groove = y < -0.1 && f < 0.55 ? 1 - 0.035 * Math.abs(Math.sin(Math.atan2(x, -y) * 13)) : 1;
@@ -23,11 +23,11 @@ function whaleGeo() { // 36 m, back dark, belly pale with its grooves
   const fin = (pts, th, hex) => { const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))); return colored(new THREE.ExtrudeGeometry(s, { depth: th, bevelEnabled: false }).rotateX(Math.PI / 2), hex); };
   const parts = [g];
   for (const sd of [-1, 1]) {
-    parts.push(fin([[0, 0], [sd * 3, -0.6], [sd * 9, -5], [sd * 10, -7], [sd * 7, -6], [sd * 2, -3.6], [0, -3.4]], 0.45, 0x2f4f6a).rotateZ(sd * -0.35).translate(sd * 3.4, -1.6, 8));
-    parts.push(fin([[0, 0], [sd * 2.4, 0], [sd * 6.6, -3.6], [sd * 7.2, -5.4], [sd * 4, -4.2], [0, -3]], 0.4, 0x2f4f6a).translate(0, 1.8, -14.6));
+    parts.push(fin([[0, 0], [sd * 3, -0.6], [sd * 9, -5], [sd * 10, -7], [sd * 7, -6], [sd * 2, -3.6], [0, -3.4]], 0.45, 0x142a40).rotateZ(sd * -0.35).translate(sd * 3.4, -1.6, 8));
+    parts.push(fin([[0, 0], [sd * 2.4, 0], [sd * 6.6, -3.6], [sd * 7.2, -5.4], [sd * 4, -4.2], [0, -3]], 0.4, 0x142a40).translate(0, 1.8, -14.6));
     parts.push(colored(new THREE.SphereGeometry(0.34, 10, 8).translate(sd * 4.25, -0.5, 10.4), 0x0a1014));
   }
-  parts.push(fin([[0, 0], [1.6, -2.2], [0, -2.6]], 0.3, 0x2f4f6a).rotateZ(Math.PI / 2).translate(0.15, 3.1, -6));
+  parts.push(fin([[0, 0], [1.6, -2.2], [0, -2.6]], 0.3, 0x142a40).rotateZ(Math.PI / 2).translate(0.15, 3.1, -6));
   return merge(parts);
 }
 function mantaGeo() { // 7 m across
@@ -116,8 +116,8 @@ function shoal(n, { r, h, size, hue, spin }, rand) {
   return m;
 }
 
-export function sunkenLife({ scene, track, index, rand, density, ground, abyss, abyssX, tube, kraken, bell, nave, giant, lab, free, underGlass, mesh }) {
-  const hw = track.halfWidth, P = {}, near = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), one = new THREE.Vector3();
+export function sunkenLife({ scene, track, index, rand, density, ground, abyss, abyssX, tunnels, kraken, bell, nave, giant, lab, free, underGlass, mesh }) {
+  const tube = tunnels[0], hw = track.halfWidth, P = {}, near = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), one = new THREE.Vector3();
   const mover = (geo, mat, n, cast = false) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.castShadow = cast; scene.add(m); return m; };
   const pose = (m, i, x, y, z, pitch, yaw, roll, s) => { m4.compose(v.set(x, y, z), q.setFromEuler(e.set(pitch, yaw, roll)), one.setScalar(s)); m.setMatrixAt(i, m4); };
 
@@ -126,7 +126,7 @@ export function sunkenLife({ scene, track, index, rand, density, ground, abyss, 
   if (tube) {
     const at = track.pointAt(tube.a + (tube.b - tube.a) * 0.5, 0), R = 105;
     // round a ring that passes over the tube, square to it at that point
-    Object.assign(whale, { s: tube.a + (tube.b - tube.a) * 0.5, R, cx: at.x + at.tx * -R, cz: at.z + at.tz * -R, a0: Math.atan2(at.tz, at.tx), y: at.y + TUBE.up + TUBE.r + 9, len: 2 * Math.PI * R });
+    Object.assign(whale, { s: tube.a + (tube.b - tube.a) * 0.5, R, cx: at.x + at.tx * -R, cz: at.z + at.tz * -R, a0: Math.atan2(at.tz, at.tx), y: at.y + TUBE.up + TUBE.r + 7.5, len: 2 * Math.PI * R });
     const geo = whaleGeo(), skin = () => sway(stone({ roughness: 0.6 }, 0), 'float z = 0.55 - transformed.z / 17.0; z = max(z, 0.0); transformed.y += sin(t * 1.5 - z * 2.2) * z * z * 1.7;', 'whale');
     const mat = skin();
     whale.g = [mesh(geo, mat, 0, 0, 0), mesh(geo, mat, 0, 0, 0)];
@@ -142,18 +142,28 @@ export function sunkenLife({ scene, track, index, rand, density, ground, abyss, 
     shoals.push({ m, s, x: p.x, z: p.z, scare: 0 });
   }
   const streams = [];
-  for (const [cx, cz, R, y, sp, hue] of [[-280, -340, 95, 26, 9, 3], [60, 330, 100, 24, -8, 0], [330, -70, 150, 60, 7, 2], [-370, 10, 150, 48, -7, 3], [40, 20, 110, 20, 8, 4], [-60, -330, 70, 6, 6, 1]]) {
+  for (const [cx, cz, R, y, sp, hue] of [[-280, -340, 95, 50, 9, 3], [60, 330, 100, 46, -8, 0], [330, -70, 150, 60, 7, 2], [-370, 10, 150, 48, -7, 3], [40, 20, 110, 20, 8, 4], [-38, -330, 30, -12, 6, 1]]) {
     const m = shoal(many(210), { r: 5, h: 6, size: 1.5, hue, spin: 0 }, rand);
     scene.add(m); streams.push({ m, cx, cz, R, y, sp, ph: rand() * 6.28 });
   }
 
   // --- rays and turtles, gliding on their own rounds ------------------------------------------------------------
   const gliders = [
-    { n: 9, geo: mantaGeo(), mat: sway(stone({ roughness: 0.5 }, 0), `${FLAP} float w = abs(transformed.x); transformed.y += sin(t * 1.7 + ph - w * 0.45) * w * w * 0.115;`, 'ray'), s: [1.5, 1.3], v: 6.5, y: [15, 26] },
-    { n: 7, geo: turtleGeo(), mat: sway(stone({ roughness: 0.6 }, 0), `${FLAP} float w = max(0.0, abs(transformed.x) - 0.9); transformed.y += sin(t * 2.2 + ph) * w * 0.75;`, 'turtle'), s: [1.3, 0.9], v: 3, y: [9, 8] },
+    { n: 14, geo: mantaGeo(), mat: sway(stone({ roughness: 0.5 }, 0), `${FLAP} float w = abs(transformed.x); transformed.y += sin(t * 1.7 + ph - w * 0.45) * w * w * 0.115;`, 'ray'), s: [1.5, 1.3], v: 6.5, y: [15, 26] },
+    { n: 11, geo: turtleGeo(), mat: sway(stone({ roughness: 0.6 }, 0), `${FLAP} float w = max(0.0, abs(transformed.x) - 0.9); transformed.y += sin(t * 2.2 + ph) * w * 0.75;`, 'turtle'), s: [1.3, 0.9], v: 3, y: [9, 8] },
   ].map((o) => {
-    const spots = scatter(o.n, rand, [-680, 680, -460, 480], (x, z) => (index.nearest(x, z, 4).dist < 130 && !underGlass(x, z, -60) && !(kraken && Math.hypot(kraken.g.position.x - x, kraken.g.position.z - z) < 130) ? { x, z } : null));
-    return { ...o, m: mover(o.geo, o.mat, Math.max(1, spots.length), true), list: spots.map((p) => { const R = 45 + rand() * 50; return { ...p, R, dir: rand() < 0.5 ? 1 : -1, ph: rand() * 6.28, y: Math.max(ground(p.x, p.z), index.nearest(p.x, p.z, 4).y) + o.y[0] + rand() * o.y[1], s: o.s[0] + rand() * o.s[1] }; }) };
+    const spots = scatter(o.n, rand, [-680, 680, -460, 480], (x, z) => (index.nearest(x, z, 4).dist < 130 && !underGlass(x, z, -60) && !(kraken && Math.hypot(kraken.g.position.x - x, kraken.g.position.z - z) < 160) ? { x, z } : null));
+    const list = spots.map((p) => ({ ...p, R: 45 + rand() * 50, dir: rand() < 0.5 ? 1 : -1, ph: rand() * 6.28, s: o.s[0] + rand() * o.s[1] })).filter((p) => {
+      let y = -99; // high enough all the way round; a round that leads through a dome is none
+      for (let a = 0; a < 6.28; a += 0.3) {
+        const x = p.x + Math.cos(a) * p.R, z = p.z + Math.sin(a) * p.R, n = index.nearest(x, z, 2);
+        if (underGlass(x, z, -8)) return false;
+        y = Math.max(y, ground(x, z) + 5, n.dist < 30 ? n.y + (tunnels.some((t) => { const s = track.project(x, z).s; return s > t.a - 20 && s < t.b + 20; }) ? 26 : o.y[0]) : -99);
+      }
+      p.y = y + rand() * o.y[1];
+      return true;
+    });
+    return { ...o, m: mover(o.geo, o.mat, Math.max(1, list.length), true), list };
   });
 
   // --- jellyfish ---------------------------------------------------------------------------------------------------
@@ -216,14 +226,11 @@ export function sunkenLife({ scene, track, index, rand, density, ground, abyss, 
   for (const s of [0, 1]) { const c = mesh(ring, beamMat(0.5, 0xffdc9a), 0, 0, 0, s * Math.PI, lamp, false); c.scale.set(32, 32, 290); c.renderOrder = 4; }
   giant.add(lamp);
 
-  let last = 0;
   return {
     onLap({ reset }) { if (reset) { whale.d = 90; whale.on = false; } },
     // under the whale: in the tube while she is overhead
-    deed(c) { return whale.g && !c.air && Math.hypot(c.x - whale.x, c.z - whale.z) < 17 && Math.abs(track.deltaS(c.s, whale.s)) < 30 ? 'whale' : null; },
+    whale, deed(c) { return whale.g && !c.air && Math.hypot(c.x - whale.x, c.z - whale.z) < 17 && Math.abs(track.deltaS(c.s, whale.s)) < 30 ? 'whale' : null; },
     update(dt, time, focus) {
-      if (time < last) { whale.d = 90; whale.on = false; }
-      last = time;
       const F = focus || track.pointAt(0, 0, P);
       track.project(F.x, F.z, near.idx ?? -1, near);
       const s = near.s;

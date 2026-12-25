@@ -7,7 +7,7 @@ import { merge, instanced, colored } from '../scenery.js';
 import { textTexture, radialTexture } from '../textures.js';
 import { SEA, glow, glassMaterial, sweep, tubeSection, TUBE, TROUGH, A0, A1, archGeo, floodRibbon, jets } from './sunkenSea.js';
 
-const AQUA = new THREE.Color(0x7affea).multiplyScalar(1.5), AMBER = new THREE.Color(0xffa21a).multiplyScalar(2.4), RED = new THREE.Color(0xff2414).multiplyScalar(3.4);
+const AQUA = new THREE.Color(0x7affea).multiplyScalar(1.5), AMBER = new THREE.Color(0xffa21a).multiplyScalar(2.4), RED = new THREE.Color(0xff0a06).multiplyScalar(2.7);
 
 export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, rand, density, ground, spray, grand, mesh, onRoad }) {
   const hw = track.halfWidth, P = {}, calm = glow(0x7affea, 1.5); // the north tube's own lights
@@ -85,7 +85,7 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
   const beat = new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,255,255,0.5)', 'rgba(255,255,255,0)'), color: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   if (south) {
     const list = [];
-    for (let s = south.a - 40; s < south.b + 30; s += 26) if (!inGap(s) && !(late && late.near(s, 2))) { track.pointAt(s, 0, P); list.push({ x: P.x, y: P.y + 0.09, z: P.z }); }
+    for (let s = south.a - 40; s < south.b + 30; s += 26) if (!inGap(s) && !(late && late.near(s, 34))) { track.pointAt(s, 0, P); list.push({ x: P.x, y: P.y + 0.09, z: P.z }); }
     const m = instanced(new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), beat, list, { cast: false });
     m.renderOrder = 3;
     scene.add(m);
