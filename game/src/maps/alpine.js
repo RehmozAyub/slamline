@@ -2,15 +2,17 @@
 // The road takes a ski jump over a ravine, runs through an avalanche gallery under the high
 // peaks and corkscrews on a stone viaduct across a valley fed by a waterfall. Cloud banks
 // cling to the mountainsides, a cable car climbs to the summit station and an eagle circles.
+// On the final lap the mountain comes down on the climb to the gallery: a slalom through the snow.
 import * as THREE from 'three';
 import { LAYOUTS } from './layouts.js';
-import { fbm, noise2, makeHeightFn, buildTerrain, terrainLocal, mountainRing } from '../terrain.js';
+import { fbm, noise2, makeHeightFn, buildTerrain, terrainLocal, terrainSampler, mountainRing } from '../terrain.js';
 import { rng, colored, merge, instanced, scatter } from '../scenery.js';
 import { waterMaterial } from '../water.js';
 import { radialTexture } from '../textures.js';
 import { addWorldDetail } from '../detail.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
 import { RoadHazards } from '../hazards.js';
+import { Mood, Puffs, ease } from './moodShift.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -169,6 +171,7 @@ export default {
   sun: { color: 0xfff1dc, intensity: 3.4 },
   hemi: { sky: 0xb8d4ff, ground: 0x4a5a3a, intensity: 1.0 },
   smoke: [0.9, 0.9, 0.92],
+  storm: { type: 'snow', count: 3600, wind: [-6, 2], color: 0xffffff }, // (only on the final lap)
   tunnels: { gallery: { slab: 0xb0aca2, roof: 0xf4f7fb } },
   trackStyle: {
     road: { base: '#3c3d42', line: '#f5c400', edge: '#f2f2f2', lanes: 2, roughness: 0.86, dash: false, cracks: 1.6, patches: 3, seed: 44 }, // old mountain road
@@ -570,11 +573,99 @@ export default {
     // signature spots: the steepest downhill run and the viaduct
     let dropI = 0;
     for (let i = 0; i < track.n; i++) if (track.grade[i] < track.grade[dropI]) dropI = i;
+    // --- the final lap: an avalanche over the climb between the ski jump and the gallery ----
+    // It leaves the road white and slippery, with three heaps to steer round (left, right, left) and slalom gates
+    const mood = new Mood({
+      sky: { top: 0x7488a2, horizon: 0xdbe4ee, bottom: 0xb4c0cc, sunColor: 0xe6ecf4, cloudColor: 0xb9c4d2, clouds: 1, glow: 0.15, sunIntensity: 0.6 },
+      fog: { color: 0xc6d2e0, density: 0.0017 }, sun: { color: 0xe4ecf8, k: 0.38 }, hemi: { sky: 0xd2deee, ground: 0x8a929c, k: 1.15 }, env: 0.8,
+    }, 7);
+    const slide = { a: 690, b: 1064, t: -1, down: false };
+    const snowed = { a: slide.a + 8, b: slide.b - 6, grip: 0.72, drag: 0.03, spray: [0.95, 0.97, 1], on: false };
+    const heaps = [[738, -1], [886, 1], [1026, -1]]; // [s, side of the road it covers]
+    const slideMeshes = new THREE.Group();
+    const mid = track.pointAt((slide.a + slide.b) / 2, 0), hill = (sd) => heightAt(mid.x + mid.rx * sd * 110, mid.z + mid.rz * sd * 110);
+    const upSide = hill(1) > hill(-1) ? 1 : -1;
+    const powder = new Puffs(scene, 300, { color: 0xeaf0f8 });
+    {
+      const r2 = rng(505), ground = terrainSampler(terrain), P = {};
+      // white over the road, ragged at both ends, and up the slope it came down
+      const sheet = (lats, dy, alpha) => {
+        const pos = [], col = [], idx = [], C = lats.length;
+        let n = 0;
+        for (let s = slide.a; s <= slide.b; s += 4, n++) {
+          lats.forEach((lat) => {
+            track.pointAt(s, lat, P);
+            pos.push(P.x, dy(P, lat), P.z);
+            const v = 0.93 + 0.07 * noise2(s * 0.15, lat * 0.3);
+            col.push(v, v, 1, alpha(s, lat));
+          });
+          if (n) for (let k = 0; k < C - 1; k++) { const a = (n - 1) * C + k, b = a + 1, c = a + C, d = c + 1; idx.push(a, b, c, b, d, c); }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+        m.receiveShadow = true;
+        m.renderOrder = 1;
+        slideMeshes.add(m);
+      };
+      const ends = (s, ragged) => smooth(slide.a, slide.a + 26, s + ragged) * smooth(slide.b, slide.b - 20, s - ragged);
+      const across = (from, to, n) => Array.from({ length: n + 1 }, (_, k) => from + ((to - from) * k) / n);
+      // (two tracks worn through to the asphalt by the cars before)
+      sheet(across(-hw - 2.2, hw + 2.2, 16), (p) => p.y + 0.05, (s, lat) => ends(s, (noise2(lat * 0.6, 3) - 0.5) * 26) * (0.97 - 0.3 * Math.exp(-((Math.abs(lat + Math.sin(s * 0.02) * 2) - 1.6) ** 2) * 2.5) * noise2(s * 0.12, 9)));
+      sheet(across(upSide * (hw + 2.2), upSide * 190, 26), (p) => Math.max(ground(p.x, p.z) ?? p.y, p.y - 1.2) + 0.45, (s, lat) => ends(s, (noise2(lat * 0.05, 7) - 0.5) * 90) * smooth(190, 150, Math.abs(lat)) * smooth(0.2, 0.42, noise2(s * 0.03, lat * 0.02) + 0.2));
+      sheet(across(-upSide * (hw + 2.2), -upSide * 48, 8), (p) => (ground(p.x, p.z) ?? p.y) + 0.45, (s, lat) => ends(s, (noise2(lat * 0.1, 5) - 0.5) * 60) * smooth(48, 24, Math.abs(lat)));
+      // the heaps: lumps piled up from the barrier to just past the middle, broken pines stuck in them
+      const lumps = [], logs = [], gate = [[], []], shades = [0xb4c6dc, 0xd4e0ee, 0x9fb2ca, 0x8c8a88];
+      for (const [s, sd] of heaps) {
+        for (let k = 0; k < 40; k++) {
+          const f = r2(), lat = sd * (hw + 7 - f * (hw + 7.2)), r = 1 + r2() * 1.5 + (1 - f) * 1.5; // (from outside the barrier to the middle)
+          track.pointAt(s + (r2() - 0.5) * (15 - f * 5), lat, P);
+          lumps.push({ x: P.x, y: P.y + r * 0.1 - (Math.abs(lat) > hw + 2 ? 0.8 : 0), z: P.z, rx: r2() * 3, ry: r2() * 3, sx: r * 1.3, sy: r * 0.9, sz: r * 1.2, color: shades[Math.floor(r2() * 3.3)] });
+        }
+        for (let k = 0; k < 6; k++) { track.pointAt(s - 4 + (r2() - 0.5) * 9, sd * (2 + r2() * 9), P); logs.push({ x: P.x, y: P.y + 0.4, z: P.z, rx: (r2() - 0.5) * 2.2, ry: r2() * 6, rz: (r2() - 0.5) * 2.2, s: 0.45 + r2() * 0.3 }); }
+        for (const k of [0, 1]) { track.pointAt(s - 9, k ? -sd * (hw + 1.2) : sd * 1.6, P); gate[sd < 0 ? 0 : 1].push({ x: P.x, y: P.y, z: P.z, ry: P.heading + ((k ? sd : -sd) > 0 ? 0 : Math.PI) }); }
+      }
+      slideMeshes.add(instanced(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), lumps, { receive: true }));
+      slideMeshes.add(instanced(pineGeometry(), pineMat, logs));
+      const gateGeo = merge([colored(new THREE.CylinderGeometry(0.1, 0.1, 5, 6).translate(0, 2.5, 0), 0xffffff), colored(new THREE.BoxGeometry(2, 1.7, 0.06).translate(1, 4, 0), 0xffffff)]);
+      gate.forEach((list, k) => slideMeshes.add(instanced(gateGeo, new THREE.MeshStandardMaterial({ vertexColors: true, color: k ? 0x2060ff : 0xff2030, emissive: k ? 0x0a2a90 : 0x90101a, roughness: 0.6 }), list, { cast: false })));
+      slideMeshes.visible = false;
+      scene.add(slideMeshes);
+    }
+    const flakes = Array.from({ length: powder.n }, () => [Math.random(), Math.random(), Math.random()]);
+    const roll = (t, time) => { // the cloud t seconds after it broke loose: down the slope, over the road, then hanging about
+      for (let i = 0; i < powder.n; i++) {
+        const [a, b, c] = flakes[i], run = ease(0.2 + b * 1.2, 5.5 + b * 1.6, t), s = slide.a + 10 + a * (slide.b - slide.a - 20);
+        const p = track.pointAt(s, upSide * (175 - run * (170 + c * 40)), v3), lift = ease(9.5, 5.5, t);
+        const y = t < 0.2 ? 0 : Math.max(p.y, groundAt(p.x, p.z));
+        powder.put(i, p.x + Math.sin(time * 0.6 + a * 40) * 2, y + 1.5 + c * (6 + 12 * run * (1 - run) * 4), p.z, 9 + 13 * c + run * 6, (0.035 + 0.5 * lift) * ease(0, 0.8, t), 0.82 + 0.18 * c);
+      }
+      powder.done();
+    };
+    const groundAt = (() => { const g = terrainSampler(terrain); return (x, z) => g(x, z) ?? -99; })();
+
     const v3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
     return {
       landmark: { s: [dropI * track.step, ...landmarkS], range: 60 },
       obstacles: hazards.list,
       onWreck,
+      zones: [snowed],
+      onLap({ final, reset, world }) {
+        mood.set(world, final, reset);
+        if (reset) {
+          hazards.clear();
+          world.setWeather(0);
+          slide.t = -1; slide.down = snowed.on = slideMeshes.visible = powder.visible = false;
+        }
+        if (!final) return null;
+        slide.t = 0;
+        if (avalanche) avalanche.want = true; // (the gallery's own comes down with it)
+        if (world.rumble) world.rumble(1);
+        return { title: 'AVALANCHE', sub: 'THE CLIMB IS A SLALOM NOW' };
+      },
       update(dt, time) {
         for (const m of animated) m.uniforms.uTime.value = time;
         for (const b of balloons) {
@@ -598,6 +689,18 @@ export default {
         eagle.rotation.set(0, -ea, 0.35);
         eagle.scale.set(2.2, 2.2 * (0.3 + 0.7 * Math.max(0, Math.sin(time * 2.2)) * smooth(0.6, 1, Math.sin(time * 0.25))), 2.2);
         hazards.update(dt);
+        mood.update(dt);
+        if (slide.t >= 0) {
+          slide.t += dt;
+          if (mood.world.weather.amount < 1) mood.world.setWeather(ease(1.5, 6, slide.t));
+          powder.visible = true;
+          roll(slide.t, time);
+          if (!slide.down && slide.t > 4) { // it has reached the road
+            slide.down = snowed.on = slideMeshes.visible = true;
+            for (const [s, sd] of heaps) for (const [k, lat] of [7.4, 4.8, 2.2, 0.2].entries()) { const h = hazards.spawn('snow', s + (k % 2 ? 1.5 : -1.5), sd * lat); h.r = k > 2 ? 1.9 : 2.5; h.life = Infinity; }
+            if (mood.world.rumble) mood.world.rumble(0.8);
+          }
+        }
         if (avalanche) {
           // 9 s of snow pouring down: after a wreck nearby, or every 70 s anyway
           const A = avalanche;
@@ -606,7 +709,7 @@ export default {
           const ph = (time - A.t0) / 9;
           if (!A.spilled && ph > 0.55) {
             A.spilled = true;
-            for (let k = 0; k < 3; k++) hazards.spawn('snow', gal.b + 8 + k * 13 + rand() * 6, (rand() - 0.5) * 2 * (hw - 2.5));
+            if (!hazards.near(gal.b + 24, 40)) for (let k = 0; k < 3; k++) hazards.spawn('snow', gal.b + 8 + k * 13 + rand() * 6, (rand() - 0.5) * 2 * (hw - 2.5));
           }
           A.pts.visible = ph >= 0 && ph < 1;
           if (A.pts.visible) {

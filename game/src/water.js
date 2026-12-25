@@ -41,6 +41,7 @@ export function waterMaterial({
       uSpec: { value: spec },
       uRipple: { value: ripple },
       uRain: { value: rain },
+      uLift: { value: 0 }, // how far the water has risen above the level the shore map was made for (m)
       uShore: { value: shore ? shore.map : null },
       uShoreBox: { value: shore ? new THREE.Vector4(shore.box[0], shore.box[1], 1 / shore.box[2], 1 / shore.box[3]) : new THREE.Vector4() },
       uLagoon: { value: new THREE.Color(lagoon) },
@@ -59,7 +60,7 @@ export function waterMaterial({
     `,
     fragmentShader: /* glsl */ `
       #include <fog_pars_fragment>
-      uniform float uTime, uSpec, uRipple, uRain;
+      uniform float uTime, uSpec, uRipple, uRain, uLift;
       uniform vec3 uSunDir, uDeep, uShallow, uSkyTop, uSkyHorizon, uSunColor, uLagoon, uFoam;
       uniform sampler2D uShore;
       uniform vec4 uShoreBox;
@@ -100,7 +101,7 @@ export function waterMaterial({
           // depth of the water here, from the baked ground height (deep outside the map)
           vec2 suv = (p - uShoreBox.xy) * uShoreBox.zw;
           float depth = 8.0;
-          if (suv.x > 0.0 && suv.x < 1.0 && suv.y > 0.0 && suv.y < 1.0) depth = 8.0 - texture2D(uShore, suv).r * 16.0;
+          if (suv.x > 0.0 && suv.x < 1.0 && suv.y > 0.0 && suv.y < 1.0) depth = 8.0 - texture2D(uShore, suv).r * 16.0 + uLift;
           water = mix(water, uLagoon, smoothstep(6.0, 0.5, depth) * 0.8);
         #endif
         vec3 col = mix(water, sky, fres);

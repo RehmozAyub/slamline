@@ -133,8 +133,10 @@ class Game {
     await painted();
     this.world = world;
     if (world.weather) world.weather.onThunder = (v) => this.audio.thunder(Math.max(0.3, v));
+    world.rumble = (v) => this.audio.thunder(v);
     const w = MAPS[i].weather;
     this.audio.setAmbience(w ? (w.type === 'rain' ? 'rain' : 'wind') : null);
+    if (MAPS[i].storm) world.onWeather = (on) => this.audio.setAmbience(on ? MAPS[i].storm.type === 'rain' ? 'rain' : 'wind' : null);
     this.renderer.setScene(world.scene, this.sceneLook(MAPS[i]));
     for (const m of this.minimaps) m.setTrack(world.track, MAPS[i].trackStyle.accent);
     this.buildShowroom();
