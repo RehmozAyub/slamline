@@ -552,7 +552,7 @@ export class RaceSession {
       }
       if (v.air && !H.wasAir) {
         const j = jumpAt(this.jumps, s, 20);
-        if (j && j.spec.sign === 'SKI JUMP' && !(this.time < H.cheerAt + 4)) { audio.cheer(0.9); H.cheerAt = this.time; }
+        if (j && (j.spec.cheer || j.spec.sign === 'SKI JUMP') && !(this.time < H.cheerAt + 4)) { audio.cheer(0.9); H.cheerAt = this.time; }
       }
       H.wasAir = !!v.air;
     }
