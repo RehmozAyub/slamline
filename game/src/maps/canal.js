@@ -13,6 +13,7 @@ import { waterMaterial } from '../water.js';
 import { windowTextures, radialTexture } from '../textures.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
 import { Mood } from '../finale.js';
+import { every } from '../mapSounds.js';
 import { fireworks } from './mirageLife.js';
 
 const BRICK = [0x5a2e22, 0x7a3424, 0x3a2a24, 0x2c3a30, 0xd8ccb0, 0x46505a, 0x8a5a2a, 0x6a2a2a, 0xe8e0cc, 0x24282e];
@@ -503,7 +504,8 @@ export default {
     scene.add(lanterns);
     const works = fireworks(Array.from({ length: 18 }, (_, k) => { const a = rand() * 6.28, r = 60 + rand() * 230; return [Math.cos(a) * r * 1.3, 0, 40 + Math.sin(a) * r, 95 + rand() * 80 + (k % 3) * 20]; }), rand);
     scene.add(works.pts);
-    const wu = water.uniforms, F = { on: false, t: 0 };
+    const wu = water.uniforms, F = { on: false, t: 0 }, dings = every(3.4), toot = every(1), noise = (name, o) => { if (mood.world?.sound) mood.world.sound(name, o); };
+    let hooted = -99;
     const mood = new Mood({
       top: 0x0a1238, horizon: 0x5a5690, bottom: 0x1c2036, cloudColor: 0x4a4478, clouds: 0.5, stars: 1.1, sunIntensity: 0.5, glow: 0.3, fog: 0x34385a, density: 0.002,
       sun: 0xff9a60, hemiSky: 0x6a7ee0, hemiGround: 0x4a3440, sunK: 0.25, hemiK: 0.8, envK: 0.55,
@@ -531,8 +533,10 @@ export default {
         const b = bridges.find((q) => q.j === j);
         if (b) { b.up.visible = on; b.down.visible = !on; }
         if (j.deck) j.deck.visible = !on;
+        const p = track.pointAt(j.sLip, 0);
+        noise('creak', { ...p, vol: 1.4, far: 0.15 }); noise('thud', { ...p, vol: on ? 0.8 : 1.3, far: 0.15 });
       },
-      update(dt, time) {
+      update(dt, time, camera, focus) {
         water.uniforms.uTime.value = time;
         mood.update(dt);
         houseMat.emissiveIntensity = mood.k * 1.5;
@@ -547,10 +551,17 @@ export default {
             a[o + 12] = l.x + Math.sin(time * 0.3 + l.ph) * 2 + y * 0.1; a[o + 13] = y; a[o + 14] = l.z + Math.cos(time * 0.26 + l.ph) * 2;
           }
           lanterns.instanceMatrix.needsUpdate = true;
-          works.mat.uniforms.uT.value = F.t < 2 ? 0 : (F.t - 2) % works.length;
+          const was = works.mat.uniforms.uT.value, now = works.mat.uniforms.uT.value = F.t < 2 ? 0 : (F.t - 2) % works.length;
+          for (const b of works.bursts) if (was < b.t && now >= b.t) noise('firework', b);
           works.mat.uniforms.uPx.value = innerHeight * 0.9;
         }
         for (const m of mills) m.userData.hub.rotation.z = time * 0.6;
+        if (dings(time)) for (const b of bridges) if (b.j.on) noise('crossing', { ...track.pointAt(b.j.sLip, 0), vol: 0.8 }); // (a raised bridge)
+        if (time < hooted) hooted = -99; // a new race
+        if (focus && toot(time) && time - hooted > 20) { // a barge says hello
+          const b = barges.find((q) => Math.hypot(q.m.position.x - focus.x, q.m.position.z - focus.z) < 110);
+          if (b) { hooted = time; noise('horn', { follow: b.m.position, vol: 0.5, pitch: 1.7 }); }
+        }
         for (const b of bridges) {
           b.k = Math.max(0, Math.min(1, b.k + (b.j.on ? dt : -dt) / 3));
           b.rig.rotation.x = -b.tilt * b.k * b.k * (3 - 2 * b.k);

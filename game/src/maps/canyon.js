@@ -13,6 +13,7 @@ import { radialTexture } from '../textures.js';
 import { Train } from '../train.js';
 import { RoadHazards } from '../hazards.js';
 import { Mood, Puffs, ease } from './moodShift.js';
+import { every } from '../mapSounds.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const BANDS = [0xb4532e, 0xc86a3a, 0x9a4428, 0xd88a52, 0xa84a2c, 0xe0a070].map((h) => new THREE.Color(h));
@@ -707,6 +708,9 @@ export default {
     // the wall-ride and land on the road ahead of them (now and then, not every lap)
     const hazards = new RoadHazards(scene, track), slot = banks[0] || null, rq = {};
     const fall = { last: -99, at: slot ? track.wrapS(slot.s0 - 18) : 0 };
+    const wail = every(4.2), dings = every(2.3), noise = (name, o) => { if (mood.world?.sound) mood.world.sound(name, o); };
+    let coming = false; // a train, at the crossing
+    hazards.onLand = (h) => noise('thud', h);
     return {
       landmark: { s: [track.length * 0.35], range: 70 }, // the water tower
       trains: trainEntry ? [trainEntry] : [],
@@ -727,15 +731,20 @@ export default {
         whole.visible = !on; holed.visible = pitShow.visible = on;
         sunk = on ? 0 : -1;
         if (on && mood.world && mood.world.rumble) mood.world.rumble(1);
+        if (on) { noise('crack', { x: pit.x, y: pit.y, z: pit.z, vol: 1.4, pitch: 0.6, far: 0.2 }); noise('burst', { x: pit.x, y: pit.y, z: pit.z, pitch: 0.6, far: 0.2 }); }
       },
       update(dt, time, camera, focus) {
         mood.update(dt);
         if (pit) {
           if (blast < 0) wheel.rotation.z = time * 0.9;
           else {
+            const was = blast, down = sunk;
             blast += dt;
             smoke.visible = fire.visible = true;
             if (sunk >= 0) { sunk += dt; if (sunk < 4) topple(sunk); }
+            for (let k = 0; k < 4; k++) if (was <= k * 0.5 && blast > k * 0.5) { const [x, z] = pit.world(-34 + (k - 1.5) * 9, 0); noise('explosion', { x, y: pit.y, z, vol: 1.2, pitch: 0.8 + k * 0.1, far: 0.3 }); }
+            if (down < 3.2 && sunk >= 3.2) for (const n of ['thud', 'clatter']) noise(n, { ...towerAt, vol: 1.4, pitch: 0.7, far: 0.2 });
+            if (blast > 2 && wail(time)) noise('siren', { ...towerAt, vol: 0.9 });
             siren.color.setRGB(Math.sin(time * 10) > 0 ? 9 : 0.4, 0.15, 0.05);
             smokes(time);
           }
@@ -754,6 +763,7 @@ export default {
               const sv = fall.at + k * 11 + (rand() - 0.5) * 4, lat = lane + (rand() - 0.5) * 1.2;
               const top = track.pointAt(track.wrapS(sv), slot.side * (hw + 6));
               hazards.spawn('rock', sv, lat, { x: top.x, y: top.y + 38, z: top.z });
+              noise('crack', { x: top.x, y: top.y + 38, z: top.z, pitch: 0.6, vol: 1.5 });
             });
           }
         }
@@ -768,6 +778,9 @@ export default {
           // lights flash and the gates come down while a train is near the crossing
           tr.crossing(trainEntry.tc, trainEntry.w, fc, 8);
           const warn = fc.now || fc.tIn < 6;
+          if (warn && !coming) noise('whistle', { follow: trainMeshes[0].position });
+          if (warn && dings(time)) noise('crossing', track.pointAt(trainEntry.s, 0));
+          coming = warn;
           const blink = Math.floor(time * 2.5) % 2;
           for (const l of lamps) l.mesh.material = warn && blink === l.phase ? lampOn : lampOff;
           for (const arm of gateArms) arm.rotation.x += ((warn ? 0 : -Math.PI / 2.2) - arm.rotation.x) * Math.min(1, dt * 3);

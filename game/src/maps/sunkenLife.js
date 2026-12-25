@@ -226,8 +226,10 @@ export function sunkenLife({ scene, track, index, rand, density, ground, abyss, 
   for (const s of [0, 1]) { const c = mesh(ring, beamMat(0.5, 0xffdc9a), 0, 0, 0, s * Math.PI, lamp, false); c.scale.set(32, 32, 290); c.renderOrder = 4; }
   giant.add(lamp);
 
+  let world = null, stroke = 0;
+  const belfry = bell ? bell.g.getWorldPosition(new THREE.Vector3()) : null;
   return {
-    onLap({ reset }) { if (reset) { whale.d = 90; whale.on = false; } },
+    onLap({ reset, world: w }) { world = w; if (reset) { whale.d = 90; whale.on = false; } },
     // under the whale: in the tube while she is overhead
     whale, deed(c) { return whale.g && !c.air && Math.hypot(c.x - whale.x, c.z - whale.z) < 17 && Math.abs(track.deltaS(c.s, whale.s)) < 30 ? 'whale' : null; },
     update(dt, time, focus) {
@@ -238,8 +240,9 @@ export function sunkenLife({ scene, track, index, rand, density, ground, abyss, 
       if (whale.g) {
         // waits off to one side; as the race turns in she sets out, and whoever keeps the pace up meets her
         const ahead = track.deltaS(s, whale.s);
-        if (focus && !whale.on && ahead > 0 && ahead < 430 && whale.d < 130) { whale.on = true; whale.v = (whale.d - 4) / 5.6; }
+        if (focus && !whale.on && ahead > 0 && ahead < 430 && whale.d < 130) { whale.on = true; whale.v = (whale.d - 4) / 5.6; world?.sound?.('whale', { follow: whale.g[0].position, vol: 1.3 }); }
         const sp = whale.on ? whale.v : 1 + 15 * smooth(74, 120, whale.d);
+        if (whale.on && whale.d > -4 && whale.d - sp * dt <= -4) world?.sound?.('whale', { follow: whale.g[1].position, pitch: 1.7, vol: 0.8 }); // (the calf answers)
         whale.d -= sp * dt;
         if (whale.on && whale.d < -24) whale.on = false;
         if (whale.d < -30) whale.d += whale.len;
@@ -291,6 +294,9 @@ export function sunkenLife({ scene, track, index, rand, density, ground, abyss, 
         const d = track.deltaS(s, bell.s), near_ = focus && d < 190 && d > -150 ? 1 : 0.12;
         bell.swing += (near_ - bell.swing) * Math.min(1, dt * 0.9);
         bell.g.rotation.x = Math.sin(time * 2.6) * 0.85 * bell.swing;
+        const n = Math.floor((time * 2.6) / 6.283 - 0.25); // (a stroke each time it is right over to one side)
+        if (n !== stroke && bell.swing > 0.3) world?.sound?.('bell', { x: belfry.x, y: belfry.y, z: belfry.z, pitch: 0.62 });
+        stroke = n;
       }
       if (kraken) { // follows the race with its eyes; they narrow and flare as it goes by
         const G = kraken.g, dx = F.x - G.position.x, dz = F.z - G.position.z, h = G.rotation.y, far = Math.hypot(dx, dz), c = Math.cos(h), n = Math.sin(h);

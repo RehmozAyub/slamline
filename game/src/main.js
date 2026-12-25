@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Renderer } from './renderer.js';
 import { Input, keyPlayer } from './input.js';
 import { AudioEngine } from './audio.js';
+import { MapSounds } from './mapSounds.js';
 import { UI, trackShape } from './ui.js';
 import { PickWheel } from './pickWheel.js';
 import { Minimap } from './minimap.js';
@@ -91,6 +92,7 @@ class Game {
       this.input.touch = this.touch;
     }
     this.audio = new AudioEngine();
+    this.mapSounds = new MapSounds(this);
     this.audio.setVolumes(this.settings.master, this.settings.music);
     this.rigs = this.renderer.cameras.map((c) => new CameraRig(c));
     this.rig = this.rigs[0];
@@ -140,6 +142,7 @@ class Game {
     this.world = world;
     if (world.weather) world.weather.onThunder = (v) => this.audio.thunder(Math.max(0.3, v));
     world.rumble = (v) => this.audio.thunder(v);
+    world.sound = (name, at) => this.mapSounds.play(name, at);
     const w = MAPS[i].weather;
     this.audio.setAmbience(w ? (w.type === 'rain' ? 'rain' : 'wind') : null);
     if (MAPS[i].storm) world.onWeather = (on) => this.audio.setAmbience(on ? MAPS[i].storm.type === 'rain' ? 'rain' : 'wind' : null);
@@ -860,6 +863,7 @@ class Game {
       const fx = this.renderer.fx;
       fx.blur = 0; fx.lines = 0; fx.ca = 0; fx.boost = 0; fx.flash = 0; fx.slowmo = 0;
     }
+    this.mapSounds.frame();
     this.onlineFlow.frame();
     this.career.frame(realDt);
     if (this.touch) {

@@ -10,6 +10,7 @@ import { rng, colored, merge, instanced, scatter } from '../scenery.js';
 import { radialTexture } from '../textures.js';
 import { waterMaterial } from '../water.js';
 import { Mood, Puffs, ease } from './moodShift.js';
+import { every } from '../mapSounds.js';
 
 const LAKE_Y = 8;
 
@@ -499,13 +500,15 @@ export default {
     let burst = -1; // seconds since the ice broke
     const breakUp = (on) => { for (const m of broken) m.visible = on; for (const m of unbroken) m.visible = !on; };
     if (lead) breakUp(false);
-    const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), CP = {};
+    const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), CP = {}, groan = every(3.6);
+    const breaking = (name, vol, pitch, lat = 0, far = 0) => { if (lead && mood.world?.sound) mood.world.sound(name, { ...track.pointAt(track.wrapS(lead.sLip + lead.gap / 2), lat), vol, pitch, far }); };
     return {
       onLap({ final, reset, world }) {
         mood.set(world, final, reset);
         if (reset) { world.setWeather(1); burst = -1; crackle.visible = false; }
         if (!final) return null;
         if (world.rumble) world.rumble(0.7);
+        breaking('crack', 1.2, 0.6, 0, 0.3);
         return { title: 'THE ICE IS BREAKING', sub: 'NICE VIEW, THOUGH' };
       },
       onDrop(j, on) {
@@ -513,6 +516,7 @@ export default {
         burst = on ? 0 : -1;
         crackle.visible = on;
         if (on && mood.world && mood.world.rumble) mood.world.rumble(0.9);
+        if (on) { breaking('crack', 1.5, 0.8, 0, 0.3); breaking('splash', 1.5, 0.7, 0, 0.2); }
       },
       landmark: { s: [lakeS, ...(tarn ? [(tarn.a + tarn.b) / 2] : [])], range: 80 },
       update(dt, time) {
@@ -520,6 +524,7 @@ export default {
         mood.update(dt);
         aurora.uniforms.uPower.value = 1 + mood.k * 1.5;
         for (const m of curtains) m.position.y = -190 * mood.k;
+        if (mood.on && groan(time)) breaking('crack', 0.8, 0.45 + 0.5 * Math.random(), (Math.random() - 0.5) * 120); // (it goes on splitting)
         if (mood.on && mood.world.weather.amount > 0.13) mood.world.setWeather(1 - 0.88 * mood.k);
         if (floes && broken[0].visible) {
           floes.at.forEach((f, i) => {
