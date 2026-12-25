@@ -15,7 +15,7 @@ platform on the dashboard).
 |---|---|
 | Title | SLAMLINE |
 | Project URL | `slamline` |
-| Short description or tagline | Arcade takedown racing in your browser: boost, wreck your rivals, eleven wild tracks. |
+| Short description or tagline | Arcade takedown racing in your browser: boost, wreck your rivals, sixteen wild tracks. |
 | Classification | Games |
 | Kind of project | **HTML** |
 | Release status | Released (or In development, if you'd rather) |
@@ -86,7 +86,7 @@ an update (UPDATE NOW opens this page), so keep pushing it with `--userversion`.
 > **SLAMLINE** is arcade takedown racing: floor it, fill your boost by drifting, near misses and
 > slipstreams, then slam your rivals into the walls.
 >
-> **Eleven tracks, each with its own trick:** a car-park spiral with a roof jump in Neon City, a ski
+> **Sixteen tracks, each with its own trick:** a car-park spiral with a roof jump in Neon City, a ski
 > jump over a ravine on Alpine Pass, a frozen lake where your tyres barely grip, a jet taking off
 > beside you at Skyport, a loop-the-loop inside a live volcano, and a low-gravity gap above a ringed
 > gas giant.
@@ -95,7 +95,7 @@ an update (UPDATE NOW opens this page), so keep pushing it with `--userversion`.
 > - Loops, corkscrews, wall-rides, jumps and secret shortcuts behind smashable fences
 > - Power-ups: Shockwave, Ricochet, Lightning Strike and Oil Slick
 > - Rivals who remember: whoever wrecks you is your RIVAL, so take them out for PAYBACK
-> - 8 cars, earned paints and three stars to win on every track
+> - 8 cars, each with an ability of its own; six stars on every track, achievements, and paints, flames, wheels and horns to earn
 > - **2-player split screen** on one keyboard or two gamepads
 > - **Online rooms** for up to 8 players, with a 6-character code and no account
 > - Plays on phones and tablets too, in the browser or as an Android app, with touch or tilt steering
