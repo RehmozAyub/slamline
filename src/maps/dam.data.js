@@ -34,7 +34,7 @@ export const riverZ = curve([[-600, 0], [-420, 6], [-230, -14], [-60, 34], [120,
 export const LEVEL = [
   curve([[-620, -3.6], [400, -5], [1500, -6]]),
   curve([[-620, 4.6], [-300, 4.3], [-100, 3.9], [60, 3.66], [180, 3.6], [600, 2.4], [1500, 0.5]]),
-  curve([[-620, 5.4], [-560, 5], [-430, 5.6], [-330, 5.85], [-200, 5.35], [-60, 4.7], [60, 4.05], [180, 3.95], [600, 3.4], [1500, 1.5]]),
+  curve([[-620, 5.4], [-560, 5], [-430, 5.6], [-330, 5.85], [-200, 5.35], [-60, 4.7], [60, 4.05], [180, 3.95], [600, 3.9], [1500, 2.4]]),
 ];
 
 // --- the layout ---------------------------------------------------------------------------------
@@ -82,13 +82,16 @@ export default {
   layout: {
     width: 20, points: layoutPoints(),
     // the bridge at the foot of the dam (torn away by the flood), the wall-ride along the dam's foot, the
-    // turbine hall, the avalanche gallery high on the slope, the crest (it bursts), the corkscrew round the penstock; the dry riverbed sinks
+    // turbine hall, the avalanche gallery high on the slope, the crest (it bursts where the road from
+    // the town runs straight at it), the corkscrew round the penstock; the dry riverbed sinks
     features: [
       { type: 'jump', at: d(DAM.footX, -DAM.gap / 2), gap: DAM.gap, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, bridge: 14, fromLap: 'final' },
       { type: 'bank', from: d(DAM.footX, 62), to: d(-474, 151.5), side: 1, angle: 1.35, look: { wall: 0xa8a69c, back: 0x8c8a82, glow: 0xffb030, strips: false } },
       { type: 'tunnel', from: d(-420, 151), to: d(-318, 148), style: 'turbines' },
       { type: 'tunnel', from: d(-135, 341.5), to: d(-262, 324.5), style: 'gallery', side: -1 },
-      { type: 'jump', at: d(-688.4, 26), gap: DAM.gap, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, bridge: 330, fromLap: 'final' },
+      { type: 'tunnel', from: d(-428, 311.6), to: d(-498, 308.6), style: 'spur' },
+      { type: 'bridge', from: d(-600, 258), to: d(-598, -254) },
+      { type: 'jump', at: d(-676.1, -107), gap: DAM.gap, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, bridge: 14, fromLap: 'final' },
       { type: 'corkscrew', from: d(-440, -314), to: d(-330, -322), radius: 11 },
       { type: 'dip', at: d(-134, 165), depth: 5.4 },
     ],

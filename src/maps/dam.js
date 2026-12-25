@@ -14,15 +14,19 @@ import { markText } from '../textures.js';
 import { addWorldDetail } from '../detail.js';
 import { waterMaterial } from '../water.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
-import { smooth, level, surgeX, waveX, valleyWater, fallsMaterial, ribbon, jet, spray, breakable } from './damWater.js';
+import { damHills } from './damHills.js';
+import { smooth, level, surgeX, waveX, WAVE_SPEED, FROM, valleyWater, surf, newWaves, runWaves, fallsMaterial, ribbon, jet, spray, breakable } from './damWater.js';
 import { damTown, laneDist } from './damTown.js';
 import { damLife } from './damLife.js';
 
 // through the powerhouse: a tall tiled hall with room for a row of turbines on either side
 TUNNEL_STYLES.turbines = { profile: 'box', width: 17, height: 15, hull: 'slab', top: 25, inner: 'tiles', band: '#1c8f84', glow: 0xffffff, glowI: 0.5, gutter: null, lamps: 'strip', slab: 0xcfc6b2, shade: 0.5 };
 
+// through a shoulder of rock just below the crest
+TUNNEL_STYLES.spur = { profile: 'arch', width: 3, height: 10.5, jitter: 0.8, hull: 'mountain', hullH: 26, inner: 'concrete', gutter: null, lamps: 'warm', rock: [0x6a665e, 0x8f8a7c], shade: 0.7 };
+
 const TOP = DAM.crestY, LAKE_Y = 87.5, DRAINED = 74; // the lake's level, and after the breach
-const SILL = 40; // how far down the breach goes
+const SILL = 30; // how far down the breach goes
 const mix = (a, b, t) => a + (b - a) * t;
 
 // --- the ground -----------------------------------------------------------------------------------
@@ -56,9 +60,10 @@ function roadField(paths) {
   };
 }
 
-const FLOOR = curve([[-640, 5.2], [-480, 4.4], [-300, 3.3], [0, 2.9], [200, 2.2], [600, 0.8], [1500, -1]]);
+const FLOOR = curve([[-640, 5.2], [-480, 4.4], [-300, 3.3], [-60, 2.6], [20, 1.9], [200, 1.4], [600, 0.6], [1500, -1]]);
 const SLOPE = curve([[-430, 0.5], [-200, 0.34], [0, 0.2], [200, 0.12], [500, 0.22], [900, 0.4]]);
 const FOOT = curve([[-1200, 330], [-760, 128], [-560, 128], [-420, 168], [230, 170], [420, 240], [1500, 420]]); // where the slopes begin (m from the middle)
+const MOAT = curve([[-135, -598], [-84, -605], [0, -607]]); // x at z
 // the river's old arm, dry on lap 1: the shortcut runs through it
 const ARM = [[-244, -20], [-214, 96], [-170, 150], [-120, 164], [-66, 156], [-34, 112], [-26, 40]];
 const armDist = (x, z) => {
@@ -71,7 +76,8 @@ const armDist = (x, z) => {
   return d;
 };
 function natural(x, z) {
-  const d = Math.abs(z), floor = FLOOR(x), gorge = smooth(-420, -560, x);
+  // (the lower town lies a storey below the main street)
+  const d = Math.abs(z), floor = FLOOR(x) - 2.6 * smooth(-90, -70, z) * (1 - smooth(-30, 20, z)) * smooth(-470, -430, x) * (1 - smooth(-90, -40, x)), gorge = smooth(-420, -560, x);
   const dd = Math.max(0, d - FOOT(x) - (noise2(x * 0.012, z > 0 ? 3.1 : 9.7) - 0.5) * 30 * (1 - gorge));
   let h = floor + (fbm(x * 0.02, z * 0.02, 3) - 0.5) * 1.2;
   h += mix(dd * SLOPE(x), Math.min(dd, 122) * 0.8 + Math.max(0, dd - 122) * 0.5, gorge);
@@ -115,7 +121,7 @@ export default {
   build({ scene, track, index, density, envScene, sunDir, shortcut, rails = [], jumps = [], banks = [], tunnels = [] }) {
     const rand = rng(4171), hw = track.halfWidth;
     const [bridge, crest] = jumps; // the river bridge at the dam's foot, the road over the crest
-    const sMid = track.wrapS(crest.sLip + crest.gap / 2);
+    const sMid = track.wrapS(crest.sLip + crest.gap / 2), sDam = track.project(DAM.midX, 0).s, B = track.deltaS(sDam, sMid); // the breach's middle; the dam's; from one to the other
     const bed = shortcut.nearestTo(-134, 165), high = shortcut.nearestTo(142, 300), farm = shortcut.nearestTo(146, -298);
 
     // --- terrain ----------------------------------------------------------------------------------
@@ -127,11 +133,14 @@ export default {
     const heightAt = (x, z) => {
       const q = field(x, z), e = q.e, y = q.y;
       let h = natural(x, z);
-      if (e < 80) h = mix(h, y - 1.35, 1 - smooth(12, 56, e));
+      // (a wide shoulder on the slopes; down in the valley the bank drops off just behind the barrier)
+      if (e < 80) { const k = smooth(7, 14, Math.abs(y - h)); h = mix(h, y - 1.35, 1 - smooth(mix(5, 12, k), mix(22, 56, k), e)); }
       // the river's bed: a stone basin under the dam, then gravel between green banks
       const dz = Math.abs(z - riverZ(x)), basin = smooth(-505, -530, x), w = mix(x > 380 ? 40 : 17, 24, basin);
       const cut = 1 - smooth(w - 4 * (1 - basin), w + mix(15, 3, basin), dz);
       if (cut > 0 && x > -664) h = Math.min(h, mix(h, -6.4 - 1.2 * (1 - (dz / (w + 15)) ** 2), cut));
+      // the ditch along the dam's toe, from under the breach to the river
+      if (x < -575 && x > -640 && z > -135 && z < 0) { const m = 1 - smooth(8, 17, Math.abs(x - MOAT(z))); h = Math.min(h, mix(h, 0.4, m * smooth(3, 9, e))); }
       const arm = armDist(x, z);
       if (arm < 44) h = Math.min(h, mix(h, -1.6 + noise2(x * 0.09, z * 0.09) * 1.1, (1 - smooth(20, 44, arm)) * smooth(-2, 9, e)));
       return h;
@@ -166,25 +175,26 @@ export default {
     scene.add(ring);
 
     // --- the dam ------------------------------------------------------------------------------------
-    // (u along the crest from its middle, a metres to the valley's side, y up)
-    const at = (u, a, y, o = []) => { const p = track.pointAt(sMid + u, a, P); o[0] = p.x; o[1] = y; o[2] = p.z; return o; }, P = {};
+    // (u along the crest from the dam's middle, a metres to the valley's side, y up)
+    const at = (u, a, y, o = []) => { const p = track.pointAt(track.wrapS(sDam + u), a, P); o[0] = p.x; o[1] = y; o[2] = p.z; return o; }, P = {};
     const face = (y) => { const h = TOP - y; return DAM.half + h * 0.1 + h * h * 0.0052; };
     const uvOf = (u, y) => [u / 60, y / 48];
     const concrete = () => addWorldDetail(new THREE.MeshStandardMaterial({ map: concreteTexture(rand), roughness: 0.9, side: THREE.DoubleSide }), { fine: [0.35, 0.3], macro: [0.018, 0.3], rough: 0.1, triplanar: true });
     const cMat = concrete(), pMat = cMat.clone();
     addWorldDetail(pMat, { fine: [0.35, 0.3], macro: [0.018, 0.3], rough: 0.1, triplanar: true });
     const mesh = (geo, mat, parent = scene, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m; };
-    // the part that bursts: 8 courses of blocks between ragged edges, everything beside and below stays
-    const COURSES = 8, COLS = 8, yOf = (r) => mix(TOP - 0.4, SILL, r / COURSES), jit = Array.from({ length: (COURSES + 1) * (COLS + 1) }, () => [rand() - 0.5, rand() - 0.5]);
-    const half = (r) => mix(DAM.gap / 2, 15, Math.pow(r / COURSES, 1.5));
+    // the part that bursts: 8 courses of blocks between ragged edges, wider under the road than at the
+    // top; everything beside and below stays
+    const COURSES = 8, COLS = 12, yOf = (r) => mix(TOP - 0.4, SILL, r / COURSES), jit = Array.from({ length: (COURSES + 1) * (COLS + 1) }, () => [rand() - 0.5, rand() - 0.5]);
+    const half = (r) => (r ? mix(41, 27, Math.pow(r / COURSES, 1.4)) : DAM.gap / 2);
     const knot = (r, c) => { // a corner of the blocks: [u, y]
       const [ju, jy] = jit[r * (COLS + 1) + c], w = half(r), f = (c / COLS) * 2 - 1, inner = c > 0 && c < COLS;
-      return [f * w + (r === 0 ? 0 : ju * (inner ? 3.4 : 4.2)), yOf(r) + (r === 0 || r === COURSES || !inner ? 0 : jy * 3)];
+      return [B + f * w + (r === 0 ? 0 : ju * (inner ? 3.4 : 4.2)), yOf(r) + (r === 0 || r === COURSES || !inner ? 0 : jy * 3)];
     };
     const body = { pos: [], uv: [], idx: [] };
     const quad = (a, b, c, d) => { const n = body.pos.length / 3; for (const [p, t] of [a, b, c, d]) { body.pos.push(...p); body.uv.push(...t); } body.idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
     const vtx = (u, a, y, alt = null) => [at(u, a, y), alt || uvOf(u, y)];
-    const END = 292, rows = [...Array.from({ length: COURSES + 1 }, (_, r) => yOf(r)), 28, 14, 2, -10], cuts = 24;
+    const END = 292, rows = [...Array.from({ length: COURSES + 1 }, (_, r) => yOf(r)), 20, 10, 0, -10], cuts = 24;
     for (let r = 0; r < rows.length - 1; r++) {
       const [y0, y1] = [rows[r], rows[r + 1]], notch = r < COURSES;
       for (const sd of [-1, 1]) {
@@ -207,26 +217,36 @@ export default {
     bg.computeVertexNormals();
     mesh(bg, cMat);
     // the blocks: outer and inner half of the wall each
-    const blocks = [], mid = track.pointAt(sMid, 0, {}), out = [mid.rx, mid.rz];
+    const blocks = [], mid = track.pointAt(sMid, 0, {}), out = [mid.rx, mid.rz], mid0 = track.pointAt(sDam, 0, {}), out0 = [mid0.rx, mid0.rz];
     for (let r = 0; r < COURSES; r++) for (let c = 0; c < COLS; c++) for (const outer of [1, 0]) {
       const q = [knot(r, c), knot(r, c + 1), knot(r + 1, c + 1), knot(r + 1, c)];
       const depth = ([, y], o) => (o === 2 ? face(y) : o === 1 ? mix(-DAM.half, face(y), 0.5) : -DAM.half);
       const corner = (o) => q.map((k) => { const p = at(k[0], depth(k, o), k[1]), t = uvOf(k[0] + (o === 2 ? 0 : o * 9), k[1]); return [...p, ...t]; });
-      const push = (outer ? 26 : 17) * (0.7 + rand() * 0.6), side = ((c + 0.5) / COLS - 0.5) * 12;
-      // the middle goes first, then the rest falls in after it; the crest goes with the road
-      blocks.push({ c: [...corner(outer ? 2 : 1), ...corner(outer ? 1 : 0)], late: r === 0 ? 0 : 0.05 + Math.abs(c - 3.5) * 0.05 + rand() * 0.1 + (outer ? 0 : 0.12), v: [out[0] * push + side * mid.tx, 2 + rand() * 9 - r * 0.6, out[1] * push + side * mid.tz], w: [(rand() - 0.5) * 3, (rand() - 0.5) * 2, (rand() - 0.5) * 3] });
+      const push = (outer ? 24 : 16) * (0.6 + rand() * 0.6), side = ((c + 0.5) / COLS - 0.5) * 16, rim = Math.min(c, COLS - 1 - c); // (blocks in from the edge)
+      // the middle goes first, then the rest falls in after it, the edges bit by bit for most of a minute; the crest goes with the road
+      blocks.push({ c: [...corner(outer ? 2 : 1), ...corner(outer ? 1 : 0)], late: r === 0 ? 0 : (rim > 1 ? 0.05 + Math.abs(c - 5.5) * 0.06 + rand() * 0.15 : rim ? 1.6 + rand() * 9 : 7 + rand() * 38) + (outer ? 0 : 0.12), v: [out[0] * push + side * mid.tx, 2 + rand() * 9 - r * 0.6, out[1] * push + side * mid.tz], w: [(rand() - 0.5) * 3, (rand() - 0.5) * 2, (rand() - 0.5) * 3] });
     }
     const plug = breakable(blocks, pMat, 'dam');
     scene.add(plug.mesh);
 
-    // the town's name in letters 15 m high, one half either side of where it will go
-    for (const [word, u0] of [['STILL', -128], ['WATER', 52]]) {
+    // two slabs of the wall's face beside the hole come away and lean out over it
+    const leaning = [-1, 1].map((sd) => {
+      const u0 = B + sd * 43, u1 = B + sd * 59, Y = [89, 78, 66, 54, 44], g = new THREE.Group(), foot = at((u0 + u1) / 2, face(44) - 0.6, 44), q = [];
+      const c = (u, y, d) => { const p = at(u, face(y) - d, y); return [p[0] - foot[0], p[1] - foot[1], p[2] - foot[2], ...uvOf(u, y)]; };
+      for (let k = 0; k < 4; k++) { const w = (y) => (rand() - 0.5) * 3 + (y > 60 ? 0 : sd * 2), a = w(Y[k]), b = w(Y[k + 1]); q.push({ c: [c(u0 + a, Y[k], 0.6), c(u1 + a, Y[k], 0.6), c(u1 + b, Y[k + 1], 0.6), c(u0 + b, Y[k + 1], 0.6), c(u0 + a, Y[k], 7), c(u1 + a, Y[k], 7), c(u1 + b, Y[k + 1], 7), c(u0 + b, Y[k + 1], 7)], v: [0, 0, 0], w: [0, 0, 0] }); }
+      g.add(breakable(q, cMat.clone(), 'lean').mesh); g.position.set(...foot); scene.add(g);
+      const m = track.pointAt(track.wrapS(sMid + sd * 51), 0, {});
+      return { g, axis: new THREE.Vector3(m.tx, 0, m.tz), a: sd < 0 ? 0.2 : 0.27, sd };
+    });
+
+    // the town's name in letters 15 m high beside where it will go
+    for (const [word, u0] of [['STILL', -104], ['WATER', -20]]) {
       const rowsL = [84, 79, 74, 69].map((y) => Array.from({ length: 13 }, (_, i) => at(u0 + (i / 12) * 76, face(y) + 0.25, y))), g = ribbon(rowsL), e = g.attributes.aEdge, t = g.attributes.uv;
       for (let i = 0; i < e.count; i++) t.setXY(i, e.getX(i), 1 - e.getY(i));
       const m = mesh(g, new THREE.MeshStandardMaterial({ map: markText(letters(word)), transparent: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }), scene, false);
       m.renderOrder = 1;
     }
-    const cracks = crackMesh(rand, (u, y) => at(u, face(y) + 0.14, y));
+    const cracks = crackMesh(rand, (u, y) => at(B + u, face(y) + 0.14, y));
     scene.add(cracks.mesh);
 
     // --- the lake -------------------------------------------------------------------------------------
@@ -235,9 +255,9 @@ export default {
     lakeMat.vertexShader = lakeMat.vertexShader.replace('void main() {', 'attribute float aNear; uniform float uDip;\nvoid main() {').replace('vec4 wp = modelMatrix * vec4(position, 1.0);', 'vec4 wp = modelMatrix * vec4(position, 1.0); wp.y -= aNear * uDip;');
     const lakePos = [], lakeNear = [], lakeIdx = [], LA = [-13.4, -20, -28, -38, -52, -75, -120, -200, -340, -560, -900], LU = 46;
     LA.forEach((a, i) => { for (let j = 0; j <= LU; j++) {
-      const f = (j / LU) * 2 - 1, u = Math.sign(f) * (Math.abs(f) * 60 + Math.pow(Math.abs(f), 2.2) * 250);
+      const f = (j / LU) * 2 - 1, u = B + Math.sign(f) * (Math.abs(f) * 60 + Math.pow(Math.abs(f), 2.2) * (f < 0 ? 390 : 130));
       const [x, , z] = at(u, a, 0);
-      lakePos.push(x, 0, z); lakeNear.push(Math.exp(-((u / 27) ** 2) - ((a + 13.4) / 30) ** 2));
+      lakePos.push(x, 0, z); lakeNear.push(Math.exp(-(((u - B) / 36) ** 2) - ((a + 13.4) / 30) ** 2));
       if (i && j) { const k = (i - 1) * (LU + 1) + j - 1, m = k + LU + 1; lakeIdx.push(k, m, k + 1, k + 1, m, m + 1); }
     } });
     const lg = new THREE.BufferGeometry();
@@ -255,43 +275,47 @@ export default {
       const h = ground(x, z), n = index.nearest(x, z, 1);
       return n.dist < hw + 2 && track.project(x, z, -1, probe) && Math.abs(probe.lateral) < hw + 2 ? Math.max(h, probe.y) : h;
     } });
-    scene.add(water.mesh);
-    const falls = { jets: fallsMaterial({ thick: 1, speed: 26 }), first: fallsMaterial({ thick: 0.6, speed: 20 }), brooks: fallsMaterial({ thick: 0.42, speed: 9 }), leaks: fallsMaterial({ thick: 0.5, speed: 24 }), breach: fallsMaterial({ thick: 1, mud: 0.55, speed: 34 }) };
+    const fronts = [surf(), surf(), surf()], waves = newWaves();
+    scene.add(water.mesh, ...fronts.map((f) => f.mesh));
+    const falls = { jets: fallsMaterial({ thick: 1, speed: 26 }), first: fallsMaterial({ thick: 0.6, speed: 20 }), brooks: fallsMaterial({ thick: 0.42, speed: 9 }), storm: fallsMaterial({ thick: 0.85, mud: 0.12, speed: 20 }), leaks: fallsMaterial({ thick: 0.5, speed: 24 }), breach: fallsMaterial({ thick: 1, mud: 0.24, speed: 34 }), rapids: fallsMaterial({ thick: 1, mud: 0.5, speed: 20 }) };
     const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; };
-    const nozzle = (u, y, v, floor, r0, r1, mat, up = 0) => { const p = at(u, face(y) - 0.5, y), q = track.pointAt(sMid + u, 0, {}); return add(jet(p, [q.rx * v, up, q.rz * v], floor, r0, r1), mat); };
+    const nozzle = (u, y, v, floor, r0, r1, mat, up = 0) => { const p = at(u, face(y) - 0.5, y), q = track.pointAt(track.wrapS(sDam + u), 0, {}); return add(jet(p, [q.rx * v, up, q.rz * v], floor, r0, r1), mat); };
     const SLUICES = [-32, -16, 0, 16, 32];
     for (const u of SLUICES) nozzle(u, 30, 19, 0, 2.6, 5.6, u ? falls.jets : falls.first, 2);
-    const leaks = [[-9, 71, 15], [3, 60, 18], [12, 66, 13], [-4, 50, 20], [16, 53, 15], [-15, 56, 14]].map(([u, y, v]) => nozzle(u, y, v, 2, 0.25, 1.5, falls.leaks));
-    // the breach: over the broken sill, down in one great curve and away under the bridge's gap
+    const leaks = [[-9, 71, 15], [3, 60, 18], [12, 66, 13], [-4, 50, 20], [16, 53, 15], [-15, 56, 14]].map(([u, y, v]) => nozzle(B + u * 1.4, y, v, 4, 0.25, 1.5, falls.leaks));
+    // the breach: over the broken sill, down the face in one great sheet, along the ditch and away under the bridge's gap
     const torrent = (lift, wide) => {
-      const line = [[-30, 72], [-18, 67], [-4, 61], [8, 56.5]];
-      for (let k = 1; k <= 12; k++) { const t = k * 0.27; line.push([8 + 17.5 * t, 56.5 - 1.5 * t - 4.9 * t * t]); }
-      const rows = line.map(([a, y], i) => { const w = mix(22, 27, i / 15) * wide; return Array.from({ length: 13 }, (_, j) => { const f = (j / 6 - 1), hump = (1 - f * f) * lift; return at(f * w, a + hump * 0.4, Math.max(y + hump, 3.4 + hump * 0.4)); }); });
+      const line = [[-34, 73], [-20, 69], [-6, 63], [6, 57]];
+      for (let y = 51; y > 6; y -= 5) line.push([face(y) + 3 + 5 * smooth(20, 45, y) * smooth(56, 45, y), y]);
+      line.push([face(5) + 5, 5.6], [face(5) + 12, 4.6]);
+      const n = line.length, rows = line.map(([a, y], i) => { const w = mix(27, 36, i / (n - 1)) * wide; return Array.from({ length: 15 }, (_, j) => { const f = (j / 7 - 1), hump = (1 - f * f) * lift; return at(B + f * w, a + hump * 0.7, y + hump * 0.5); }); });
       return add(ribbon(rows), falls.breach);
     };
-    const pour = [torrent(0, 1), torrent(5, 0.86)];
-    const base = at(0, 88, 0), foot = at(0, 74, 0);
+    // (rapids) z and the water's height from the foot of the fall to the river
+    const rapid = (lift) => ribbon(Array.from({ length: 26 }, (_, i) => { const z = -122 + i * 5.4, y = mix(7, 5.2, smooth(0, 25, i)) + Math.sin(i * 1.9) * 0.35 * lift; return Array.from({ length: 9 }, (_, j) => { const f = j / 4 - 1; return [MOAT(z) - f * 12.5 + (z > -20 ? (z + 20) * 1.2 : 0), y - 0.5 * f * f + lift * (1 - f * f), z]; }); }));
+    const pour = [torrent(0, 1), torrent(5, 0.84), torrent(10, 0.56), add(rapid(0.6), falls.rapids), add(rapid(1.4), falls.rapids)];
+    const base = at(B, 66, 0), foot = at(0, 74, 0), lip = at(B, 24, 0);
     const clouds = {
       first: spray([{ x: foot[0], y: -3, z: foot[2], r: 9, up: 8, n: Math.round(50 * density) + 20, size: 3 }], rand),
-      sluice: spray(SLUICES.map((u) => { const p = at(u, 88, 0); return { x: p[0], y: 3, z: p[2], r: 9, up: 13, out: [out[0] * 9, out[1] * 9], n: Math.round(70 * density) + 20, size: 4 }; }), rand),
-      breach: spray([{ x: base[0] - 8, y: 4, z: base[2], r: 20, up: 24, out: [out[0] * 3, out[1] * 3], n: Math.round(420 * density) + 80, size: 7 }], rand, 0xece6da),
-      wave: spray([{ x: 0, y: 1, z: 0, r: 60, long: 0.2, up: 15, out: [14, 0], n: Math.round(520 * density) + 80, size: 6 }], rand, 0xf0eadd),
-      blast: spray([{ x: at(0, 24, 0)[0], y: 62, z: at(0, 24, 0)[2], r: 26, up: 20, out: [out[0] * 26, out[1] * 26], n: Math.round(260 * density) + 60, size: 10 }], rand, 0xcfc8ba),
+      sluice: spray(SLUICES.map((u) => { const p = at(u, 88, 0); return { x: p[0], y: 3, z: p[2], r: 9, up: 13, out: [out0[0] * 9, out0[1] * 9], n: Math.round(70 * density) + 20, size: 4 }; }), rand),
+      breach: spray([{ x: base[0], y: 5, z: base[2], r: 26, up: 17, out: [out[0] * 5, out[1] * 5], n: Math.round(420 * density) + 80, size: 5 }, { x: base[0] + 8, y: 7, z: base[2] + 6, r: 24, up: 15, out: [15, 3], n: Math.round(170 * density) + 40, size: 4 }, { x: -606, y: 5, z: -55, r: 28, long: 0.4, up: 8, n: Math.round(90 * density) + 30, size: 3 }], rand, 0xece6da),
+      ...Object.fromEntries([0, 1, 2].map((i) => ['wave' + i, spray([{ x: 0, y: 1, z: 0, r: 80, long: 0.14, up: 21, out: [15, 0], n: Math.round(330 * density) + 60, size: 6 }], rand, 0xf0eadd)])),
+      blast: spray([{ x: lip[0], y: 62, z: lip[2], r: 32, up: 20, out: [out[0] * 26, out[1] * 26], n: Math.round(260 * density) + 60, size: 10 }], rand, 0xcfc8ba),
     };
     for (const c of Object.values(clouds)) scene.add(c.pts);
 
     // --- everything else ------------------------------------------------------------------------------
     const flood = { t2: -1, t3: -1, wet: 0 };
-    const env = { scene, track, index, rand, density, ground, field, at, face, fall: (rows) => add(ribbon(rows), falls.brooks), sMid, mesh, concrete: cMat, bridge, crest, rails, banks, tunnels, shortcut, bed, high, farm, flood, level: (x, z) => level(flood, x, z), sunDir, envScene, breakable, SILL };
+    const env = { B, sDam, waves, scene, track, index, rand, density, ground, field, at, face, fall: (rows, kind) => add(ribbon(rows), falls[kind]), sMid, mesh, concrete: cMat, bridge, crest, rails, banks, tunnels, shortcut, bed, high, farm, flood, level: (x, z) => level(flood, x, z), sunDir, envScene, breakable, SILL };
     const town = damTown(env);
-    const life = damLife({ ...env, town });
+    const life = damLife({ ...env, town }), hills = damHills({ ...env, town });
 
     // --- the race ---------------------------------------------------------------------------------------
     const sun = scene.children.find((o) => o.isDirectionalLight), hemi = scene.children.find((o) => o.isHemisphereLight), sky = scene.children.find((o) => o.material && o.material.uniforms && o.material.uniforms.uSunIntensity);
     const mood = moods();
-    const state = { gloom: 0, storm: 0, tBreak: -1, tBridge: -1, world: null, warn: 0, laps: 3 };
+    const state = { gloom: 0, storm: 0, tBreak: -1, tBridge: -1, world: null, warn: 0, laps: 3, heard: {} };
     const wet = { a: 0, b: 0, grip: 0.85, drag: 0, spray: [0.86, 0.9, 0.9], on: false };
-    const south = { ...wet }, north = { ...wet }, drowned = { sc: bed, grip: 0.7, drag: 0.35, spray: [0.8, 0.82, 0.78], on: false }, mist = { a: bridge.sRamp - 25, b: bridge.sLand + 12, grip: 0.9, drag: 0.03, spray: [0.95, 0.97, 1], on: false };
+    const south = { ...wet }, north = { ...wet }, drowned = { sc: bed, grip: 0.7, drag: 0.35, spray: [0.8, 0.82, 0.78], on: false }, mist = { a: 505, b: bridge.sLand + 12, grip: 0.9, drag: 0.03, spray: [0.95, 0.97, 1], on: false };
     const zones = [south, north, mist, drowned];
     // the low stretches, a point every few metres, to see which of it is under water right now
     const low = [[1330, 1720, south], [150, 520, north]].map(([a, b, zone]) => ({ zone, pts: Array.from({ length: Math.floor((b - a) / 6) }, (_, i) => { const p = track.pointAt(a + i * 6, 0, {}); return { s: a + i * 6, x: p.x, y: p.y, z: p.z }; }) }));
@@ -305,11 +329,26 @@ export default {
     };
     const reset = () => {
       Object.assign(flood, { t2: -1, t3: -1, wet: 0 });
-      Object.assign(state, { gloom: 0, storm: 0, tBreak: -1, tBridge: -1 });
+      Object.assign(state, { gloom: 0, storm: 0, tBreak: -1, tBridge: -1, heard: {} });
       for (const z of zones) z.on = false;
+      // (a flash of lightning only fades while there is lightning: none may be left over for lap 1)
+      if (state.world && state.world.weather) Object.assign(state.world.weather, { flash: 0, flicker: 0 });
     };
-    const amount = { first: 0.55, sluice: 0, breach: 0, wave: 0, blast: 0 }, now = { flood, tb: -1, state, light: 1, lakeY: LAKE_Y }, view = { scene, sky, sun, hemi, water: water.u, lake: lakeMat.uniforms };
+    const amount = { first: 0.55, sluice: 0, breach: 0, wave0: 0, wave1: 0, wave2: 0, blast: 0 }, now = { flood, tb: -1, state, light: 1, lakeY: LAKE_Y, waves }, view = { scene, sky, sun, hemi, water: water.u, lake: lakeMat.uniforms };
     const run = (m, time, front, light) => { const u = m.uniforms; u.uTime.value = time; u.uFront.value = front; u.uLight.value = light; };
+    // what is heard: the siren nearest to the player, the wall cracking before it goes and as more of it comes down,
+    // the roar, the wave taking the two bridges. Each beat once, by its place in the story
+    const say = (name, p, vol) => { if (state.world && state.world.sound) state.world.sound(name, { x: p.x ?? p[0], y: p.y ?? p[1], z: p.z ?? p[2], vol }); };
+    const beat = (key, clock, every, until) => { const n = clock < 0 || clock > until ? -1 : Math.floor(clock / every); if (n === state.heard[key]) return false; state.heard[key] = n; return n >= 0; };
+    const sounds = (tb, me) => {
+      if (beat('siren', state.tBreak >= 0 ? state.tBreak : flood.t2, 6, state.tBreak >= 0 ? 17 : 23) && me) say('siren', env.sirens.reduce((a, b) => (Math.hypot(b.x - me.x, b.z - me.z) < Math.hypot(a.x - me.x, a.z - me.z) ? b : a)), 0.8);
+      if (beat('leak', flood.t2 - 1.4, 9, 26) && tb < 0) say('crack', lip, 0.6);
+      if (beat('going', state.tBreak, 0.9, 2.2)) say('crack', lip, 1);
+      if (beat('burst', tb, 1e3, 1e3)) say('burst', lip, 1);
+      if (beat('falling', tb - 3, 5.5, 42)) say('crack', lip, 0.8);
+      if (beat('bridge', state.tBridge, 1e3, 1e3)) say('splash', at(0, 88, 6), 1);
+      if (beat('covered', flood.t3 - (-156 - FROM) / WAVE_SPEED, 1e3, 1e3)) say('splash', [-150, 5, riverZ(-150)], 1);
+    };
     let tick = 0;
     return {
       landmark: { s: [sMid], range: 60 }, // on the crest
@@ -354,17 +393,20 @@ export default {
         lake.position.y = lakeY; lakeMat.uniforms.uDip.value = burst * Math.max(0, lakeY - 69); lakeMat.uniforms.uTime.value = time;
         const W = water.u, light = 1 - 0.32 * state.gloom - 0.16 * state.storm;
         W.uTime.value = time; W.uF2.value = surgeX(flood.t2); W.uF3.value = waveX(flood.t3); W.uWet.value = flood.wet;
-        const fx = waveX(flood.t3);
-        run(falls.first, time, 999, light); run(falls.brooks, time, 999, light);
+        runWaves(waves, flood.t3);
+        run(falls.first, time, 999, light); run(falls.brooks, time, 999, light); run(falls.storm, time, flood.t2 >= 0 ? flood.t2 * 45 : -99, light);
         run(falls.jets, time, flood.t2 * 34, light); run(falls.leaks, time, flood.t2 > 1.4 ? flood.t2 * 14 - 20 : -99, light); run(falls.breach, time, tb > 0 ? tb * 46 : -99, light);
+        run(falls.rapids, time, tb > 1.6 ? (tb - 1.6) * 30 : -99, light);
         for (const m of pour) m.visible = tb > 0;
+        for (const l of leaning) l.g.quaternion.setFromAxisAngle(l.axis, tb > 0 ? -l.a * smooth(0, 1, 1 - Math.exp(-Math.max(0, tb - 0.5) / 2.2)) + 0.012 * Math.sin(time * 1.3 + l.sd) * smooth(2, 4, tb) : 0);
         for (const m of leaks) m.visible = flood.t2 > 1.4 && tb < 0.1;
-        amount.sluice = smooth(1, 4, flood.t2); amount.breach = smooth(1, 3.5, tb);
-        amount.wave = flood.t3 >= 0 && fx < 900 ? smooth(0.4, 2, flood.t3) * smooth(900, 700, fx) : 0;
+        amount.sluice = smooth(1, 4, flood.t2); amount.breach = 0.62 * smooth(1, 3.5, tb);
+        waves.forEach((w, i) => { amount['wave' + i] = Math.min(1, w.up); clouds['wave' + i].u.uAt.value.set(w.x - 8, w.y + 7 * w.up, w.z); });
         amount.blast = tb > 0 ? smooth(0, 0.25, tb) * smooth(3.2, 1.4, tb) : 0;
         for (const k in clouds) { const u = clouds[k].u; u.uTime.value = time; u.uAmt.value = amount[k]; u.uPx.value = innerHeight * 0.9; u.uColor.value.setScalar(light); }
-        clouds.wave.u.uAt.value.set(fx - 8, LEVEL[2](fx) + 5, riverZ(fx));
+        fronts.forEach((f, i) => { const w = waves[i], F = f.u; f.mesh.visible = w.up > 0.01; F.uTime.value = time; F.uX.value = w.x; F.uY.value = w.y; F.uZ.value = w.z; F.uUp.value = w.up; F.uLight.value = light * 0.85; });
         mist.on = flood.t2 > 2;
+        sounds(tb, focus);
 
         // sun, cloud, storm
         state.gloom += ((flood.t2 >= 0 ? 1 : 0) - state.gloom) * Math.min(1, dt * 0.35);
@@ -377,6 +419,7 @@ export default {
         if ((tick += dt) > 0.2) { tick = 0; wash(); }
         now.tb = tb; now.light = light; now.lakeY = lakeY;
         life.update(dt, time, camera, focus, now);
+        hills.update(dt, time, focus, now);
         town.update(dt, time, now);
       },
     };
@@ -430,14 +473,14 @@ function crackMesh(rand, on) {
     for (let k = 0; k < len; k++) {
       a += (rand() - 0.5) * 1.1;
       const L = 2.2 + rand() * 2, u1 = u + Math.cos(a) * L, y1 = y + Math.sin(a) * L * 0.9, n = [-Math.sin(a), Math.cos(a)], w0 = w * (1 - k / len) + 0.05, w1 = w * (1 - (k + 1) / len) + 0.05, t1 = t + 1 / 26;
-      if (Math.abs(u1) > 24 || y1 > 90 || y1 < 42) return;
+      if (Math.abs(u1) > 38 || y1 > 90 || y1 < 34) return;
       const A = on(u + n[0] * w0, y + n[1] * w0), B = on(u - n[0] * w0, y - n[1] * w0), C = on(u1 + n[0] * w1, y1 + n[1] * w1), D = on(u1 - n[0] * w1, y1 - n[1] * w1);
       pos.push(...A, ...B, ...C, ...B, ...D, ...C); when.push(t, t, t1, t, t1, t1);
       if (rand() < 0.34) line(u1, y1, a + (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * 0.6), Math.floor((len - k) * 0.7), w * 0.65, t1);
       u = u1; y = y1; t = t1;
     }
   };
-  for (let k = 0; k < 7; k++) line(1, 64, (k / 7) * 6.283 + 0.3, 16, 0.42, 0);
+  for (let k = 0; k < 9; k++) line(1, 64, (k / 9) * 6.283 + 0.3, 19, 0.55, 0);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aWhen', new THREE.Float32BufferAttribute(when, 1));
