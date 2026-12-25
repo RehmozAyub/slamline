@@ -254,19 +254,24 @@ body.menu-cursor #ui .screen.show { pointer-events: auto; }
 
 /* ---------- how to play ---------- */
 #s-howto { background: rgba(0,0,0,0.78); }
-.howto { position: absolute; left: 6vw; right: 6vw; top: 17vh; bottom: 10vh; display: grid; grid-template-columns: 1fr 1.25fr; gap: 5vw; font-style: normal; }
-.howto h2 { font-size: 2.6vh; font-style: italic; letter-spacing: 0.2em; margin: 2.2vh 0 0.8vh; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; font-variation-settings: 'wdth' 75, 'wght' 700; }
-.howto h2:first-child { margin-top: 0; }
-.howto p { font-size: 1.85vh; line-height: 1.4; opacity: 0.9; margin-bottom: 0.4vh; font-variation-settings: 'wdth' 85, 'wght' 400; }
-.howto p b { color: var(--yellow); font-variation-settings: 'wdth' 75, 'wght' 700; letter-spacing: 0.04em; }
-.howto .picon { width: 3vh; height: 3vh; margin-right: 1vh; vertical-align: middle; }
-.howto .pw b { margin-right: 0.6vh; }
-.howto .col > .note { margin-top: 0; margin-bottom: 0.6vh; }
-.keys { width: 100%; border-collapse: collapse; font-size: 1.9vh; }
-.keys th { text-align: left; font-size: 1.5vh; letter-spacing: 0.15em; opacity: 0.7; padding: 0 1vh 1.2vh 0; font-variation-settings: 'wdth' 75, 'wght' 600; }
-.keys td { padding: 1vh 1vh 1vh 0; border-top: 0.15vh solid rgba(255,255,255,0.12); font-variation-settings: 'wdth' 85, 'wght' 500; }
+/* one page, no scrolling: --q is 1% of the height, less on screens narrower than 16:9 */
+.howto { --q: min(1vh, 0.5625vw); position: absolute; left: 6vw; right: 6vw; top: 17vh; bottom: 9vh; display: grid; grid-template-columns: 1fr 1.1fr; grid-template-rows: auto auto; align-content: space-evenly; gap: calc(3 * var(--q)) 4.5vw; font-style: normal; }
+.howto .touchonly { display: none; }
+.howto dl:not(.touchonly) { display: grid; grid-template-columns: auto 1fr; gap: calc(2.6 * var(--q)) 1.6vw; align-content: start; }
+.howto dt, .howto h2 { font-size: calc(2.5 * var(--q)); line-height: 1.3; font-style: italic; font-weight: 700; letter-spacing: 0.08em; white-space: nowrap; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; font-variation-settings: 'wdth' 75, 'wght' 700; }
+.howto dt { justify-self: start; padding-right: 0.2em; }
+.howto dd, .howto p { font-size: calc(2.3 * var(--q)); line-height: 1.4; color: rgba(255,255,255,0.92); font-variation-settings: 'wdth' 85, 'wght' 400; }
+.howto dd b { color: var(--yellow); font-variation-settings: 'wdth' 75, 'wght' 700; letter-spacing: 0.04em; }
+.hpow { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(1.4 * var(--q)) 2vw; border-top: 0.15vh solid rgba(255,255,255,0.12); padding-top: calc(2.4 * var(--q)); }
+.hpow h2 { grid-column: 1 / -1; }
+.hpow h2 span { margin-left: 1em; font-size: 0.84em; font-style: normal; letter-spacing: 0; color: #b7b4b9; font-weight: 400; font-variation-settings: 'wdth' 85, 'wght' 400; }
+.hpow p { position: relative; padding-left: calc(6.2 * var(--q)); }
+.hpow p b { display: block; letter-spacing: 0.04em; font-variation-settings: 'wdth' 75, 'wght' 700; }
+.hpow .picon { position: absolute; left: 0; top: calc(0.6 * var(--q)); width: calc(4.8 * var(--q)); height: calc(4.8 * var(--q)); }
+.keys { width: 100%; align-self: start; border-collapse: collapse; font-size: calc(2.2 * var(--q)); }
+.keys th { text-align: left; font-size: calc(1.7 * var(--q)); letter-spacing: 0.15em; opacity: 0.7; padding: 0 calc(1 * var(--q)) calc(1 * var(--q)) 0; font-variation-settings: 'wdth' 75, 'wght' 600; }
+.keys td { padding: calc(0.8 * var(--q)) calc(1 * var(--q)) calc(0.8 * var(--q)) 0; border-top: 0.15vh solid rgba(255,255,255,0.12); font-variation-settings: 'wdth' 85, 'wght' 500; }
 .keys td:first-child { color: var(--yellow); font-variation-settings: 'wdth' 75, 'wght' 700; letter-spacing: 0.06em; }
-.howto .note { margin-top: 2vh; font-size: 1.8vh; opacity: 0.7; }
 
 /* ---------- results ---------- */
 /* rows shrink to fit: --n (set by ui.js) = how many rows; the board keeps clear of the menu */
@@ -362,10 +367,11 @@ body.touch .pshead .arrow { font-size: 4.4vh; padding: 0.6vh 1.6vh; background: 
 body.touch .swatches { gap: 1.1vh; }
 body.touch .swatches i { height: 7.6vh; }
 body.touch .plock { font-size: 2.4vh; }
-body.touch .howto { top: 17vh; bottom: 3vh; overflow-y: auto; touch-action: pan-y; padding-right: 2vw; }
-body.touch .howto h2 { font-size: 3.4vh; }
-body.touch .howto p { font-size: 3vh; }
-body.touch .howto .picon { width: 4vh; height: 4vh; }
+body.touch .howto { --q: min(1vh, 0.5vw); top: 18vh; bottom: 3vh; gap: calc(2.6 * var(--q)) 3.5vw; grid-template-columns: 1fr 1fr; }
+body.touch .howto dl { display: grid; grid-template-columns: auto 1fr; align-content: start; gap: calc(1.7 * var(--q)) 1.6vw; }
+body.touch .howto dt, body.touch .howto h2 { font-size: calc(3.3 * var(--q)); }
+body.touch .howto dd, body.touch .howto p { font-size: calc(3.3 * var(--q)); line-height: 1.28; }
+body.touch .hpow { padding-top: calc(1.8 * var(--q)); }
 body.touch .rrow { padding: 0 3vh; }
 body.touch .rrow.hdr { font-size: 2.2vh; }
 body.touch #s-results .menu { bottom: 3vh; }

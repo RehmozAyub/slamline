@@ -1,6 +1,7 @@
 // DOM overlay: menus, HUD, popups, countdown, results.
 import { formatTime } from './race.js';
 import { POWERS, POWER_IDS } from './powerups.js';
+import { CODE_LEN } from './net/protocol.js';
 import { powerIconURL } from './powerIcons.js';
 
 const icon = (id) => `<img class="picon" src="${powerIconURL(id)}" alt="">`;
@@ -95,48 +96,35 @@ export class UI {
       <section id="s-howto" class="screen">
         <h1 class="head"><b>HOW TO</b> PLAY</h1>
         <div class="howto">
-          <div class="col">
-            <h2>THE RACE</h2>
-            <p>3 laps. Finish first and wreck rivals on the way.</p>
-            <h2>BOOST</h2>
-            <p>Earn it by <b>drifting</b>, <b>near misses</b>, <b>slipstreaming</b> and <b>takedowns</b>. Chain moves for a multiplier.</p>
-            <h2>TAKEDOWNS</h2>
-            <p>Slam a rival hard or shove them into a wall. Hit a wall head-on and you crash. Whoever wrecks you becomes your <b>RIVAL</b>: pay them back.</p>
-            <h2>SECRETS</h2>
-            <p>Every track hides <b>shortcuts</b>, takedown spots and a few surprises. Go and find them.</p>
-            <h2>DRIVE ASSIST</h2>
-            <p>On by default: you steer, it helps. <span class="k-in">Press <b>H</b> (or use the pause menu)</span><span class="t-in">Turn it off in the pause menu</span> to drive fully manual.</p>
-            <h2>ONLINE</h2>
-            <p><b>HOST</b> gives a 4-letter room code; friends pick <b>JOIN</b> and type it.</p>
-            <h2>POWER-UPS</h2>
-            <p class="note">Drive through a block to grab what it shows.</p>
-            ${POWER_IDS.map((id) => `<p class="pw">${icon(id)}<b style="color:${POWERS[id].color}">${POWERS[id].name}</b> ${POWERS[id].desc.toLowerCase()}</p>`).join('')}
-          </div>
-          <div class="col">
-            <div class="touchonly">
-              <h2>TOUCH CONTROLS</h2>
-              <p>The car <b>accelerates by itself</b>. Your left thumb steers, your right thumb does the rest.</p>
-              <p><b>STEER</b> press <b>◀ ▶</b> with your left thumb, or pick the <b>thumb slider</b> (how far = how hard) or <b>tilt</b> in Settings.</p>
-              <p><b>DRIFT</b> hold while you turn into a bend. <b>BRAKE</b> slows you down; hold it when stopped to reverse.</p>
-              <p><b>BOOST</b> tap to fire until the meter runs dry (tap again to stop), or hold it. Tap it before GO for a <b>perfect start</b>.</p>
-              <p><b>POWER</b> shows the power-up you hold: tap to use it.</p>
-              <p><b>↺</b> puts the car back on the road, <b>CAM</b> changes camera, <b>❚❚</b> pauses (so does the phone's back button).</p>
-            </div>
-            <div class="keysonly">
-            <h2>CONTROLS</h2>
-            <table class="keys">
-              <tr><th></th><th>1 PLAYER</th><th>2P · PLAYER 1</th><th>2P · PLAYER 2</th><th>GAMEPAD</th></tr>
-              <tr><td>Drive</td><td>WASD / Arrows</td><td>W A S D</td><td>Arrows</td><td>RT · LT · Stick</td></tr>
-              <tr><td>Drift</td><td>Space</td><td>Space</td><td>Right Ctrl / 0</td><td>X</td></tr>
-              <tr><td>Boost</td><td>Shift</td><td>Left Shift</td><td>Right Shift</td><td>A</td></tr>
-              <tr><td>Power-up</td><td>E</td><td>E</td><td>Enter</td><td>LB</td></tr>
-              <tr><td>Camera</td><td>C</td><td>C</td><td>\\</td><td>Y</td></tr>
-              <tr><td>Reset car</td><td>R</td><td>R</td><td>]</td><td></td></tr>
-              <tr><td>Drive assist</td><td>H</td><td>H</td><td>[</td><td>Back</td></tr>
-              <tr><td>Pause</td><td>Esc</td><td colspan="2">Esc</td><td>Start</td></tr>
-            </table>
-            <p class="note">Two gamepads? The first controls player 1, the second player 2. F11 toggles fullscreen.</p>
-            </div>
+          <dl>
+            <dt>RACE</dt><dd>3 laps. Finish first. Look for <b>shortcuts</b>.</dd>
+            <dt>TAKEDOWNS</dt><dd>Ram rivals hard or push them into a wall. Hit a wall head-on and you crash.</dd>
+            <dt>BOOST</dt><dd><b>Drift</b>, <b>squeeze past</b> cars, <b>slipstream</b> and wreck rivals to fill it.</dd>
+            <dt>DRIVE ASSIST</dt><dd>Helps you off walls and round bends. Turn it off <span class="k-in">with <b>H</b></span><span class="t-in">in the pause menu</span>.</dd>
+            <dt>ONLINE</dt><dd><b>HOST</b> gives you a ${CODE_LEN}-character code. Friends pick <b>JOIN</b> and type it.</dd>
+          </dl>
+          <dl class="touchonly">
+            <dt>STEER</dt><dd><b>◀ ▶</b> on the left. The car accelerates by itself.</dd>
+            <dt>DRIFT</dt><dd>Hold it as you turn into a bend.</dd>
+            <dt>BRAKE</dt><dd>Hold it to stop, keep holding to reverse.</dd>
+            <dt>BOOST</dt><dd>Tap to fire, tap again to stop. Tap just before GO for a <b>perfect start</b>.</dd>
+            <dt>POWER</dt><dd>Tap to use the power-up you hold.</dd>
+            <dt>↺</dt><dd>Puts you back on the road.</dd>
+          </dl>
+          <table class="keys keysonly">
+            <tr><th></th><th>KEYBOARD</th><th>PLAYER 2</th><th>GAMEPAD</th></tr>
+            <tr><td>Drive</td><td>WASD or arrows</td><td>Arrows</td><td>RT · LT · Stick</td></tr>
+            <tr><td>Drift</td><td>Space</td><td>Right Ctrl or 0</td><td>X</td></tr>
+            <tr><td>Boost</td><td>Shift</td><td>Right Shift</td><td>A</td></tr>
+            <tr><td>Power-up</td><td>E</td><td>Enter</td><td>LB</td></tr>
+            <tr><td>Drive assist</td><td>H</td><td>[</td><td>Back</td></tr>
+            <tr><td>Camera</td><td>C</td><td>\\</td><td>Y</td></tr>
+            <tr><td>Reset car</td><td>R</td><td>]</td><td></td></tr>
+            <tr><td>Pause</td><td>Esc</td><td>Esc</td><td>Start</td></tr>
+          </table>
+          <div class="hpow">
+            <h2>POWER-UPS <span>Drive through a block to grab one</span></h2>
+            ${POWER_IDS.map((id) => `<p>${icon(id)}<b style="color:${POWERS[id].color}">${POWERS[id].name}</b>${POWERS[id].desc}</p>`).join('')}
           </div>
         </div>
         <div class="hints">ENTER / ESC BACK</div>

@@ -1,10 +1,10 @@
 // Road pickups (pure logic): boost pickups that respawn, and takedown power-ups.
 
 export const POWERS = {
-  shockwave: { name: 'SHOCKWAVE', desc: 'Wrecks every rival close to you', color: '#2ee86a' },
-  ricochet: { name: 'RICOCHET', desc: 'Bouncing shot that hunts down the road', color: '#ff8a00' },
+  shockwave: { name: 'SHOCKWAVE', desc: 'Wrecks everyone near you', color: '#2ee86a' },
+  ricochet: { name: 'RICOCHET', desc: 'Bounces into a rival ahead', color: '#ff8a00' },
   strike: { name: 'LIGHTNING STRIKE', desc: 'Hits the car ahead', color: '#ffd400' },
-  oil: { name: 'OIL SLICK', desc: 'Drop it behind you - chasers crash', color: '#b04dff' },
+  oil: { name: 'OIL SLICK', desc: 'Wrecks whoever hits it', color: '#b04dff' },
 };
 export const POWER_IDS = Object.keys(POWERS);
 
