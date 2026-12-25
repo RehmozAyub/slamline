@@ -116,7 +116,7 @@ function crowdMesh(geo, list, uT) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uT = uT;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;')
-      .replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\nif (uv.y > 0.5) vColor.rgb *= instanceColor.rgb;\n#endif')
+      .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nif (uv.y < 0.5) vColor.rgb = color.rgb;\n#endif')
       .replace('#include <begin_vertex>', `vec3 transformed = position;
         float ph = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 2.3, go = smoothstep(-0.3, 0.5, sin(uT * 0.9 + ph));
         if (abs(uv.x) > 0.5) { float a = (2.6 + 0.4 * sin(uT * 9.0 + ph * 3.0)) * go * (uv.x > 0.0 || sin(ph * 5.0) > 0.2 ? 1.0 : 0.1) * sign(uv.x); vec2 q = transformed.xy - vec2(uv.x * 0.25, 1.44); transformed.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * q + vec2(uv.x * 0.25, 1.44); }
@@ -314,7 +314,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
 
   // --- the man in the rubber suit ------------------------------------------------------------------------------------------------------------
   const big = (() => {
-    const parts = SET.monsterParts(), S = 13.2, g = group(scene, city.x, -0.3, city.z), b = group(g, 0, 0.7 * S, 0); b.scale.setScalar(S);
+    const parts = SET.monsterParts(), S = 17, g = group(scene, city.x, -0.3, city.z), b = group(g, 0, 0.7 * S, 0); b.scale.setScalar(S);
     const torso = group(b); mesh(parts.torso, M.paint, torso);
     const tail = group(torso, 0, 0.16, -0.3); mesh(parts.tail, M.paint, tail);
     const head = group(torso, 0, 1.4, 0.04); mesh(parts.head, M.paint, head); const jaw = group(head, 0, -0.06, 0.04); mesh(parts.jaw, M.paint, jaw);
@@ -376,13 +376,13 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
   function setNight(k) {
     for (const [m, a, b] of night.mats) m.color.setScalar(a + (b - a) * k);
     for (const [m, a, b] of night.emissive) m.emissiveIntensity = a + (b - a) * k;
-    night.pools.material.opacity = k * 0.85; night.pools.visible = k > 0.01;
+    night.pools.material.opacity = k * 0.3; night.pools.visible = k > 0.01;
     beamMat.uniforms.uK.value = 0.05 + 0.3 * k; fx.mat.uniforms.uLight.value = 1 - k; if (storm) storm.mat.uniforms.uDay.value = 1 - k * 0.8;
     const w = S.world; if (!w) return;
     const u = w.sky.material.uniforms;
     if (!S.day) S.day = { top: u.uTop.value.clone(), horizon: u.uHorizon.value.clone(), bottom: u.uBottom.value.clone(), cloud: u.uCloudColor.value.clone(), sunY: u.uSunDir.value.clone(), fog: w.scene.fog.color.clone(), sun: w.sun.color.clone(), hemi: w.hemi.color.clone() };
     const d = S.day;
-    u.uTop.value.lerpColors(d.top, DUSK.top, k); u.uHorizon.value.lerpColors(d.horizon, DUSK.horizon, k); u.uBottom.value.lerpColors(d.bottom, DUSK.bottom, k); u.uCloudColor.value.lerpColors(d.cloud, DUSK.cloud, k); u.uStars.value = 0.001 + k * 0.8;
+    u.uTop.value.lerpColors(d.top, DUSK.top, k); u.uHorizon.value.lerpColors(d.horizon, DUSK.horizon, k); u.uBottom.value.lerpColors(d.bottom, DUSK.bottom, k); u.uCloudColor.value.lerpColors(d.cloud, DUSK.cloud, k); u.uStars.value = 0.001 + k * 0.8; u.uHorizonSharp.value = 0.62 - k * 0.2;
     u.uSunDir.value.set(d.sunY.x, d.sunY.y - k * 0.42, d.sunY.z).normalize();
     w.scene.fog.color.lerpColors(d.fog, DUSK.fog, k); w.sun.color.lerpColors(d.sun, DUSK.sun, k); w.hemi.color.lerpColors(d.hemi, DUSK.hemi, k);
   }
@@ -404,10 +404,10 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
     const r = rex;
     if (r.loose) {
       const d = track.deltaS(s, rexAt.s);
-      if (!r.run && d < 150 && d > -40) { r.run = true; r.roar = 1; fx.burst(SPARK, r.X.x, 3, r.X.z, 30, 12, 14, 1, 0.6, [0x9ad0ff, 0xffe0a0]); }
+      if (!r.run && d < 125 && d > -40) { r.run = true; r.roar = 1; fx.burst(SPARK, r.X.x, 3, r.X.z, 30, 12, 14, 1, 0.6, [0x9ad0ff, 0xffe0a0]); }
       if (r.run) { // he keeps up as long as he can, just ahead of you
-        const want = Math.max(rexAt.s - 34, Math.min(rexAt.s + 176, s + 26)), dv = (track.deltaS(r.s, want)) * 1.6;
-        r.v += (Math.max(-6, Math.min(46, dv)) - r.v) * Math.min(1, dt * 2.2); r.s += r.v * dt;
+        const left = rexAt.s + 188 - r.s, want = left < 2 ? 0 : Math.min(left * 2.5, Math.max(24, Math.min(72, 60 + (track.deltaS(r.s, s) + 30) * 1.4)));
+        r.v += (want - r.v) * Math.min(1, dt * 2.6); r.s += r.v * dt;
       }
     }
     at(r.s, r.lat, P); const lift = r.loose ? 0 : 1;
@@ -415,7 +415,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
     r.g.position.set(P.x, (r.gy = r.gy === undefined || dt <= 0 ? gy : r.gy + (gy - r.gy) * Math.min(1, dt * 6)) + lift, P.z);
     // where the nearest car is from where he stands
     const dx = F.x - P.x, dz = F.z - P.z, dist = Math.hypot(dx, dz), ahead = track.deltaS(s, r.s);
-    const walkDir = P.heading, home = face(P, 1), want = moving > 0.25 ? walkDir - 0.5 : home + Math.max(-0.45, Math.min(0.45, Math.atan2(Math.sin(Math.atan2(dx, dz) - home), Math.cos(Math.atan2(dx, dz) - home)) * (dist < 160 ? 0.5 : 0)));
+    const walkDir = P.heading, home = face(P, 1), want = moving > 0.25 ? walkDir + 0.28 : home + Math.max(-0.45, Math.min(0.45, Math.atan2(Math.sin(Math.atan2(dx, dz) - home), Math.cos(Math.atan2(dx, dz) - home)) * (dist < 160 ? 0.5 : 0)));
     r.ry = turnTo(r.ry, want + (r.loose ? 0 : Math.sin(time * 0.4) * 0.1), Math.min(1, dt * (moving > 0.2 ? 3 : 1.4))); r.g.rotation.y = r.ry;
     const go = (ahead > -14 && ahead < 100) || (r.run && ahead > -20 && ahead < 60) ? 1 : 0;
     if (go && r.lunge < 0.05) r.roar = 1;
@@ -474,7 +474,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
       // the sun goes down over the first half minute of the last lap
       if (S.final && S.k < 1) { S.sinceFinal += dt; S.k = smooth(0, 22, S.sinceFinal); setNight(S.k); }
       if (w) { // (the world has set its lights for this frame already, dimmed for the tunnel)
-        const k = S.k; w.sun.intensity *= 1 - 0.74 * k; w.hemi.intensity *= 1 - 0.4 * k; w.scene.environmentIntensity *= 1 - 0.55 * k;
+        const k = S.k; w.sun.intensity *= 1 - 0.74 * k; w.hemi.intensity *= 1 - 0.25 * k; w.scene.environmentIntensity *= 1 - 0.55 * k;
         if (luna) { track.project(camera.position.x, camera.position.z, -1, P); const d = Math.min(track.deltaS(moon.a, P.s), track.deltaS(P.s, moon.b)); if (d > 0 && Math.abs(P.lateral) < hw + 24 && camera.position.y < moon.H) { const i = smooth(0, 24, d); w.sun.intensity = Math.min(w.sun.intensity, 3.5 * (1 - 0.9 * i)); w.hemi.intensity = Math.min(w.hemi.intensity, 1.15 * (1 - 0.45 * i)); } }
       }
 
