@@ -107,7 +107,7 @@ export function surface(y, sunDir) {
         float a = texture2D(uNet, p * 0.0042 + uSea * vec2(0.012, 0.007)).r, b = texture2D(uNet, p * 0.0063 - uSea * vec2(0.008, 0.012)).r, c = texture2D(uNet, p * 0.016 + uSea * 0.02).r;
         float r = length(p - cameraPosition.xz - uSun), rim = length(p - cameraPosition.xz);
         float k = (a * b * 1.6 + min(a, b) * 1.3 + c * 0.14) * (exp(-r * r / 150000.0) * 1.7 + 0.28) + exp(-r * r / 26000.0) * 0.9;
-        gl_FragColor = vec4(vec3(0.55, 1.0, 0.95) * k * smoothstep(1500.0, 350.0, rim) * 0.75, 1.0);
+        gl_FragColor = vec4(vec3(0.55, 1.0, 0.95) * k * smoothstep(1500.0, 350.0, rim) * 0.56, 1.0);
       }`,
   });
   const m = new THREE.Mesh(new THREE.CircleGeometry(1600, 48).rotateX(Math.PI / 2), mat);
@@ -140,7 +140,7 @@ export function shafts(list, sunDir) {
       void main() {
         float x = abs(vUv.x - 0.5) * 2.0;
         float strands = 0.62 + 0.38 * sin(vUv.x * 23.0 + vPh * 9.0 + uSea * 0.5) * sin(vUv.x * 9.0 - uSea * 0.33 + vPh);
-        float k = pow(1.0 - x, 1.5) * strands * smoothstep(0.0, 0.16, vUv.y) * (0.35 + 0.65 * vUv.y) * vK * vK * (0.65 + 0.35 * sin(uSea * 0.4 + vPh * 5.0));
+        float k = pow(max(0.0, 1.0 - x), 1.5) * strands * smoothstep(0.0, 0.16, vUv.y) * (0.35 + 0.65 * vUv.y) * vK * vK * (0.65 + 0.35 * sin(uSea * 0.4 + vPh * 5.0));
         float near = smoothstep(8.0, 45.0, length(vW - cameraPosition));
         gl_FragColor = vec4(vec3(0.5, 1.0, 0.92) * k * 0.2 * near * (0.3 + 0.7 * clearness(vW)), 1.0);
       }`,
@@ -187,7 +187,7 @@ export function glassMaterial({ tint = 0x9af0ea, seam = [6, 6], k = 1, cracks = 
       void main() {
         float teeth = abs(fract(vM.x * 0.21) - 0.5) * 7.0 + abs(fract(vM.x * 0.077 + 0.3) - 0.5) * 9.0;
         if (uBreak.y > 0.0 && abs(vM.y - uBreak.x) < uBreak.y + teeth - 4.0) discard;
-        float fr = pow(1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW))), 2.2);
+        float fr = pow(max(0.0, 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)))), 2.2);
         vec2 e = abs(fract(vM / vec2(${seam[0].toFixed(2)}, ${seam[1].toFixed(2)})) - 0.5) * vec2(${seam[0].toFixed(2)}, ${seam[1].toFixed(2)});
         vec2 fw = fwidth(vM) * 1.2 + 0.05;
         float line = max(1.0 - smoothstep(0.0, fw.x, ${(seam[0] / 2).toFixed(2)} - e.x), 1.0 - smoothstep(0.0, fw.y, ${(seam[1] / 2).toFixed(2)} - e.y)) * min(1.0, 0.12 / max(fw.x, fw.y) + 0.15);
@@ -225,6 +225,12 @@ export function sweep(track, a, b, section, step = 4) {
 }
 export const tubeSection = (r = TUBE.r, n = 22) => Array.from({ length: n + 1 }, (_, k) => { const a = A1 + ((A0 - A1) * k) / n; return [Math.cos(a) * r, TUBE.up + Math.sin(a) * r]; });
 export const TROUGH = [[-12.4, -0.3], [-13.4, -1.2], [-9.5, -4.6], [9.5, -4.6], [13.4, -1.2], [12.4, -0.3]];
+
+// how a flat thing laid on the road at s has to tip to lie along its slope
+export function lie(track, s) {
+  const a = track.pointAt(track.wrapS(s - 4), 0), y = a.y, x = a.x, z = a.z, b = track.pointAt(track.wrapS(s + 4), 0);
+  return { rx: -(b.y - y) * (b.z - z) / 64, rz: (b.y - y) * (b.x - x) / 64 };
+}
 
 // --- domes ----------------------------------------------------------------------------------------
 // A dome over the road: glass, ribs, a stone ring at its foot. roads: every path that may cross it.
@@ -393,7 +399,7 @@ export function floodRibbon(track, a, b, hw, y = 0.07, section = [[-hw, y], [hw,
         float foam = smoothstep(0.25, 1.1, a * 0.75 + b * 0.75) * (0.55 + 0.45 * c) + smoothstep(0.55, 1.0, c) * 0.18;
         float edge = smoothstep(uEnds.x, uEnds.x + 18.0, vM.y) * smoothstep(uEnds.y, uEnds.y - 18.0, vM.y);
         vec3 v = normalize(cameraPosition - vW);
-        vec3 col = mix(vec3(0.05, 0.36, 0.44), vec3(0.45, 0.95, 0.98), pow(1.0 - abs(v.y), 3.0) * 0.55) + vec3(0.75, 0.95, 0.95) * foam * 0.5;
+        vec3 col = mix(vec3(0.05, 0.36, 0.44), vec3(0.45, 0.95, 0.98), pow(max(0.0, 1.0 - abs(v.y)), 3.0) * 0.55) + vec3(0.75, 0.95, 0.95) * foam * 0.5;
         gl_FragColor = vec4(col, (0.4 + 0.45 * foam) * edge * uOn);
       }`,
   });

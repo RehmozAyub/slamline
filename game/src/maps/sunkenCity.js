@@ -203,7 +203,7 @@ export const LANTERN = [26, 124, 7];
 // --- the kraken -----------------------------------------------------------------------------------------------
 // one arm through points, thick at its root, suckers down its underside. In a frame where +y is up; its
 // uv.x is the way along it (0-1), which the shader bends it by
-export function armGeo(points, r0, { hex = 0x8a2f4e, tip = 0xff7a5a, segs = 64 } = {}) {
+export function armGeo(points, r0, { hex = 0x8a2f4e, tip = 0xff7a5a, segs = 38 } = {}) {
   const L = limb(points, (f) => r0 * (1 - f * 0.86), hex, { tip, segs, sides: 10, closed: true }), suck = [];
   const n = 26;
   for (let k = 1; k < n; k++) {

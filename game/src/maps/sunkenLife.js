@@ -143,7 +143,7 @@ export function sunkenLife({ scene, track, index, rand, density, ground, abyss, 
   }
   const streams = [];
   for (const [cx, cz, R, y, sp, hue] of [[-280, -340, 95, 50, 9, 3], [60, 330, 100, 46, -8, 0], [330, -70, 150, 60, 7, 2], [-370, 10, 150, 48, -7, 3], [40, 20, 110, 20, 8, 4], [-38, -330, 30, -12, 6, 1]]) {
-    const m = shoal(many(210), { r: 5, h: 6, size: 1.5, hue, spin: 0 }, rand);
+    const m = shoal(many(130), { r: 5, h: 6, size: 1.5, hue, spin: 0 }, rand);
     scene.add(m); streams.push({ m, cx, cz, R, y, sp, ph: rand() * 6.28 });
   }
 
