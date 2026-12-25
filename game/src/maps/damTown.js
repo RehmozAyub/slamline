@@ -100,7 +100,9 @@ export function damTown(env) {
   for (let k = 0; k < 5; k++) {
     const list = spots.filter((h) => h.k === k), g = houseParts(...STYLES[k], k % 2 === 0);
     if (!list.length) continue;
-    scene.add(instanced(g.solid, vc, list, { receive: true }), instanced(g.glass, glass, list, { cast: false }));
+    // (only those by the main road throw a shadow anybody sees)
+    for (const cast of [true, false]) { const some = list.filter((h) => off(h.x, h.z) < 32 === cast); if (some.length) scene.add(instanced(g.solid, vc, some, { receive: true, cast })); }
+    scene.add(instanced(g.glass, glass, list, { cast: false }));
   }
 
   // the church on its rise: nave, tower with a clock, a green spire
@@ -195,7 +197,7 @@ export function damTown(env) {
         for (let j = 0; j <= 10; j++) { const t = j / 10, q = [a3.x + (b3.x - a3.x) * t, a3.y + (b3.y - a3.y) * t - sag * 4 * t * (1 - t), a3.z + (b3.z - a3.z) * t]; if (last) seg.push(...last, ...q); last = q; }
       }
     }
-    scene.add(instanced(pylonGeo(), steel, list));
+    scene.add(instanced(pylonGeo(), steel, list, { cast: false }));
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
     scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2a3036, transparent: true, opacity: 0.8 })));
   }
@@ -203,17 +205,17 @@ export function damTown(env) {
   // --- the crest: two gate towers beside the road, lamps, a crane; the quays and the bridge at the foot ------
   {
     const p = [], glow = [];
-    const crestBox = (u, a, w, h, d, c, y) => { const q = V(env.sMid + u, a); p.push(turn(box(w, h, d, c, 0, y, 0), q.heading, q.x, DAM.crestY, q.z)); return q; };
-    for (const u of [-38, 38]) for (const a of [-17.5, 18]) {
+    const crestBox = (u, a, w, h, d, c, y) => { const q = V(env.sDam + u, a); p.push(turn(box(w, h, d, c, 0, y, 0), q.heading, q.x, DAM.crestY, q.z)); return q; };
+    for (const u of [env.B - 62, env.B + 50]) for (const a of [-17.5, 18]) {
       crestBox(u, a, 8, 30, 12, 0xc6c1b2, -2); crestBox(u, a, 9, 1, 13, 0x9a9688, 13); crestBox(u, a, 6.5, 4.4, 10, 0x4a7f78, 15.4); crestBox(u, a, 9, 0.6, 13, 0x3a4a48, 17.9);
-      for (const s of [-1, 1]) { const q = V(env.sMid + u, a + s * 3.3); glow.push(new THREE.BoxGeometry(0.2, 2.6, 7).rotateY(q.heading).translate(q.x, DAM.crestY + 15.6, q.z)); }
+      for (const s of [-1, 1]) { const q = V(env.sDam + u, a + s * 3.3); glow.push(new THREE.BoxGeometry(0.2, 2.6, 7).rotateY(q.heading).translate(q.x, DAM.crestY + 15.6, q.z)); }
     }
-    for (let u = -230; u <= 230; u += 23) if (Math.abs(u) > 46) for (const s of [-1, 1]) { crestBox(u, s * 12.4, 0.24, 8, 0.24, 0x4a5258, 3.6); const q = V(env.sMid + u, s * 11.3); p.push(turn(box(2.4, 0.18, 0.24, 0x4a5258, 0, 7.6, 0), q.heading, q.x, DAM.crestY, q.z)); glow.push(new THREE.BoxGeometry(1.2, 0.14, 0.4).rotateY(q.heading).translate(q.x, DAM.crestY + 7.45, q.z)); }
+    for (let u = -230; u <= 230; u += 23) if (Math.abs(u - env.B) > 34 && Math.abs(u - env.B + 62) > 7 && Math.abs(u - env.B - 50) > 7) for (const s of [-1, 1]) { crestBox(u, s * 12.4, 0.24, 8, 0.24, 0x4a5258, 3.6); const q = V(env.sDam + u, s * 11.3); p.push(turn(box(2.4, 0.18, 0.24, 0x4a5258, 0, 7.6, 0), q.heading, q.x, DAM.crestY, q.z)); glow.push(new THREE.BoxGeometry(1.2, 0.14, 0.4).rotateY(q.heading).translate(q.x, DAM.crestY + 7.45, q.z)); }
     put(p);
     env.crestGlow = mesh(mergePlain(glow), bright(0xffe0a0, 1), scene, false); env.crestGlow.castShadow = false;
     // walls of the stilling basin and the apron up to the dam's face either side
     const q = [], wall = (x0, z0, x1, z1, top, bottom = -9, t = 2) => { const L = Math.hypot(x1 - x0, z1 - z0); q.push(new THREE.BoxGeometry(L, top - bottom, t).rotateY(-Math.atan2(z1 - z0, x1 - x0)).translate((x0 + x1) / 2, (top + bottom) / 2, (z0 + z1) / 2)); };
-    for (const s of [-1, 1]) { wall(-634, s * 27, -520, s * 27, 6.2); wall(-520, s * 27, -486, s * 40, 5.4); }
+    for (const s of [-1, 1]) { wall(s < 0 ? -593 : -634, s * 27, -520, s * 27, 6.2); wall(-520, s * 27, -486, s * 40, 5.4); }
     const cg = merge(q.map((g) => colored(g, 0xffffff))); cg.computeBoundingBox();
     const cm = new THREE.MeshStandardMaterial({ color: 0xaaa698, roughness: 0.92 });
     mesh(cg, cm);
@@ -243,19 +245,24 @@ export function damTown(env) {
   }
 
   // --- woods, bushes, stones -------------------------------------------------------------------------------
+  // (kept clear for what damHills.js builds: s along the road, metres to its side, radius)
+  for (const [s, l, r] of [[1716, -16, 9], [1735, -16, 11], [1755, -16, 11], [1790, -16, 11], [1810, -16, 11], [1830, -16, 10], [2032, 30, 21], [2020, 48, 14], [2030, 14, 12], [2050, 14, 12], ...[-86, -60, -34, -14, 18, 45, 72, 100, 130, 160, 190].map((o) => [1985, -o, 9]), ...Array.from({ length: 17 }, (_, i) => [3640 + i * 19, -19.5, 9]), [3944, -25, 13]]) { const q = V(s, l); taken.push([q.x, q.z, r]); }
   const free = (x, z, r) => off(x, z) > r && laneDist(x, z) > 5 && !spots.some((h) => Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9) && !taken.some(([a, b, c]) => Math.hypot(a - x, b - z) < c) && Math.hypot(x - FARM[0], z - FARM[1]) > 24 && Math.hypot(x + 222, z + 196) > 24 && !(x < -300 && x > -440 && z > 112 && z < 188) && !env.huts.some((h) => Math.hypot(h.x - x, h.z - z) < 13);
   const clearPipes = (x, z) => !(x > -575 && x < -340 && z > 175 && z < 285 && Math.abs((z - 262) * 188 + (x + 560) * 76) / 203 < 20) && Math.hypot(x + 270, z + 255) > 34 && Math.hypot(x + 245, z + 215) > 24;
-  // a brook down the cliffs on the outside of each slope road, into a pool beside it
-  const brooks = [[2330, -1], [3610, -1], [3980, -1]].map(([s, sd]) => {
+  // brooks down the cliffs on the outside of the slope roads, each into a pool beside the road; the big
+  // ones only come with the rain, from lap 2 on: seen from all over the valley
+  const brooks = [[2330, -1, 1], [3610, -1, 1], [3980, -1, 1], [2068, -1, 3.4], [2590, -1, 4], [3285, -1, 4], [3470, -1, 3.2]].map(([s, sd, big]) => {
     const rows = [], q = V(s, sd * (hw + 15)), px = q.x, pz = q.z, nx = q.rx * sd, nz = q.rz * sd;
-    for (let k = 34; k >= 0; k--) { const d = k * 5, w = 2.2 + 1.8 * (1 - k / 34), wob = Math.sin(k * 0.6 + s) * 3 * (k / 34); rows.push(Array.from({ length: 5 }, (_, i) => { const o = (i / 2 - 1) * w + wob, x = px + nx * d + q.tx * o, z = pz + nz * d + q.tz * o; return [x, ground(x, z) + 0.45 + (i % 4 ? 0.35 : -0.3), z]; })); }
-    env.fall(rows);
+    const top = big > 1 ? 46 : 34;
+    for (let k = top; k >= 0; k--) { const d = k * 5, w = (2.2 + 1.8 * (1 - k / top)) * big, wob = Math.sin(k * 0.6 + s) * 3 * (k / 34); rows.push(Array.from({ length: 5 }, (_, i) => { const o = (i / 2 - 1) * w + wob, x = px + nx * d + q.tx * o, z = pz + nz * d + q.tz * o; return [x, ground(x, z) + (big > 1 ? 1.8 : 0.45) + (i % 4 ? 0.35 * big : -0.3), z]; })); }
+    env.fall(rows, big > 1 ? 'storm' : 'brooks');
     taken.push([px, pz, 12], [px + nx * 25, pz + nz * 25, 10], [px + nx * 50, pz + nz * 50, 9], [px + nx * 80, pz + nz * 80, 9], [px + nx * 110, pz + nz * 110, 9]);
+    if (big > 1) for (let d = 10; d < 230; d += 12) taken.push([px + nx * d, pz + nz * d, 5 + big * 3]);
     return [px, ground(px, pz) + 0.35, pz];
   });
   for (const [x, y, z] of brooks) { const m = new THREE.Mesh(new THREE.CircleGeometry(5.5, 18).rotateX(-Math.PI / 2).translate(x, y, z), new THREE.MeshStandardMaterial({ color: 0x4a8a94, roughness: 0.08, metalness: 0.2 })); m.receiveShadow = true; scene.add(m); }
   const steep = (x, z) => Math.hypot(ground(x + 4, z) - ground(x - 4, z), ground(x, z + 4) - ground(x, z - 4)) / 8;
-  const pines = scatter(Math.round(1500 * density), rand, [-560, 620, -640, 640], (x, z) => {
+  const pines = scatter(Math.round(1400 * density), rand, [-560, 620, -640, 640], (x, z) => {
     if (Math.abs(z) < 168 || !free(x, z, 9) || !clearPipes(x, z)) return null;
     const clump = Math.sin(x * 0.021 + 1.3) * Math.sin(z * 0.027 + x * 0.008); if (clump < -0.15 + rand() * 0.3) return null;
     const y = ground(x, z); if (y > 235 || steep(x, z) > 0.85) return null;
@@ -283,7 +290,7 @@ export function damTown(env) {
     // red-and-white level posts where the road floods, a metre a band
     for (const [a, b] of [[1410, 1590], [200, 420]]) for (let s = a; s <= b; s += 30) for (const sd of [-1, 1]) posts.push(V(s, sd * (hw + 1.9)));
     for (const q of posts) for (let k = 0; k < 4; k++) p.push(box(0.34, 0.8, 0.34, k % 2 ? 0xf4f0e6 : 0xd02a20, q.x, q.y + 0.4 + k * 0.8, q.z));
-    for (const [s, l] of [[150, 14], [470, -15], [905, 15], [1290, -15], [1770, 15], [4180, -15], [2560, 17], [3120, -17]]) {
+    for (const [s, l] of [[150, 14], [400, -15], [905, 15], [1290, -15], [1770, 15], [4180, -15], [2560, 17], [3120, -17]]) {
       const q = V(s, l), y = Math.min(q.y, ground(q.x, q.z) ?? q.y) - 1, h = q.y + 11 - y;
       p.push(tube(0.42, 0.28, h, 0x5c666c, q.x, y + h / 2, q.z, 8), box(1.6, 0.3, 1.6, 0x4a5258, q.x, y + h, q.z));
       for (let k = 0; k < 4; k++) p.push(colored(new THREE.CylinderGeometry(0.75, 0.2, 1.5, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 1).rotateY((k * Math.PI) / 2).translate(q.x, y + h - 1, q.z), 0xe0a820));
