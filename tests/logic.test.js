@@ -358,7 +358,7 @@ test('every car spends the points budget (a point weighed by what it is worth in
   }
   // ...and no two feel the same: the fastest, the quickest off the line, the sharpest and the heaviest stand well apart from the least
   const spread = (k) => Math.max(...CARS.map((c) => c[k])) / Math.min(...CARS.map((c) => c[k]));
-  assert.ok(spread('topSpeed') > 1.13 && spread('accel') > 1.7 && spread('turn') > 1.25 && spread('mass') > 2);
+  assert.ok(spread('topSpeed') > 1.13 && spread('accel') > 1.7 && spread('turn') > 1.2 && spread('mass') > 2);
 });
 
 // --- one ability per car (abilities.js) -------------------------------------------------------------

@@ -10,7 +10,7 @@ export const PLAIN = {
   draftRange: 16, draftSide: 1.9, draftGain: 1, // slipstream: reach behind a car and to its side (m), times the boost
   nearMiss: 1, // times the boost
   sideHit: Infinity, sideRam: 1, // a side hit this hard (m/s) wrecks; an AI's side hit wrecks a player at this share of the usual
-  flow: 0, flowTime: 1, // share of top speed gained after flowTime s without touching a wall
+  flow: 0, flowTime: 1, // share of top speed gained after flowTime s without hitting a wall
   driftGain: 1, rough: 1, // times the boost of a drift; share of what sand, snow, ice and water do to it
   wash: 0, washSide: 0, washRange: 0, washWide: 0, // its boost flame: push back and aside (m/s2), reach behind and to the side (m)
   glide: 1, airSteer: 0, // share of the usual gravity in the air; share of the road's width it can steer across up there
@@ -21,7 +21,7 @@ const ABILITIES = {
   slip: { name: 'SLIPSTREAMER', text: 'Slipstreams from twice as far back', draftRange: 36, draftSide: 2.7, draftGain: 2 },
   daredevil: { name: 'DAREDEVIL', text: 'Near misses pay double boost', nearMiss: 2 },
   ram: { name: 'BATTERING RAM', text: 'A knock from its side wrecks rivals', sideHit: 4, sideRam: 0.6 },
-  flow: { name: 'CLEAN RUN', text: 'Faster the longer it avoids the walls', flow: 0.06, flowTime: 12 },
+  flow: { name: 'CLEAN RUN', text: 'Faster the longer it avoids the walls', flow: 0.07, flowTime: 10 },
   terrain: { name: 'ALL-TERRAIN', text: 'Loves drifts, shrugs off sand and ice', driftGain: 1.7, rough: 0.25 },
   wash: { name: 'AFTERBURNER', text: 'Boost flame shoves off cars behind it', wash: 26, washSide: 60, washRange: 15, washWide: 2.6 },
   glide: { name: 'GLIDER', text: 'Flies further and steers in the air', glide: 0.78, airSteer: 0.6 },

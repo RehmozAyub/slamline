@@ -4,9 +4,9 @@ import { abilityOf } from './abilities.js';
 // Car balance: every car gets points (1-10 per trait) for SPEED, ACCEL, HANDLING and STRENGTH (weight in
 // collisions), spread wide so that each drives like itself. The physics numbers are derived from the
 // points. A point is not worth the same everywhere: CAR_WORTH says how much shorter a lap one makes
-// (%, measured over all the tracks), and every car's points add up to about CAR_BUDGET of that.
-export const CAR_WORTH = { speed: 1.9, accel: 0.65, handling: 1, strength: 0.35 };
-export const CAR_BUDGET = 23;
+// (%, measured in races on all the tracks), and every car's points add up to about CAR_BUDGET of that.
+export const CAR_WORTH = { speed: 1.9, accel: 0.57, handling: 1.14, strength: 0.34 };
+export const CAR_BUDGET = 23.5;
 export function carPhysics({ speed, accel, handling, strength }) {
   return {
     topSpeed: 68.5 + speed * 2.5, // m/s
@@ -17,15 +17,17 @@ export function carPhysics({ speed, accel, handling, strength }) {
   };
 }
 
+// ability: see abilities.js. rival: how hard an AI drives this car (it gets more out of top speed than a
+// player does, and never drifts), so that no kind of car always leads the field.
 const CAR_DEFS = [
-  { id: 'viper', name: 'VIPER', desc: 'Folded-steel wedge. Explosive launch.', style: 'wedge', ability: 'kick', points: { speed: 5, accel: 10, handling: 6, strength: 2 } },
-  { id: 'bolt', name: 'BOLT', desc: 'Sixties grand tourer. Stable at speed.', style: 'gt', ability: 'slip', points: { speed: 7, accel: 3, handling: 5, strength: 6 } },
-  { id: 'raptor', name: 'RAPTOR', desc: 'Pocket-sized hot hatch. Razor handling.', style: 'hatch', ability: 'daredevil', points: { speed: 5, accel: 7, handling: 8, strength: 3 } },
-  { id: 'titan', name: 'TITAN', desc: 'Blown muscle brute. Wins every shoving match.', style: 'muscle', ability: 'ram', points: { speed: 6, accel: 5, handling: 4, strength: 10 } },
-  { id: 'phantom', name: 'PHANTOM', desc: 'Le Mans prototype. Blistering top end.', style: 'hyper', ability: 'flow', points: { speed: 8, accel: 6, handling: 5, strength: 1 } },
-  { id: 'rogue', name: 'ROGUE', desc: 'Desert race truck. Loves to slide.', style: 'rally', ability: 'terrain', points: { speed: 5, accel: 7, handling: 6, strength: 5 } },
-  { id: 'jetstream', name: 'JETSTREAM', desc: 'Grounded fighter jet. Owns the long straights.', style: 'jet', ability: 'wash', points: { speed: 9, accel: 2, handling: 5, strength: 4 } },
-  { id: 'pulsar', name: 'PULSAR', desc: 'Twin-hull starfighter. Happiest off the ground.', style: 'star', ability: 'glide', points: { speed: 6, accel: 4, handling: 7, strength: 2 } },
+  { id: 'viper', rival: 1.015, name: 'VIPER', desc: 'Folded-steel wedge. Explosive launch.', style: 'wedge', ability: 'kick', points: { speed: 5, accel: 10, handling: 6, strength: 1 } },
+  { id: 'bolt', rival: 0.99, name: 'BOLT', desc: 'Sixties grand tourer. Stable at speed.', style: 'gt', ability: 'slip', points: { speed: 7, accel: 3, handling: 5, strength: 6 } },
+  { id: 'raptor', rival: 1.035, name: 'RAPTOR', desc: 'Pocket-sized hot hatch. Razor handling.', style: 'hatch', ability: 'daredevil', points: { speed: 4, accel: 6, handling: 9, strength: 2 } },
+  { id: 'titan', rival: 1.02, name: 'TITAN', desc: 'Blown muscle brute. Wins every shoving match.', style: 'muscle', ability: 'ram', points: { speed: 6, accel: 4, handling: 4, strength: 10 } },
+  { id: 'phantom', rival: 0.92, name: 'PHANTOM', desc: 'Le Mans prototype. Blistering top end.', style: 'hyper', ability: 'flow', points: { speed: 8, accel: 6, handling: 5, strength: 4 } },
+  { id: 'rogue', rival: 1.025, name: 'ROGUE', desc: 'Desert race truck. Loves to slide.', style: 'rally', ability: 'terrain', points: { speed: 5, accel: 6, handling: 6, strength: 5 } },
+  { id: 'jetstream', rival: 0.95, name: 'JETSTREAM', desc: 'Grounded fighter jet. Owns the long straights.', style: 'jet', ability: 'wash', points: { speed: 9, accel: 2, handling: 5, strength: 4 } },
+  { id: 'pulsar', rival: 0.99, name: 'PULSAR', desc: 'Twin-hull starfighter. Happiest off the ground.', style: 'star', ability: 'glide', points: { speed: 6, accel: 5, handling: 7, strength: 2 } },
 ];
 
 export const CARS = CAR_DEFS.map((d) => {

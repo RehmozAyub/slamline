@@ -37,7 +37,7 @@ export class AIDriver {
     const gap = playerProgress - myProgress; // + = player ahead
     // AI far ahead ease off more than trailing AI speed up
     const band = Math.max(-1, Math.min(1, gap / 320));
-    this.mul = Math.max(0.86, Math.min(1.07, this.skill + (band > 0 ? band * 0.07 : band * 0.12)));
+    this.mul = Math.max(0.86, Math.min(1.07, this.skill + (band > 0 ? band * 0.07 : band * 0.12))) * (v.spec.rival ?? 1);
 
     // traffic avoidance / aggression
     let desired = this.lane;

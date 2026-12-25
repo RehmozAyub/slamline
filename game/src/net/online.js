@@ -22,7 +22,7 @@ import { POWER_IDS } from '../powerups.js';
 import { turnPose } from '../rail.js';
 import { wrapAngle } from '../trackMath.js';
 
-export const NET_VERSION = 3; // bump when the protocol changes; everyone needs the same
+export const NET_VERSION = 4; // bump when the protocol changes; everyone needs the same
 export const MAX_PLAYERS = 8;
 const SEND_RATE = 60; // car states per second
 const CLAIM_GAP = 0.4; // s between two hit claims from this device

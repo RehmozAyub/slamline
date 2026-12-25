@@ -199,7 +199,7 @@ export class Vehicle {
     const angle = Math.asin(Math.min(1, vn / Math.max(speed, 1e-3))) * 180 / Math.PI;
     // bounce off, always with a little push away so the car doesn't cling to the rail
     const soft = softSide && side === softSide;
-    if (!soft && vn > 1) this.flow = 0;
+    if (!soft && vn > 2) this.flow = 0; // (a mere brush doesn't count)
     const out = soft ? vn + 0.5 : Math.max(vn * 1.3, vn + 1.5);
     this.vx += nx * out;
     this.vz += nz * out;

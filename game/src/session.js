@@ -498,7 +498,7 @@ export class RaceSession {
         v.vx -= fx * back + fz * side; v.vz -= fz * back - fx * side;
         if (f.isPlayer && !c.isPlayer) { c.pushedAt = this.time; c.pushedBy = f; } // (into the wall: a takedown)
         const H = c.human;
-        if (H && !(this.time < H.scorchedAt + 6)) { this.popup('SCORCHED', `by ${f.name}'s FLAME`, 'bad', H); this.shake(H, 0.4); }
+        if (H && !(this.time < H.scorchedAt + 6)) { this.popup('SCORCHED', `by ${f.name}`, 'bad', H); this.shake(H, 0.4); }
         if (H) H.scorchedAt = this.time;
       }
     }
@@ -625,7 +625,7 @@ export class RaceSession {
         const dx = v.x - h.x, dz = v.z - h.z, d = Math.hypot(dx, dz), reach = h.r + 1;
         if (d > reach || (v.air ? v.airY : v.y) > h.y + h.r * (h.kind === 'rock' ? 1.3 : 0.5)) continue;
         if (h.kind === 'snow') {
-          const k = Math.max(0, 1 - dt * 2.4);
+          const k = Math.max(0, 1 - dt * 2.4 * v.perk.rough);
           v.vx *= k; v.vz *= k;
           if (Math.random() < dt * 20) this.fx.tyreSmoke(v.x, v.y, v.z, v.vx, v.vz, 0.8);
           continue;
@@ -1484,7 +1484,7 @@ export class RaceSession {
           0.3 + Math.random() * 0.25, 0.3, spray[0], spray[1], spray[2], { drag: 0.2, grow: 0.9, grav: 2, alpha: 0.22 });
       }
       const P = v.perk, wing = P.glide < 1 && v.air, clean = v.flow > 0.6;
-      if ((wing || clean) && !v.pose && this.nearestHuman(v).d2 < 140 * 140) this.streaks(v, wing ? 1.05 : 0.7, wing ? 0.7 : 0.55, wing ? [0.7, 1.5, 2.4] : [1.6, 0.8, 2.6], wing ? 0.4 : 0.12 + v.flow * 0.2);
+      if ((wing || clean) && !v.pose && this.nearestHuman(v).d2 < 140 * 140) this.streaks(v, wing ? 1.05 : 0.7, wing ? 0.7 : 0.55, wing ? [0.35, 0.75, 1.2] : [0.8, 0.4, 1.3], wing ? 0.25 : v.flow * 0.2);
       const wash = v.zone && v.zone.spray;
       if (wash && !v.air && !v.pose && v.speed > 10 && this.nearestHuman(v).d2 < 140 * 140 && Math.random() < dt * Math.min(60, v.speed * (c.human ? 0.9 : 0.6))) {
         const side = Math.random() < 0.5 ? -1 : 1, k = 0.5 + v.speed / 90;
@@ -1503,9 +1503,9 @@ export class RaceSession {
   // wings in the air, off the tail of one on a clean run
   streaks(v, wide, high, c, life) {
     const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
-    for (let k = 0; k < 4; k++) {
-      const side = k & 1 ? 1 : -1, back = 1.7 + (k >> 1) * v.speed / 120;
-      this.fx.glow.spawn(v.x - fx * back - fz * side * wide, v.y + high, v.z - fz * back + fx * side * wide, 0, 0, 0, life, 0.16, c[0], c[1], c[2], {});
+    for (let k = 0; k < 12; k++) {
+      const side = k & 1 ? 1 : -1, back = 1.7 + (k >> 1) * v.speed / 360;
+      this.fx.glow.spawn(v.x - fx * back - fz * side * wide, v.y + high, v.z - fz * back + fx * side * wide, 0, 0, 0, life, 0.09, c[0], c[1], c[2], {});
     }
   }
 
@@ -1545,8 +1545,7 @@ export class RaceSession {
 
   emitFlames(c, count) {
     const v = c.vehicle, m = c.model;
-    const power = v.perk.wash ? 2.2 : v.kick > 0 ? 1.9 : 1; // (how long the flames are)
-    if (power > 1) count *= 2;
+    const power = v.perk.wash ? 2 : v.kick > 0 ? 1.8 : 1; // (how long the flames are)
     m.root.updateMatrixWorld();
     // on a loop the car really moves along the rail, not along its track-space line
     const P = v.pose, sp = v.ride ? v.ride.vF : v.speed;
@@ -1568,7 +1567,7 @@ export class RaceSession {
     for (const c of this.cars) {
       if (c.human || c.vehicle.wrecked || !(c.remote ? c.vehicle.boosting : c.ai && c.ai.boosting)) continue;
       if (this.nearestHuman(c.vehicle).d2 > 90 * 90) continue;
-      this.emitFlames(c, 1);
+      this.emitFlames(c, c.vehicle.perk.wash ? 3 : 1);
     }
     this.fx.update(dt);
 
