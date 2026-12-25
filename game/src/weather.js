@@ -50,9 +50,20 @@ export class Weather {
     this.mesh.renderOrder = 4;
     this.mesh.layers.set(layer);
     scene.add(this.mesh);
+    this.opacity = this.mesh.material.opacity;
+    this.amount = 1;
+  }
+
+  // how much of it there is (0 none - 1 all): weather that comes in or clears during a race
+  setAmount(k) {
+    this.amount = k;
+    this.mesh.visible = k > 0.01;
+    this.mesh.material.opacity = this.opacity * k;
+    if (k <= 0.01) { this.flash = 0; this.flicker = 0; this.lastCam = null; }
   }
 
   update(dt, time, camera) {
+    if (this.amount <= 0.01) return;
     const c = camera.position;
     if (this.lastCam && dt > 0) this.camVel.copy(c).sub(this.lastCam).divideScalar(dt);
     if (!this.lastCam) this.lastCam = c.clone(); else this.lastCam.copy(c);

@@ -1,12 +1,15 @@
 // WHITEOUT SUMMIT: snowfall at dusk, snowy peaks, frosted pines, frozen lake, warm road lamps.
 // The road corkscrews through a tube of ice, slides across a frozen tarn on glassy ice between
 // snowbanks and curls up a bobsleigh wall. Aurora ripples over the peaks, blue ice caves glow
-// in the slopes, a waterfall hangs frozen on a cliff and snowcats groom the pistes.
+// in the slopes, a waterfall hangs frozen on a cliff and snowcats groom the pistes. On the final lap
+// the blizzard blows itself out, the sky opens on the aurora and the ice of the tarn breaks in two.
 import * as THREE from 'three';
 import { LAYOUTS } from './layouts.js';
 import { fbm, makeHeightFn, buildTerrain, mountainRing } from '../terrain.js';
 import { rng, colored, merge, instanced, scatter } from '../scenery.js';
 import { radialTexture } from '../textures.js';
+import { waterMaterial } from '../water.js';
+import { Mood, Puffs, ease } from './moodShift.js';
 
 const LAKE_Y = 8;
 
@@ -59,10 +62,10 @@ function iceTexture() {
 function auroraMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    uniforms: { uTime: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uPower: { value: 1 } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; varying vec2 vUv;
+      uniform float uTime, uPower; varying vec2 vUv;
       float hash(float p) { return fract(sin(p * 127.1) * 43758.5453); }
       float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
       void main() {
@@ -76,7 +79,7 @@ function auroraMaterial() {
         float body = smoothstep(lower, lower + 0.08, y) * pow(max(1.0 - y, 0.0), 1.6);
         float edges = smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.92, 1.0, vUv.x));
         vec3 col = mix(vec3(0.15, 1.0, 0.55), vec3(0.65, 0.3, 1.0), smoothstep(0.35, 0.95, vUv.y));
-        gl_FragColor = vec4(col * body * rays * wave * edges * 3.2, 1.0);
+        gl_FragColor = vec4(col * body * rays * wave * edges * 3.2 * uPower, 1.0);
       }`,
   });
 }
@@ -117,14 +120,14 @@ export default {
     accent: '#7ac8ff',
   },
 
-  build({ scene, track, index, density, envScene, sunDir, shortcut, rails = [], ice = [] }) {
+  build({ scene, track, index, density, envScene, sunDir, shortcut, rails = [], ice = [], jumps = [] }) {
     const gap = (s, side) => shortcut && shortcut.isGap(s, side);
     const rand = rng(77);
     const hw = track.halfWidth, step = track.step;
     const baseHeight = makeHeightFn(index, natural, { hw, near: -1.3, blendStart: 12, blendEnd: 110 });
     // the frozen tarn the road crosses: an oval of ice either side of it, with a shore rising
     // round it (the ice follows the road's own height, which barely changes along there)
-    const tarn = ice[0] || null;
+    const tarn = ice[0] || null, lead = jumps[0] || null; // (lead: the open water once the ice has broken)
     const lake = tarn ? { a: tarn.a - 14, b: tarn.b + 14 } : null;
     if (lake) {
       lake.mid = (lake.a + lake.b) / 2; lake.half = (lake.b - lake.a) / 2;
@@ -194,7 +197,7 @@ export default {
     const poles = [], lamps = [], heads = [], pools = [];
     for (let s = 0; s < track.length; s += 22) {
       for (const side of [-1, 1]) {
-        if (gap(s, side)) continue;
+        if (gap(s, side) || (lead && lead.near(s, 3))) continue;
         const p = track.pointAt(s, side * (hw + 1.6));
         poles.push({ x: p.x, y: p.y + 0.9, z: p.z });
       }
@@ -234,7 +237,8 @@ export default {
     }
     scene.add(instanced(new THREE.BoxGeometry(1.6, 1.3, 0.1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb060).multiplyScalar(3) }), win, { cast: false }));
 
-    const animated = [];
+    const animated = [], broken = [], unbroken = []; // (the tarn's ice after and before it breaks)
+    let floes = null;
     const iceMat = new THREE.MeshStandardMaterial({ color: 0xd8ecfa, emissive: 0x1a3a52, emissiveIntensity: 0.6, roughness: 0.18, metalness: 0.05, transparent: true, opacity: 0.88 });
 
     // --- the frozen tarn: glassy ice over the lake and the road, snowbanks along the edges ---
@@ -264,14 +268,71 @@ export default {
       const sheet = new THREE.Mesh(g, lakeMat);
       sheet.receiveShadow = true;
       scene.add(sheet);
+      unbroken.push(sheet);
+      if (lead) {
+        // the same ice in two halves, the edge of the first one pushed up into a ramp. The water between them is as
+        // wide as the jump at the road and narrows, ragged, toward the shores
+        const inner = [-hw - 3.4, -hw - 1.4, -hw - 1.2, -5, 0, 5, hw + 1.2, hw + 1.4, hw + 3.4], mid = lead.sLip + lead.gap / 2;
+        const outer = Array.from({ length: 13 }, (_, k) => hw + 4 + ((k / 12) ** 0.9) * 76), lats = [...outer.map((v) => -v).reverse(), ...inner, ...outer];
+        const edge = (lat, sd) => {
+          const far = smooth(hw + 3.4, 80, Math.abs(lat));
+          return mid + sd * (lead.gap / 2) * (1 - far * 0.86) + (far > 0 ? (fbm(lat * 0.13 + sd * 9, 2.7, 2) - 0.45) * 15 * Math.min(1, far * 6) : 0);
+        };
+        const rim = new THREE.MeshStandardMaterial({ color: 0x9fdcf6, emissive: 0x1c6a94, emissiveIntensity: 0.7, roughness: 0.3, side: THREE.DoubleSide });
+        for (const sd of [-1, 1]) {
+          const half = { pos: [], uv: [], idx: [] }, face = { pos: [], idx: [] }, R = 40, n = lats.length;
+          const yAt = (s, lat) => track.pointAt(track.wrapS(s), 0).y + 0.04 + (Math.abs(lat) < hw + 1.3 ? Math.max(0, lead.lift(s)) : 0);
+          for (let r = 0; r <= R; r++) lats.forEach((lat, k) => {
+            // (rows close together near the edge, where the ramp is)
+            const f = 1 - (1 - r / R) ** 2, e = edge(lat, sd) + sd * 0.05, s = (sd < 0 ? lake.a : lake.b) + (e - (sd < 0 ? lake.a : lake.b)) * f;
+            track.pointAt(track.wrapS(s), lat, P);
+            half.pos.push(P.x, yAt(s, lat), P.z); half.uv.push(lat / 24, s / 24);
+            if (r && k) { const d = r * n + k, c = d - 1, b = d - n, a = b - 1; if (sd < 0) half.idx.push(a, b, c, b, d, c); else half.idx.push(a, c, b, b, c, d); }
+            if (r === R) { face.pos.push(P.x, yAt(s, lat), P.z, P.x, track.pointAt(track.wrapS(s), 0).y - 1.5, P.z); if (k) { const q = k * 2; face.idx.push(q - 2, q, q - 1, q - 1, q, q + 1); } }
+          });
+          for (const [o, mat] of [[half, lakeMat], [face, rim]]) {
+            const hg = new THREE.BufferGeometry();
+            hg.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3));
+            if (o.uv) hg.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2));
+            hg.setIndex(o.idx);
+            hg.computeVertexNormals();
+            const m = new THREE.Mesh(hg, mat);
+            m.receiveShadow = true;
+            scene.add(m);
+            broken.push(m);
+          }
+        }
+        // black water, floes bobbing in it
+        const c = track.pointAt(track.wrapS(mid), 0);
+        const water = new THREE.Mesh(new THREE.PlaneGeometry(176, 70).rotateX(-Math.PI / 2), waterMaterial({ sunDir, deep: 0x020a14, shallow: 0x0a2a3a, skyTop: 0x0a1a34, skyHorizon: 0x2a6a80, sunColor: 0xbfd8ff, spec: 6, ripple: 1.4 }));
+        water.position.set(c.x, c.y - 0.95, c.z);
+        water.rotation.y = c.heading;
+        scene.add(water);
+        broken.push(water);
+        animated.push(water.material);
+        const r3 = rng(808), at = [];
+        for (let k = 0; k < 60 && at.length < 17; k++) {
+          const lat = (r3() - 0.5) * 120, room = edge(lat, 1) - edge(lat, -1), r = 1.8 + r3() * 3.4;
+          if (room < r * 2 + 3) continue;
+          track.pointAt(track.wrapS(edge(lat, -1) + r + 1 + r3() * (room - r * 2 - 2)), lat, P);
+          if (at.some((q) => Math.hypot(q.x - P.x, q.z - P.z) < q.r + r + 0.6)) continue;
+          at.push({ x: P.x, y: c.y - 1.05, z: P.z, r, ry: r3() * 6.28, ph: r3() * 6.28 });
+        }
+        const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.93, 0.7, 6), new THREE.MeshStandardMaterial({ color: 0xe4f4fc, emissive: 0x1a4a66, emissiveIntensity: 0.35, roughness: 0.35, flatShading: true }), at.length);
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+        broken.push(mesh);
+        floes = { mesh, at };
+      }
       // snowbanks where the guardrails would be
       const prof = [[0, 0], [0.5, 0.8], [1.4, 1.15], [2.4, 0.9], [3.4, 0.2], [4, -0.3]];
       const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f6fb, roughness: 0.92 });
-      for (const sd of [-1, 1]) {
+      const rows2 = lead ? [[tarn.a - 6, tarn.b + 6, unbroken], [tarn.a - 6, lead.sRamp, broken], [lead.sLand + 3, tarn.b + 6, broken]] : [[tarn.a - 6, tarn.b + 6, unbroken]];
+      for (const sd of [-1, 1]) for (const [from, to, list] of rows2) {
         const bp = [], bi = [];
         let n = 0;
-        for (let sv = tarn.a - 6; sv <= tarn.b + 6; sv += 3, n++) {
-          const taper = smooth(tarn.a - 6, tarn.a + 6, sv) * smooth(tarn.b + 6, tarn.b - 6, sv);
+        for (let sv = from; sv <= to; sv += 3, n++) {
+          const taper = smooth(from, from + 12, sv) * smooth(to, to - 12, sv);
           for (const [o, h] of prof) { track.pointAt(track.wrapS(sv), sd * (hw + 0.3 + o), P); bp.push(P.x, P.y + h * (0.3 + 0.7 * taper), P.z); }
           if (n) for (let k = 0; k < prof.length - 1; k++) {
             const a = (n - 1) * prof.length + k, b = a + 1, c = a + prof.length, d = c + 1;
@@ -285,6 +346,7 @@ export default {
         const bank = new THREE.Mesh(bg, snowMat);
         bank.receiveShadow = bank.castShadow = true;
         scene.add(bank);
+        list.push(bank);
       }
     }
 
@@ -322,7 +384,7 @@ export default {
     }
 
     // --- aurora over the peaks -------------------------------------------------------------
-    const aurora = auroraMaterial();
+    const aurora = auroraMaterial(), curtains = [];
     animated.push(aurora);
     for (let k = 0; k < 3; k++) {
       const a0 = -0.6 + k * 1.9 + rand() * 0.4, span = 1.1 + rand() * 0.5, rad = 1150 + k * 120;
@@ -336,6 +398,7 @@ export default {
       m.frustumCulled = false;
       m.renderOrder = -0.5;
       scene.add(m);
+      curtains.push(m);
     }
 
     // --- blue ice caves in the slopes, and a waterfall frozen on a cliff -------------------
@@ -427,10 +490,53 @@ export default {
     // signature spot: the stretch of road closest to the frozen lake
     let lakeS = 0, lakeD = Infinity;
     for (let i = 0; i < track.n; i++) { const d = Math.hypot(track.x[i], track.z[i]); if (d < lakeD) { lakeD = d; lakeS = i * track.step; } }
+    // --- the final lap: a clear night -----------------------------------------------------------
+    const mood = new Mood({
+      sky: { top: 0x050c22, horizon: 0x2a5478, bottom: 0x1c3048, sunColor: 0xcfe0ff, cloudColor: 0x1c2c4a, clouds: 0.25, stars: 2.4, glow: 0.18, sunIntensity: 7 },
+      fog: { color: 0x2a4a66, density: 0.0006 }, sun: { color: 0xa8c8ff, k: 1.1 }, hemi: { sky: 0x7cc4d4, ground: 0x4a6484, k: 0.8 }, env: 0.55,
+    }, 8);
+    const crackle = new Puffs(scene, 80, { color: 0xe6f2fa }), bits = Array.from({ length: 80 }, () => [Math.random() - 0.5, Math.random(), Math.random()]);
+    let burst = -1; // seconds since the ice broke
+    const breakUp = (on) => { for (const m of broken) m.visible = on; for (const m of unbroken) m.visible = !on; };
+    if (lead) breakUp(false);
+    const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), CP = {};
     return {
+      onLap({ final, reset, world }) {
+        mood.set(world, final, reset);
+        if (reset) { world.setWeather(1); burst = -1; crackle.visible = false; }
+        if (!final) return null;
+        if (world.rumble) world.rumble(0.7);
+        return { title: 'THE ICE IS BREAKING', sub: 'NICE VIEW, THOUGH' };
+      },
+      onDrop(j, on) {
+        breakUp(on);
+        burst = on ? 0 : -1;
+        crackle.visible = on;
+        if (on && mood.world && mood.world.rumble) mood.world.rumble(0.9);
+      },
       landmark: { s: [lakeS, ...(tarn ? [(tarn.a + tarn.b) / 2] : [])], range: 80 },
       update(dt, time) {
         for (const m of animated) m.uniforms.uTime.value = time;
+        mood.update(dt);
+        aurora.uniforms.uPower.value = 1 + mood.k * 1.5;
+        for (const m of curtains) m.position.y = -190 * mood.k;
+        if (mood.on && mood.world.weather.amount > 0.13) mood.world.setWeather(1 - 0.88 * mood.k);
+        if (floes && broken[0].visible) {
+          floes.at.forEach((f, i) => {
+            e4.set(Math.sin(time * 0.9 + f.ph) * 0.05, f.ry, Math.cos(time * 0.7 + f.ph) * 0.05);
+            m4.compose(v3.set(f.x, f.y + Math.sin(time * 0.8 + f.ph) * 0.12, f.z), q4.setFromEuler(e4), s3.set(f.r, 1, f.r * 0.85));
+            floes.mesh.setMatrixAt(i, m4);
+          });
+          floes.mesh.instanceMatrix.needsUpdate = true;
+        }
+        if (burst >= 0 && burst < 5) { // snow and splinters thrown up along the break
+          burst += dt;
+          bits.forEach(([a, b, c], i) => {
+            track.pointAt(track.wrapS((b < 0.5 ? lead.sLip : lead.sLand) + (c - 0.5) * 8), a * 110, CP);
+            crackle.put(i, CP.x, CP.y + (6 + 12 * c) * burst - 4 * burst * burst, CP.z, 3 + burst * 5, 0.5 * ease(3.5, 0.4, burst));
+          });
+          crackle.done();
+        } else crackle.visible = false;
         for (const c of cats) {
           const a = time * c.spd + c.ph, x = c.x + Math.cos(a) * c.r, z = c.z + Math.sin(a) * c.r;
           c.g.position.set(x, heightAt(x, z) - 0.2, z);
