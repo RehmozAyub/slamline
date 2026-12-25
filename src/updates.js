@@ -69,7 +69,7 @@ const EXE = {
     say(`GETTING <b>VERSION ${up.version}</b>`, { bar: 0, items: [['CANCEL', () => window.SlamlineUpdate.ask('cancel')]] });
     const { error } = await window.SlamlineUpdate.ask('install');
     if (error === 'cancelled') prompt();
-    else if (error) { if (error === 'folder') open(RELEASES); fail(`${EXE_FAILS[error] || EXE_FAILS.offline} YOU STILL HAVE VERSION ${VERSION}.`, error !== 'folder'); }
+    else if (error) { if (error === 'folder') open(RELEASES); fail(`${EXE_FAILS[error] || EXE_FAILS.start} YOU STILL HAVE VERSION ${VERSION}.`, error !== 'folder'); }
   },
 };
 
