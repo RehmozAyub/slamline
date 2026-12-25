@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { merge, instanced, colored } from '../scenery.js';
 import { textTexture, radialTexture } from '../textures.js';
-import { SEA, glow, glassMaterial, sweep, tubeSection, TUBE, TROUGH, A0, A1, archGeo, floodRibbon, jets } from './sunkenSea.js';
+import { SEA, glow, glassMaterial, sweep, tubeSection, TUBE, TROUGH, A0, A1, archGeo, floodRibbon, jets, lie } from './sunkenSea.js';
 
 const AQUA = new THREE.Color(0x7affea).multiplyScalar(1.5), AMBER = new THREE.Color(0xffa21a).multiplyScalar(2.4), RED = new THREE.Color(0xff0a06).multiplyScalar(2.7);
 
@@ -16,7 +16,7 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
   const hull = mats.stone, slabs = [];
 
   // --- the tubes: glass, a trough of concrete under the road, steel rings, hoops of light, piers --------------
-  const ring = new THREE.TorusGeometry(TUBE.r + 0.32, 0.34, 5, 30).translate(0, TUBE.up, 0);
+  const ring = new THREE.TorusGeometry(TUBE.r + 0.32, 0.34, 4, 26).translate(0, TUBE.up, 0);
   const hoop = new THREE.TorusGeometry(TUBE.r - 0.35, 0.13, 4, 30, A1 - A0).rotateZ(A0).translate(0, TUBE.up, 0);
   const wide = new THREE.TorusGeometry(TUBE.r - 0.45, 0.24, 4, 30, A1 - A0).rotateZ(A0).translate(0, TUBE.up, 0); // (the ones that turn red)
   tunnels.forEach((t, n) => {
@@ -85,7 +85,7 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
   const beat = new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,255,255,0.5)', 'rgba(255,255,255,0)'), color: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   if (south) {
     const list = [];
-    for (let s = south.a - 40; s < south.b + 30; s += 26) if (!inGap(s) && !(late && late.near(s, 34))) { track.pointAt(s, 0, P); list.push({ x: P.x, y: P.y + 0.09, z: P.z }); }
+    for (let s = south.a - 40; s < south.b + 30; s += 26) if (!inGap(s) && !(late && late.near(s, 34))) { track.pointAt(s, 0, P); list.push({ x: P.x, y: P.y + 0.09, z: P.z, ...lie(track, s) }); }
     const m = instanced(new THREE.PlaneGeometry(26, 26).rotateX(-Math.PI / 2), beat, list, { cast: false });
     m.renderOrder = 3;
     scene.add(m);

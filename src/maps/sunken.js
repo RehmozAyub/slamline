@@ -10,7 +10,7 @@ import { rng, colored, merge, instanced, scatter } from '../scenery.js';
 import { addWorldDetail } from '../detail.js';
 import { windowTextures, radialTexture, textTexture } from '../textures.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
-import { SEA, smooth, glow, seaLit, stone, sway, surface, shafts, dome, kelp, jets, floodRibbon, hideFar } from './sunkenSea.js';
+import { SEA, smooth, glow, seaLit, stone, sway, surface, shafts, dome, kelp, jets, floodRibbon, hideFar, lie } from './sunkenSea.js';
 import { towers, townHouse, bayGeo, frontGeo, stainedTexture, BELL, colossusGeo, LANTERN, armGeo, krakenHead, EYES, linerGeo, galleonGeo, corals, columnGeo, box } from './sunkenCity.js';
 import { sunkenFlood } from './sunkenFlood.js';
 import { sunkenLife } from './sunkenLife.js';
@@ -32,7 +32,7 @@ export default {
   layout: LAYOUTS.sunken,
   exposure: 1.0,
   envIntensity: 0.9,
-  bloom: { strength: 0.32, radius: 0.5, threshold: 1.0 },
+  bloom: { strength: 0.27, radius: 0.5, threshold: 1.0 },
   fog: { color: SEA.fog, density: SEA.density },
   sky: {
     top: 0x54d6d6, horizon: SEA.fog, bottom: 0x0a3448,
@@ -52,7 +52,7 @@ export default {
     embankment: 0x8f8a68,
     shoulder: 0x7c8468,
     shortcut: { color: 0x8c8258, guide: 0xffb13a },
-    rail: { glow: 0xff7a5a, glowIntensity: 2.4, steel: 0x4a6468, under: 0x24363c },
+    rail: { glow: 0xff7a5a, glowIntensity: 2.4, steel: 0x4a6468, under: 0x24363c, foot: 6 },
     accent: '#ff8a5a',
   },
 
@@ -95,6 +95,7 @@ export default {
     // (under a tube and across the abyss the ground is its own, not the road's)
     const lifted = (s) => (tunnels[0] && within(tunnels[0].a + 24, tunnels[0].b - 40, s)) || (tunnels[1] && within(tunnels[1].a + 16, tunnels[1].b - 12, s)) || (abyss && abyss.inGap(s));
     const landIndex = new CompositeIndex([new TrackIndex(track, 40, (i) => !lifted(i * track.step)), ...cuts.map((sc) => new TrackIndex(sc.path, 30))]);
+    const turn = screw ? spot((screw.sA + screw.sB) / 2) : null;
     const ground = (x, z) => {
       const far = Math.hypot(x * 0.82, z);
       let h = (fbm(x * 0.006, z * 0.006, 4) - 0.42) * 26 + Math.sin(x * 0.03 + fbm(x * 0.01, z * 0.01, 2) * 9) * 0.9 - 1;
@@ -102,6 +103,10 @@ export default {
       for (const f of flats) { const d = Math.hypot(x - f.x, z - f.z); if (d < f.r + f.fall) h += (f.y - h) * (1 - smooth(f.r, f.r + f.fall, d)); }
       const n = landIndex.nearest(x, z, 3);
       if (isFinite(n.dist)) h = n.y - 1.3 + (h - n.y + 1.3) * smooth(hw + 12, hw + 74, n.dist);
+      if (screw && Math.hypot(x - turn.x, z - turn.z) < 130) { // a hollow for the low edge of the corkscrew to turn through
+        const q = track.project(x, z), into = Math.min(track.deltaS(screw.sA, q.s), track.deltaS(q.s, screw.sB));
+        h -= 4 * smooth(-14, 14, into) * smooth(32, 17, Math.abs(q.lateral));
+      }
       const d = Math.abs(x - abyssX(z)), W = abyssW(z), rough = (fbm(x * 0.045, z * 0.045, 3) - 0.45) * 16;
       if (d < W + 12) h += (FLOOR + rough - h) * smooth(W + rough * 0.4, W * 0.42, d);
       return h;
@@ -114,9 +119,9 @@ export default {
       if (y < -8) c.lerp(deep, smooth(-8, -70, y) * 0.8);
     };
     const bed = seaLit(addWorldDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { fine: [0.35, 0.4], macro: [0.014, 0.3], rough: 0.05, triplanar: true }));
-    const patch = buildTerrain({ size: [350, 1500], res: [70, 240], center: [22, 6], heightAt: ground, colorAt, material: bed });
+    const patch = buildTerrain({ size: [350, 1500], res: [62, 214], center: [22, 6], heightAt: ground, colorAt, material: bed });
     const inPatch = (x, z) => terrainLocal(patch, x, z).inset > 13;
-    scene.add(patch, buildTerrain({ size: [3000, 2700], res: [200, 180], heightAt: (x, z) => ground(x, z) - (inPatch(x, z) ? 14 : 0), colorAt, material: bed }));
+    scene.add(patch, buildTerrain({ size: [3000, 2700], res: [176, 160], heightAt: (x, z) => ground(x, z) - (inPatch(x, z) ? 14 : 0), colorAt, material: bed }));
 
     // --- light: the surface, shafts, the glow in the abyss ------------------------------------------
     scene.add(surface(TOP, sunDir));
@@ -139,7 +144,7 @@ export default {
         fragmentShader: `uniform float uSea; varying vec2 vM;
           void main() {
             float a = sin(vM.y * 0.05 + uSea * 0.5 + sin(vM.x * 5.0 + vM.y * 0.03) * 2.0), b = sin(vM.y * 0.021 - uSea * 0.3 + vM.x * 3.0);
-            float k = pow(1.0 - abs(vM.x), 1.4) * (0.55 + 0.25 * a + 0.2 * b);
+            float k = pow(max(0.0, 1.0 - abs(vM.x)), 1.4) * (0.55 + 0.25 * a + 0.2 * b);
             gl_FragColor = vec4(mix(vec3(0.05, 0.9, 0.85), vec3(0.45, 0.15, 1.0), 0.5 + 0.5 * b) * k * 0.95, 1.0);
           }`,
       });
@@ -211,7 +216,7 @@ export default {
       track.pointAt(track.wrapS(s), side * (hw + 32 + row * 30), P);
       if (grand.inside(P.x, P.z, 26)) house(P.x, P.z, GRAND.y - 1.5, P.heading + (side > 0 ? 0 : Math.PI) + Math.PI / 2, 0.9 + rand() * 0.35);
     }
-    scene.add(instanced(columnGeo(12, true), mats.clean, cols[0], { receive: true }), instanced(columnGeo(9, false), mats.clean, cols[1], { receive: true }));
+    for (const k of [0, 1]) scene.add(Object.assign(instanced(columnGeo(k ? 9 : 12, !k), mats.clean, cols[k], { receive: true }), { name: 'big' }));
     scene.add(instanced(box(2.2, 1.7, 14, 0, 0, 0, 0xb4bfae), mats.clean, lintels));
 
     // --- the old town under its greenhouse dome, water coming in through the broken panes ------------------
@@ -225,7 +230,7 @@ export default {
       const a = rand() * 6.28, r = Math.sqrt(rand()) * (OLD.R - 16), x = OLD.x + Math.cos(a) * r, z = OLD.z + Math.sin(a) * r;
       if (index.nearest(x, z, 3).dist > hw + 22 && !houses.some((h) => h.list.some((q) => Math.hypot(q.x - x, q.z - z) < 14))) house(x, z, 1.2, Math.round(rand() * 4) * 1.5708 + 0.3, 0.8 + rand() * 0.5);
     }
-    for (const h of houses) if (h.list.length) scene.add(instanced(h.geo, mats.clean, h.list, { receive: true }));
+    for (const h of houses) if (h.list.length) scene.add(Object.assign(instanced(h.geo, mats.clean, h.list, { receive: true }), { name: 'big' }));
     scene.add(Object.assign(instanced(new THREE.PlaneGeometry(1, 1), glow(0xffffff, 1.7), windows, { cast: false }), { name: 'street' }));
     const falls = town.arches.length ? [[560, 20], [668, -70]] : [];
     const street = { a: 2392, b: 2476 }; // the low bend stands under water
@@ -235,7 +240,7 @@ export default {
 
     // --- the station on the far side of the abyss: tanks, modules, a submarine in its cradle --------------------
     {
-      const W = 0xe6efec, O = 0xff7a2a, G = 0x5a7076, tank = (L, r, hex) => colored(new THREE.CapsuleGeometry(r, L, 6, 18).rotateX(Math.PI / 2).translate(0, r + 1.2, 0), hex);
+      const W = 0xa8bcbc, O = 0xff7a2a, G = 0x5a7076, tank = (L, r, hex) => colored(new THREE.CapsuleGeometry(r, L, 6, 18).rotateX(Math.PI / 2).translate(0, r + 1.2, 0), hex);
       const module = merge([tank(17, 4.2, W), ...[-6, 0, 6].map((z) => colored(new THREE.TorusGeometry(4.35, 0.3, 6, 24).translate(0, 5.4, z), O)), ...[-7, 7].map((z) => box(9, 1.6, 1.4, 0, 0.8, z, G)), box(1.6, 5, 1.6, 0, 11.5, 3, G), colored(new THREE.CylinderGeometry(2.6, 0.4, 1.4, 14).translate(0, 14.4, 3), W)]);
       const list = [], ports = [];
       for (const [s, side, lat] of [[1345, 1, 24], [1372, 1, 25], [1458, 1, 23], [1352, -1, 25], [1444, -1, 24], [1470, -1, 38], [1400, 1, 48], [1376, -1, 52]]) {
@@ -351,7 +356,7 @@ export default {
       if (busy(s) || gap(s, side) || underGlass(P.x, P.z, -4) || within(NAVE.a - 14, NAVE.a + 130, s) || index.nearest(P.x, P.z, 2).dist < hw + 2.4) continue;
       buoys.push({ x: P.x, y: P.y - 0.4, z: P.z, ry: P.heading + (side > 0 ? 0 : Math.PI) });
       track.pointAt(s, side * (hw - 3), P);
-      pools.push({ x: P.x, y: P.y + 0.05, z: P.z, color: 0x4affe0 });
+      pools.push({ x: P.x, y: P.y + 0.06, z: P.z, ...lie(track, s), color: 0x4affe0 });
     }
     for (const l of lamps) {
       heads.push({ x: l.x, y: l.y + 6.4, z: l.z });
@@ -394,7 +399,7 @@ export default {
     living.onBeforeCompile = (sh, r) => { before(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.34; // (uGrain)'); };
     living.customProgramCacheKey = () => 'sunken-coral';
     reef.forEach((r, k) => { if (beds[k].length) scene.add(Object.assign(instanced(r.geo, living, beds[k], { cast: false }), { name: 'small' })); });
-    const boulders = scatter(Math.round(420 * density), rand, [-900, 900, -720, 720], (x, z) => { const s = 1.5 + rand() * rand() * 9; return free(x, z, 5 + s * 1.3) && !nave(x, z) && !underTube(x, z) ? { x, y: ground(x, z) + s * 0.1, z, rx: rand() * 6, ry: rand() * 6, rz: rand() * 6, sx: s * 1.3, sy: s * 0.8, sz: s } : null; });
+    const boulders = scatter(Math.round(330 * density), rand, [-900, 900, -720, 720], (x, z) => { const s = 1.5 + rand() * rand() * 9; return free(x, z, 5 + s * 1.3) && !nave(x, z) && !underTube(x, z) ? { x, y: ground(x, z) + s * 0.1, z, rx: rand() * 6, ry: rand() * 6, rz: rand() * 6, sx: s * 1.3, sy: s * 0.8, sz: s } : null; });
     scene.add(Object.assign(instanced(colored(new THREE.IcosahedronGeometry(1, 1), 0x5d7472, 0x86968a), stone({ flatShading: true }), boulders, { cast: false }), { name: 'small' }));
 
     // --- bubbles from vents along the road and out of the abyss, water falling in through the old dome -----------------------------------
@@ -429,7 +434,7 @@ export default {
       deed: (v, time) => (flood.exit && v.onSC && v.sc === flood.exit ? 'breakout' : life.deed(v, time)),
       update(dt, time, camera, focus) {
         SEA.time.value = time;
-        if (!split) { split = true; hideFar(scene, { small: 330, kelp: 460, street: 430 }); }
+        if (!split) { split = true; hideFar(scene, { small: 280, kelp: 390, street: 430, big: 560 }); }
         for (const p of spray) p.material.uniforms.uPx.value = innerHeight * 0.9;
         flood.update(dt, time, focus);
         life.update(dt, time, focus);
