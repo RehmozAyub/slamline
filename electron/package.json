@@ -8,7 +8,7 @@
   "build": {
     "appId": "com.slamline.game",
     "productName": "Slamline",
-    "files": ["main.cjs", "game/**/*"],
+    "files": ["main.cjs", "updater.cjs", "preload.cjs", "game/**/*"],
     "asar": true,
     "directories": { "output": "dist" },
     "win": {

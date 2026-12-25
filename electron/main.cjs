@@ -4,6 +4,9 @@ const { app, BrowserWindow, protocol, net, Menu, session, shell } = require('ele
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const updater = require('./updater.cjs');
+
+updater.begin(); // (just updated: waits for the old version to close)
 
 // settings and progress live in %APPDATA%\Slamline; saves from before the rename sit in
 // %APPDATA%\ApexRush and move over on the first run (if that fails, keep using them where they are)
@@ -57,7 +60,7 @@ app.whenReady().then(async () => {
     title: 'SLAMLINE',
     show: false,
     autoHideMenuBar: true,
-    webPreferences: { backgroundThrottling: false },
+    webPreferences: { backgroundThrottling: false, sandbox: true, contextIsolation: true, preload: path.join(__dirname, 'preload.cjs') },
   });
   // links (GitHub issues, the privacy notice) open in the normal browser, never inside the game
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -73,6 +76,7 @@ app.whenReady().then(async () => {
       e.preventDefault();
     }
   });
+  updater.attach(win, GAME_DIR);
   win.loadURL('app://game/index.html');
 });
 

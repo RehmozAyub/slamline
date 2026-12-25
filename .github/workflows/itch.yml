@@ -16,7 +16,7 @@ name: itch.io
 on:
   push:
     branches: [main]
-    paths: ['game/**', 'electron/**', 'android/**', 'tools/build.mjs', 'tools/build-apk.mjs', 'tools/itch.mjs', '.github/workflows/itch.yml']
+    paths: ['game/**', '!game/version.json', 'electron/**', 'android/**', 'tools/build.mjs', 'tools/build-apk.mjs', 'tools/itch.mjs', '.github/workflows/itch.yml']
   workflow_dispatch:
 
 permissions:

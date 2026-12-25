@@ -582,6 +582,15 @@ body.touch .fb-note, body.touch .fb-row { font-size: 3vh; }
 body.touch .fb-kinds button, body.touch .fb-buttons button { font-size: 3.6vh; padding: 1vh 3vh; }
 body.touch .fb-chip { font-size: 2.8vh; padding: 1vh 2vh; }
 
+/* ---------- a new version (updates.js) ---------- */
+.up-text { position: absolute; left: 6vw; top: 24vh; width: min(88vw, 100vh); display: flex; flex-direction: column; gap: 2.4vh; font-size: 2.8vh; line-height: 1.4; letter-spacing: 0.03em; }
+.up-note { font-size: 2vh; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.up-text p:empty { display: none; }
+.up-text .loadbar { width: 100%; height: 1.2vh; }
+#s-update .menu { position: absolute; left: 6vw; top: 52vh; }
+body.touch .up-text { font-size: 4vh; }
+body.touch .up-note { font-size: 3vh; }
+
 /* ---------- recording (recorder.js) ---------- */
 .rec-dot { position: absolute; top: calc(2.4vh + var(--st, 0px)); left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 0.8vh; padding: 0.5vh 1.4vh; background: rgba(8,9,14,0.6); font-size: 1.8vh; letter-spacing: 0.2em; z-index: 5; pointer-events: none; }
 .rec-dot.show { display: flex; }

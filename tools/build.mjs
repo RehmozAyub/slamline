@@ -26,8 +26,7 @@ console.log('Staging files...');
 rmSync(join(build, 'game'), { recursive: true, force: true });
 rmSync(join(build, 'dist'), { recursive: true, force: true });
 cpSync(join(root, 'game'), join(build, 'game'), { recursive: true });
-copyFileSync(join(root, 'electron', 'main.cjs'), join(build, 'main.cjs'));
-copyFileSync(join(root, 'electron', 'icon.png'), join(build, 'icon.png'));
+for (const f of ['main.cjs', 'updater.cjs', 'preload.cjs', 'icon.png']) copyFileSync(join(root, 'electron', f), join(build, f));
 // the official-build key (stats.js and the stats server): lets the stats server tell this exe from a copy
 // someone built themselves. It lives only on this PC (.keys/, gitignored) and in the server's
 // secrets, never in git.

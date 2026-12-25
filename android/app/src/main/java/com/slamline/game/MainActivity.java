@@ -24,6 +24,11 @@ import android.webkit.WebViewClient;
 
 import androidx.webkit.WebViewAssetLoader;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
 /**
  * SLAMLINE on Android: a full-screen WebView that serves the bundled game (assets/game) from
  * https://appassets.androidplatform.net, so ES modules and workers load like on the web and the
@@ -31,6 +36,9 @@ import androidx.webkit.WebViewAssetLoader;
  */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
+    // the version of the apk on itch.io: { "latest": "2.28-abc1234" } (itch.io/docs/butler/pushing.html).
+    // The page can't read that address itself (no CORS headers), so it asks for /itch-latest here.
+    private static final String LATEST = "https://api.itch.io/wharf/latest?target=rehmozayub/slamline&channel_name=android";
     private WebView web;
     private Vibrator vibrator;
     // display-cutout insets in CSS px, read by the page through Bridge.insets()
@@ -71,7 +79,9 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return loader.shouldInterceptRequest(request.getUrl());
+                Uri url = request.getUrl();
+                if (HOST.equals(url.getHost()) && "/itch-latest".equals(url.getPath())) return itchLatest();
+                return loader.shouldInterceptRequest(url);
             }
 
             @Override
@@ -88,6 +98,30 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "SlamlineAndroid");
         web.loadUrl("https://" + HOST + "/game/index.html");
+    }
+
+    // (called on one of the WebView's own threads, so it may wait) {} when offline or slow
+    private static WebResourceResponse itchLatest() {
+        byte[] body = {'{', '}'};
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(LATEST).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            c.setUseCaches(false);
+            if (c.getResponseCode() == 200) {
+                byte[] buf = new byte[4096]; // the answer is a few dozen bytes
+                int n = 0;
+                try (InputStream in = c.getInputStream()) {
+                    for (int k; n < buf.length && (k = in.read(buf, n, buf.length - n)) > 0; ) n += k;
+                }
+                body = java.util.Arrays.copyOf(buf, n);
+            }
+        } catch (java.io.IOException ignored) {
+        } finally {
+            if (c != null) c.disconnect();
+        }
+        return new WebResourceResponse("application/json", "utf-8", new ByteArrayInputStream(body));
     }
 
     private void readInsets(WindowInsets wi) {
