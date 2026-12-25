@@ -987,6 +987,23 @@ test('PULSAR: flies further off every set-piece jump, steers across the road up 
   }
 });
 
+import { LEVEL, riverZ } from '../game/src/maps/dam.data.js';
+
+test('Dam Break: the road is dry on lap 1, and only its two low stretches flood, never deep', () => {
+  const lay = LAYOUTS.dam, t = new TrackPath(lay.points, { width: lay.width }), F = layoutFeatures(t, lay), set = new ShortcutSet(t, findShortcuts(t, undefined, 3, undefined, F.avoid));
+  const deepest = LEVEL.map((level) => { let d = -Infinity; for (let i = 0; i < t.n; i++) if (Math.abs(t.z[i]) < 260 && t.y[i] < 30) d = Math.max(d, level(t.x[i]) - t.y[i]); return d; });
+  assert.ok(deepest[0] < -5, 'lap 1 is dry');
+  assert.ok(deepest[1] > 0.1 && deepest[1] < 0.5, `lap 2: ${deepest[1].toFixed(2)} m`);
+  assert.ok(deepest[2] > 0.3 && deepest[2] < 0.8, `final lap: ${deepest[2].toFixed(2)} m`);
+  // the riverbed route: dips well under lap 2's water, still above the stream on lap 1
+  const bed = set.nearestTo(-134, 165);
+  bed.sink(F.dips[0].depth);
+  const low = Math.min(...bed.path.y), i = bed.path.y.indexOf(low);
+  assert.ok(low > LEVEL[0](bed.path.x[i]) + 1 && low < LEVEL[1](bed.path.x[i]) - 2, `lowest at ${low.toFixed(1)}`);
+  assert.ok(Math.max(...Array.from(bed.path.grade, Math.abs)) < 0.2, 'no steeper than a car takes');
+  assert.ok(Math.abs(riverZ(-580)) < 8, 'the river runs under the bridge');
+});
+
 test('set-piece jumps: a drift into the lip spins the car round and lands it clean', () => {
   for (const id of ['canyon', 'coast', 'space']) {
     const lay = LAYOUTS[id], t = new TrackPath(lay.points, { width: lay.width }), F = layoutFeatures(t, lay);

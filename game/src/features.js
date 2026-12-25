@@ -17,6 +17,8 @@
 //       no embankment there (nothing for shortcuts to avoid)
 //   { type: 'ice', from: [x, z], to: [x, z], grip = 0.45 }  the road across a frozen lake: tyres
 //       grip less (grip times the usual), no guardrails or embankment (the map builds the shore)
+//   { type: 'dip', at: [x, z], depth }  the shortcut that passes nearest to `at` sinks this deep in its
+//       middle (through a dry riverbed); the main road is left alone (world.js)
 import { Rail } from './rail.js';
 
 const smooth = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -124,7 +126,7 @@ export class Bank {
 }
 
 // A layout's set pieces on its track: { rails, jumps, banks, tunnels ({ a, b, style }),
-// crossings ({ s }), bridges ({ a, b }), ice ({ a, b, grip }), avoid }
+// crossings ({ s }), bridges ({ a, b }), ice ({ a, b, grip }), dips, avoid }
 // (avoid: main-road stretches no shortcut may touch)
 export function layoutFeatures(track, layout) {
   const list = layout.features || [];
@@ -138,6 +140,7 @@ export function layoutFeatures(track, layout) {
   const crossings = list.filter((f) => f.type === 'crossing').map((f) => ({ s: track.project(f.at[0], f.at[1]).s, spec: f }));
   const bridges = list.filter((f) => f.type === 'bridge').map((f) => ({ a: track.project(f.from[0], f.from[1]).s, b: track.project(f.to[0], f.to[1]).s, spec: f }));
   const ice = list.filter((f) => f.type === 'ice').map((f) => ({ a: track.project(f.from[0], f.from[1]).s, b: track.project(f.to[0], f.to[1]).s, grip: f.grip ?? 0.45, spec: f }));
+  const dips = list.filter((f) => f.type === 'dip');
   for (const r of rails) r.flattenCurvature();
   for (const b of banks) b.relaxCurvature();
   const avoid = [
@@ -147,7 +150,7 @@ export function layoutFeatures(track, layout) {
     ...tunnels.map((t) => [t.a - 60, t.b + 60]),
     ...crossings.map((c) => [c.s - 70, c.s + 70]),
   ];
-  return { rails, jumps, banks, tunnels, crossings, bridges, ice, avoid };
+  return { rails, jumps, banks, tunnels, crossings, bridges, ice, dips, avoid };
 }
 
 // the jump whose ramp or gap is at s (with `margin` metres either side), or null
