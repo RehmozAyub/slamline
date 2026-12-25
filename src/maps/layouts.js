@@ -136,6 +136,7 @@ const LAYOUTS_BASE = {
     features: [
       { type: 'corkscrew', from: [-368.9, 146.3], to: [-412.6, 57.8], radius: 11 },
       { type: 'ice', from: [-42.8, -297.2], to: [172.9, -258.2], grip: 0.45 },
+      { type: 'jump', at: [48.8, -269.1], gap: 46, ramp: 26, h: 3.4, launch: 11, minSpeed: 60, fromLap: 'final', sign: 'THIN ICE', deck: 0xb8dcee }, // (the ice breaks up)
       { type: 'bank', from: [214.5, -256.4], to: [340.3, -216.3], side: -1, angle: 1.35, sign: 'BOBSLEIGH', look: { wall: 0xd6eaf6, back: 0xb4cfe4, glow: 0x5ad8ff, glowIntensity: 2.6 } },
     ],
   },
@@ -152,6 +153,7 @@ const LAYOUTS_BASE = {
       { type: 'jump', at: [-186.4, -271.9], gap: 52, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, bridge: 55, sign: 'BRIDGE OUT' },
       { type: 'bank', from: [561.6, -147.9], to: [626.5, -21.8], side: -1, angle: 1.35, look: { wall: 0xa85a36, back: 0x8a4a2c, glow: 0xffb050, strips: false } },
       { type: 'crossing', at: [329.9, 211.8] },
+      { type: 'jump', at: [358.5, -244.6], gap: 52, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, fromLap: 'final', sign: 'CAVE-IN', deck: 0x4a3a30 }, // (the mine under the road falls in)
     ],
   },
   jungle: {

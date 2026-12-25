@@ -2,14 +2,17 @@
 // The road jumps a cove off the clifftop, dives into a sea cave where it meets the shore and
 // corkscrews through a sea arch out on the headland, whose sides drop to the sea as cliffs.
 // Surf rolls in on the beaches, gulls wheel overhead and the low sun throws shafts of light.
+// On the final lap the storm comes in: the sea rises over the road where it runs lowest, down by the beach.
 import * as THREE from 'three';
 import { LAYOUTS, LAYOUT_SCALE } from './layouts.js';
 import { fbm, noise2, buildTerrain, terrainSampler, terrainLocal, mountainRing } from '../terrain.js';
 import { rng, colored, merge, instanced, scatter } from '../scenery.js';
 import { waterMaterial, shoreMap } from '../water.js';
 import { radialTexture } from '../textures.js';
+import { Mood, Puffs, ease } from './moodShift.js';
 
 const SEA = -1.2;
+const SURGE = 1.6; // where the sea stands in the storm: over the road where that runs lowest
 const shoreZ = (z) => z / LAYOUT_SCALE;
 const shoreX = (z) => LAYOUT_SCALE * (430 + 70 * Math.sin(shoreZ(z) * 0.0042 + 0.6) + 30 * Math.sin(shoreZ(z) * 0.013));
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -221,6 +224,7 @@ export default {
     sunDir: new THREE.Vector3(0.82, 0.07, -0.35), sunColor: 0xffb060, sunSize: 0.0016, sunIntensity: 4.5, glow: 0.5,
     clouds: 0.45, cloudColor: 0xff9f7a, horizonSharp: 0.55, rays: 0.22,
   },
+  storm: { type: 'rain', count: 2600, wind: [-9, 3], color: 0xb8c6d8, lightning: true }, // (only on the final lap)
   sun: { color: 0xffb070, intensity: 3.6 },
   hemi: { sky: 0x9fb0ff, ground: 0x6a4030, intensity: 0.9 },
   smoke: [0.85, 0.78, 0.72],
@@ -292,7 +296,7 @@ export default {
     scene.add(ringMat);
 
     // the ocean, turquoise over the shallows with surf along the shore
-    const shore = shoreMap((x, z) => fine(x, z) ?? coarse(x, z) ?? natural(x, z), [280, -1400, 900, 1400], SEA, 4);
+    const shore = shoreMap((x, z) => fine(x, z) ?? coarse(x, z) ?? natural(x, z), [-320, -1400, 900, 1400], SEA, 4);
     const ocean = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000, 1, 1).rotateX(-Math.PI / 2), waterMaterial({ sunDir, spec: 10, shore, lagoon: 0x3aa8a0, foam: 0xfff0e2 }));
     ocean.position.y = SEA;
     scene.add(ocean);
@@ -455,15 +459,76 @@ export default {
     envGround.position.y = -8;
     envScene.add(envGround);
 
+    // --- the final lap: the storm. The sky closes in, the sea climbs over the lowest stretch of the road
+    // (the hidden shortcut runs above it and stays dry), breakers burst over the barriers of the headland
+    const mood = new Mood({
+      sky: { top: 0x141c2c, horizon: 0x66727f, bottom: 0x343c46, sunColor: 0x8a94a4, cloudColor: 0x323a46, clouds: 1, glow: 0.12, rays: 0, sunIntensity: 0 },
+      fog: { color: 0x5a6672, density: 0.0014 }, sun: { color: 0xa8b8cc, k: 0.42 }, hemi: { sky: 0xa8b8d0, ground: 0x4a4e54, k: 1.5 }, env: 0.7,
+    }, 9);
+    const W = ocean.material.uniforms;
+    for (const [k, hex] of [['uDeep', 0x0a1a26], ['uShallow', 0x24404c], ['uSkyTop', 0x141c2a], ['uSkyHorizon', 0x54606e], ['uSunColor', 0x20242c], ['uLagoon', 0x2e444c], ['uFoam', 0xc4ced6]]) mood.add(W[k], 'value', hex);
+    mood.add(W.uRipple, 'value', 3);
+    mood.add(W.uRain, 'value', 1);
+    let lowest = 0;
+    for (let s = 5; s < track.length; s += 5) if (track.pointAt(s, 0).y < track.pointAt(lowest, 0).y) lowest = s;
+    const flood = { a: lowest, b: lowest, grip: 0.7, drag: 0.13, spray: [0.78, 0.84, 0.88], on: false };
+    while (track.pointAt(flood.a - 4, 0).y < SURGE - 0.12) flood.a -= 4;
+    while (track.pointAt(flood.b + 4, 0).y < SURGE - 0.12) flood.b += 4;
+    const lowY = track.pointAt(lowest, 0).y;
+    let level = SEA; // the sea's level now
+    const seaSide = (s) => { const a = track.pointAt(s, 45), b = track.pointAt(s, -45); return heightAt(a.x, a.z) < heightAt(b.x, b.z) ? 1 : -1; };
+    const bursts = [flood.a + 30, lowest, flood.b - 25, 3385, 3590, 3640, 45, 105, 165, 225].map((s, i) => {
+      const sd = seaSide(track.wrapS(s)), p = track.pointAt(track.wrapS(s), sd * (hw + 9));
+      return { x: p.x, y: i < 3 ? SURGE : p.y - 5, z: p.z, ix: -p.rx * sd, iz: -p.rz * sd, tx: p.tx, tz: p.tz, up: i < 3 ? 11 : 20, ph: i * 1.7 };
+    });
+    const PER = 44, spray = new Puffs(scene, bursts.length * PER, { color: 0xc2ccd6 });
+    const drops = Array.from({ length: bursts.length * PER }, () => [Math.random() - 0.5, Math.random(), Math.random()]);
+    const breakers = (time) => {
+      bursts.forEach((b, i) => {
+        const t = (time + b.ph * 2) % 5.2; // one every five seconds at each spot, now here, now there
+        for (let k = 0; k < PER; k++) {
+          const n = i * PER + k, [a, u, w] = drops[n], up = b.up * (0.45 + 0.55 * u), age = t - w * 0.25;
+          const y = up * age - 9 * age * age;
+          if (age < 0 || y < -3) { spray.hide(n); continue; }
+          const out = (3 + 7 * w) * age;
+          spray.put(n, b.x + b.ix * out + b.tx * a * (15 + age * 8), b.y + y, b.z + b.iz * out + b.tz * a * (15 + age * 8), 1.6 + 2.4 * w + age * 5, 0.34 * ease(2.6, 0.5, age) * ease(0, 0.15, age), 0.6 + 0.3 * u);
+        }
+      });
+      spray.done();
+    };
+
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3();
     return {
       landmark,
+      zones: [flood],
+      onLap({ final, reset, world }) {
+        mood.set(world, final, reset);
+        if (reset) {
+          level = SEA; flood.on = false; spray.visible = false;
+          world.setWeather(0);
+        }
+        if (!final) return null;
+        if (world.rumble) world.rumble(1);
+        return { title: 'THE STORM IS HERE', sub: 'THE LOW ROAD IS UNDER WATER' };
+      },
       update(dt, time) {
-        ocean.material.uniforms.uTime.value = time;
+        W.uTime.value = time;
+        mood.update(dt);
+        if (mood.on || level > SEA) {
+          level += ((mood.on ? SURGE : SEA) - level) * Math.min(1, dt * 0.28);
+          if (mood.on && mood.world.weather.amount < 1) mood.world.setWeather(ease(0.25, 0.8, mood.k));
+          flood.on = level > lowY + 0.2;
+          spray.visible = mood.k > 0.4;
+          if (spray.visible) breakers(time);
+        }
+        const sea = level + (level - SEA) * 0.016 * Math.sin(time * 1.1); // (a swell on top)
+        ocean.position.y = sea;
+        W.uLift.value = sea - SEA;
         for (const b of beams) b.rotation.y = time * 0.7;
         for (const b of boats) {
-          b.position.y = SEA + Math.sin(time * 0.9 + b.userData.ph) * 0.25;
-          b.rotation.z = Math.sin(time * 0.7 + b.userData.ph) * 0.05;
+          const rough = 1 + mood.k * 3.5;
+          b.position.y = sea + Math.sin(time * 0.9 + b.userData.ph) * 0.25 * rough;
+          b.rotation.z = Math.sin(time * 0.7 + b.userData.ph) * 0.05 * rough;
         }
         gullState.forEach((g, i) => {
           const a = time * g.spd + g.ph, r = g.f.r * g.rr;

@@ -98,7 +98,10 @@ export async function buildWorld(def, glRenderer, quality, { asphalt, step = asy
   const probe = environmentProbe(glRenderer, envScene);
   if (probe) scene.add(probe);
 
-  const weathers = def.weather ? [new Weather(scene, def.weather, 1)] : [];
+  // `storm` in place of `weather`: the same, but there is none of it until the map brings it in (setWeather)
+  const wx = def.weather || def.storm;
+  const weathers = wx ? [new Weather(scene, wx, 1)] : [];
+  if (!def.weather) for (const w of weathers) w.setAmount(0);
   const weather = weathers[0] || null;
   const hemiBase = hemi.intensity, sunBase = sun.intensity, envBase = scene.environmentIntensity;
   let shade = 0; // 0 in daylight - 1 deep in a tunnel (eased)
@@ -137,11 +140,19 @@ export async function buildWorld(def, glRenderer, quality, { asphalt, step = asy
       sc.closed = !open;
       if (sc.vis) { sc.vis.gate.visible = !open; sc.vis.guides.visible = open; }
     },
+    // how much of the weather there is, 0-1 (in every view)
+    setWeather(k) {
+      const on = k > 0.3, was = weather && weather.amount > 0.3;
+      for (const w of weathers) w.setAmount(k);
+      if (on !== was && world.onWeather) world.onWeather(on);
+    },
+    onWeather: null, // (on): it has come in or cleared; main.js changes the sound of it
+    rumble: null, // (volume 0-1): something heavy comes down; main.js makes the sound
     // the car screen: light the car like in a studio, from over the camera's shoulder, day or night
     studio: false,
     // split screen: a second weather box that only player 2's camera sees
     setViewCount(n) {
-      while (def.weather && weathers.length < n) weathers.push(new Weather(scene, def.weather, weathers.length + 1));
+      while (wx && weathers.length < n) { weathers.push(new Weather(scene, wx, weathers.length + 1)); weathers[weathers.length - 1].setAmount(weather.amount); }
     },
     updateView(i, dt, time, camera) {
       if (i > 0 && weathers[i]) weathers[i].update(dt, time, camera);
