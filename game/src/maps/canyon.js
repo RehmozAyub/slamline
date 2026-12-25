@@ -1,16 +1,18 @@
 // SCORCHED CANYON: desert highway through red mesas, cacti, power lines and blowing dust. The
 // bridge over the river gorge is out (jump it), a bend runs through a slot canyon where the road
 // curls up the rock (wall-ride), and an ore train shuttles over a level crossing to the mine.
-// Sandstone arches span the road, dust devils wander the flats and vultures circle the gorge.
+// Sandstone arches span the road, dust devils wander the flats and vultures circle the gorge. On the
+// final lap the old mine under the long straight caves in, takes the road with it and a dust storm rolls over.
 import * as THREE from 'three';
 import { LAYOUTS } from './layouts.js';
-import { fbm, noise2, makeHeightFn, buildTerrain, mountainRing } from '../terrain.js';
+import { fbm, noise2, makeHeightFn, buildTerrain, terrainLocal, mountainRing } from '../terrain.js';
 import { rng, colored, merge, instanced, scatter } from '../scenery.js';
 import { waterMaterial } from '../water.js';
 import { addWorldDetail } from '../detail.js';
 import { radialTexture } from '../textures.js';
 import { Train } from '../train.js';
 import { RoadHazards } from '../hazards.js';
+import { Mood, Puffs, ease } from './moodShift.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const BANDS = [0xb4532e, 0xc86a3a, 0x9a4428, 0xd88a52, 0xa84a2c, 0xe0a070].map((h) => new THREE.Color(h));
@@ -142,6 +144,49 @@ function archGeometry(r, tube, seed) {
   return g.toNonIndexed();
 }
 
+// The hole the mine leaves in the road (jump j): u across the road (+ right), a along it from the gap's middle. As
+// long as the gap where the road crosses it, rounded off either side; the tower stands (and falls in) on its left
+function pitOf(track, j) {
+  const m = track.pointAt(track.wrapS(j.sLip + j.gap / 2), 0), hw = track.halfWidth, half = j.gap / 2;
+  const c = { x: m.x, y: m.y, z: m.z, heading: m.heading, half, floor: m.y - 25, left: -52, right: 38 };
+  c.local = (x, z) => ({ u: (x - c.x) * m.rx + (z - c.z) * m.rz, a: (x - c.x) * m.tx + (z - c.z) * m.tz });
+  c.world = (u, a) => [c.x + m.rx * u + m.tx * a, c.z + m.rz * u + m.tz * a];
+  c.width = (u, a) => {
+    const over = Math.max(0, Math.abs(u) - hw - 3), reach = (u < 0 ? -c.left : c.right) - hw - 3;
+    if (over >= reach) return 0;
+    return half * Math.sqrt(1 - (over / reach) ** 2) + (noise2(u * 0.16, a > 0 ? 4.4 : 8.8) - 0.5) * 6 * Math.min(1, over / 5);
+  };
+  c.carve = (x, z, h) => {
+    const { u, a } = c.local(x, z), w = c.width(u, a);
+    if (w <= 0) return h;
+    const floor = c.floor + noise2(x * 0.12, z * 0.12) * 4 + Math.max(0, Math.abs(u) - 26) * 0.35;
+    return Math.min(h, floor + (h - floor) * smooth(w - 3, w, Math.abs(a)));
+  };
+  c.inside = (x, z, m2 = 0) => { const { u, a } = c.local(x, z); return u > c.left - m2 && u < c.right + m2 && Math.abs(a) < half + m2; };
+  return c;
+}
+
+// the mine's winding tower: splayed legs, braces, a deck and a shed round its foot (its wheel turns: see build())
+function towerGeometry() {
+  const parts = [], wood = 0x6a4a30, rust = 0x7a4a34;
+  const beam = (a, b, w, col) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), l = d.length();
+    const g = new THREE.BoxGeometry(w, l, w).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(l)));
+    parts.push(colored(g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2), col));
+  };
+  const at = (y, sx, sz) => { const r = 5.4 - y * 0.15; return [sx * r, y, sz * r]; };
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    beam(at(-3, sx, sz), at(24, sx, sz), 0.6, wood);
+    const [nx, nz] = sx === sz ? [-sx, sz] : [sx, -sz]; // the next leg round
+    for (const y of [2, 9, 16]) { beam(at(y, sx, sz), at(y + 7, nx, nz), 0.3, wood); beam(at(y + 7, sx, sz), at(y + 7, nx, nz), 0.4, wood); }
+  }
+  beam([0, 23, 2], [14, 0, 2], 0.5, wood); beam([0, 23, -2], [14, 0, -2], 0.5, wood); // the back stays
+  parts.push(colored(new THREE.BoxGeometry(5, 0.4, 5).translate(0, 24.2, 0), wood), colored(new THREE.ConeGeometry(4.6, 2.6, 4).rotateY(Math.PI / 4).translate(0, 31.4, 0), rust));
+  for (const x of [-2, 2]) for (const z of [-2, 2]) parts.push(colored(new THREE.BoxGeometry(0.3, 6, 0.3).translate(x, 27.2, z), wood));
+  parts.push(colored(new THREE.BoxGeometry(8, 4.4, 7).translate(0, 1.4, 0), 0x8a5a3c), colored(new THREE.BoxGeometry(9, 0.4, 8).rotateZ(0.1).translate(0, 4, 0), rust));
+  return merge(parts);
+}
+
 function locoGeometry(len) {
   const parts = [
     colored(new THREE.BoxGeometry(3.0, 1.2, len).translate(0, 1.0, 0), 0x2a2a2e), // frame
@@ -239,20 +284,34 @@ export default {
       return h;
     };
     const heightAt = (x, z) => carve(x, z, baseHeight(x, z));
+    const cave = jumps.find((j) => j.fromLap) || null, pit = cave ? pitOf(track, cave) : null; // where the road falls in
+    const byPit = (x, z) => pit && pit.inside(x, z, 6);
     const inGorge = (x, z) => gorge && Math.abs((x - gorge.x) * gorge.tx + (z - gorge.z) * gorge.tz) < gorge.top + 6 && (x - gorge.x) * gorge.dx + (z - gorge.z) * gorge.dz < gorge.south;
     const nearLine = (x, z, m) => line && (() => { const { t, d } = lineAt(x, z); return d < m && t > -line.back - 10 && t < line.ahead + 30; })();
     // keep scenery off the set pieces
     const busy = (s) => jumps.some((j) => j.near(s, 90)) || banks.some((b) => b.inSpan(s, 50)) || crossings.some((c) => Math.abs(track.deltaS(s, c.s)) < 40);
 
     const sand = new THREE.Color(0xdcaa6c), sand2 = new THREE.Color(0xc4834a), rock = new THREE.Color(0xa0522d), wet = new THREE.Color(0x6a4a30);
-    scene.add(buildTerrain({
-      size: 3000, res: 240, center: [0, 0], heightAt,
-      colorAt: (c, x, y, z, ny) => {
-        c.copy(sand).lerp(sand2, fbm(x * 0.006, z * 0.006, 3));
-        if (ny < 0.8) c.copy(BANDS[Math.floor(y * 0.45 + 40) % BANDS.length]).lerp(rock, 0.3);
-        if (gorge && y < gorge.water + 4) c.lerp(wet, 0.7);
-      },
-    }));
+    const colorAt = (c, x, y, z, ny) => {
+      c.copy(sand).lerp(sand2, fbm(x * 0.006, z * 0.006, 3));
+      if (ny < 0.8) c.copy(BANDS[Math.floor(y * 0.45 + 40) % BANDS.length]).lerp(rock, 0.3);
+      if (gorge && y < gorge.water + 4) c.lerp(wet, 0.7);
+    };
+    const terrain = buildTerrain({ size: 3000, res: 240, center: [0, 0], heightAt, colorAt });
+    scene.add(terrain);
+    // round the mine the ground is a patch of its own, made twice: whole, and with the hole in it
+    let whole = null, holed = null;
+    if (pit) {
+      const [px, pz] = pit.world((pit.left + pit.right) / 2, 0), at = { size: [150, 112], res: [75, 56], center: [px, pz], angle: pit.heading, material: terrain.material };
+      const soot = new THREE.Color(0x3a261c);
+      whole = buildTerrain({ ...at, heightAt, colorAt });
+      holed = buildTerrain({ ...at, heightAt: (x, z) => pit.carve(x, z, heightAt(x, z)), colorAt: (c, x, y, z, ny) => { colorAt(c, x, y, z, ny); c.lerp(soot, 0.75 * smooth(pit.y - 6, pit.y - 22, y)); } });
+      holed.visible = false;
+      scene.add(whole, holed);
+      const p = terrain.geometry.attributes.position, cell = 3000 / 240;
+      for (let i = 0; i < p.count; i++) if (terrainLocal(whole, p.getX(i), p.getZ(i)).inset > cell * 0.9) p.setY(i, pit.floor - 12);
+      terrain.geometry.computeVertexNormals();
+    }
     scene.add(mountainRing({ inner: 1500, outer: 3800, peak: 420, snowLine: 9999, rock: 0xa4583a, grass: 0xc8844e, seed: 8, baseY: -10 }));
 
     // mesas and spires, well away from the road
@@ -265,7 +324,8 @@ export default {
       const w = spire ? 8 + rand() * 10 : 40 + rand() * 90;
       if (d < hw + 30 + w * 1.3 || inGorge(x, z) || nearLine(x, z, w + 20)) return null;
       const t = { x, y: heightAt(x, z) - 4, z, ry: rand() * 6.28, sx: w, sz: w * (0.7 + rand() * 0.6), sy: spire ? 50 + rand() * 60 : 35 + rand() * 110 };
-      buckets[Math.floor(rand() * 3)].push(t);
+      const list = buckets[Math.floor(rand() * 3)];
+      if (!pit || Math.hypot(x - pit.x, z - pit.z) > 75 + w * 1.4) list.push(t); // (none in the mine's way)
       return t;
     });
     buckets.forEach((b, i) => { if (b.length) scene.add(instanced(mesaGeos[i], mesaMat, b, { receive: true })); });
@@ -277,13 +337,13 @@ export default {
       const s = 0.7 + rand() * 0.7;
       return { x, y: heightAt(x, z) - 0.2, z, ry: rand() * 6.28, s };
     });
-    scene.add(instanced(cactusGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), cacti));
+    scene.add(instanced(cactusGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), cacti.filter((c) => !byPit(c.x, c.z))));
     const scrub = scatter(Math.round(500 * density), rand, [-1100, 1100, -1100, 1100], (x, z) => {
       if (index.nearest(x, z, 2).dist < hw + 5 || nearLine(x, z, 5)) return null;
       const s = 0.6 + rand() * 1.4;
       return { x, y: heightAt(x, z), z, ry: rand() * 6.28, sx: s * 1.4, sy: s * 0.6, sz: s * 1.4 };
     });
-    scene.add(instanced(colored(new THREE.IcosahedronGeometry(1, 0), 0x7a6a3a, 0x9a8a50), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), scrub, { cast: false }));
+    scene.add(instanced(colored(new THREE.IcosahedronGeometry(1, 0), 0x7a6a3a, 0x9a8a50), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), scrub.filter((c) => !byPit(c.x, c.z)), { cast: false }));
 
     // wooden power poles with sagging wires along one side
     const poles = [], wire = [];
@@ -558,6 +618,85 @@ export default {
     scene.add(birds);
     const centre = gorge ? { x: gorge.x - gorge.dx * 120, z: gorge.z - gorge.dz * 120 } : { x: 0, z: 0 };
 
+    // --- the old mine beside the long straight: its winding tower turns until the final lap -------
+    const pitShow = new THREE.Group(); // (everything that is only there once it has fallen in)
+    const headframe = new THREE.Group(), wheel = new THREE.Group();
+    const mood = new Mood({
+      sky: { top: 0x7a5238, horizon: 0xc87f4c, bottom: 0x9a5c38, sunColor: 0xffc080, cloudColor: 0x8a5836, clouds: 0.85, glow: 0.5, sunIntensity: 2 },
+      fog: { color: 0xba7848, density: 0.0021 }, sun: { color: 0xffb478, k: 0.6 }, hemi: { sky: 0xe0aa7c, ground: 0x7a4428, k: 1.05 }, env: 0.65,
+    }, 7);
+    let blast = -1, sunk = -1; // seconds since the charge went off, and since the road fell in
+    let smoke = null, fire = null, towerAt = null;
+    const siren = new THREE.MeshBasicMaterial({ color: 0x601008 });
+    if (pit) {
+      const r2 = rng(616);
+      const [tx, tz] = pit.world(-34, 3);
+      towerAt = { x: tx, y: heightAt(tx, tz), z: tz };
+      const tower2 = new THREE.Mesh(towerGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
+      tower2.castShadow = true;
+      wheel.add(new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.22, 6, 24), steelMat));
+      for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.16, 0.16), steelMat); sp.rotation.z = (k * Math.PI) / 3; wheel.add(sp); }
+      wheel.position.y = 27.4;
+      headframe.add(tower2, wheel);
+      for (const x of [-2.6, 2.6]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), siren); l.position.set(x, 25, 2.6); headframe.add(l); }
+      headframe.rotation.order = 'YXZ';
+      headframe.rotation.y = pit.heading - Math.PI / 2; // (its front, +z, toward the road)
+      scene.add(headframe);
+      // down in the hole: slabs of the road, timbers, and the galleries' mouths in the far wall, lamps still lit
+      const slabs = [], timbers = [], frames = [], lampsIn = [], dark = [];
+      for (let k = 0; k < 15; k++) { const [x, z] = pit.world((r2() - 0.5) * 34, (r2() - 0.5) * 40); slabs.push({ x, y: pit.floor + 3 + r2() * 3, z, rx: (r2() - 0.5) * 1.1, ry: r2() * 6, rz: (r2() - 0.5) * 1.1, sx: 4 + r2() * 5, sy: 0.7, sz: 4 + r2() * 5 }); }
+      for (let k = 0; k < 34; k++) { const [x, z] = pit.world((r2() - 0.6) * 62, (r2() - 0.5) * 38); timbers.push({ x, y: pit.floor + 3.5 + r2() * 4, z, rx: r2() * 3, ry: r2() * 6, rz: r2() * 3, sx: 0.5, sy: 5 + r2() * 5, sz: 0.5 }); }
+      for (const [u, y] of [[-5.5, -9], [5, -15], [-15, -16]]) {
+        const [x, z] = pit.world(u, pit.width(u, 1) - 1.6), Y = pit.y + y;
+        dark.push({ x, y: Y, z, ry: pit.heading, sx: 4.4, sy: 4.4, sz: 1.6 });
+        for (const sd of [-1, 1]) { const [fx, fz] = pit.world(u + sd * 2.4, pit.width(u, 1) - 2.6); frames.push({ x: fx, y: Y, z: fz, ry: pit.heading, sx: 0.6, sy: 5, sz: 0.6 }); }
+        const [bx, bz] = pit.world(u, pit.width(u, 1) - 2.6);
+        frames.push({ x: bx, y: Y + 2.5, z: bz, ry: pit.heading, sx: 6, sy: 0.7, sz: 0.7 });
+        lampsIn.push({ x: bx, y: Y + 1.7, z: bz, s: 0.45 });
+      }
+      const box = new THREE.BoxGeometry(1, 1, 1), timber = new THREE.MeshStandardMaterial({ color: 0x5a3e28, roughness: 0.95 });
+      pitShow.add(instanced(box, new THREE.MeshStandardMaterial({ color: 0x4a4540, roughness: 0.95 }), slabs, { receive: true }), instanced(box, timber, timbers), instanced(box, timber, frames, { cast: false }));
+      pitShow.add(instanced(box, new THREE.MeshBasicMaterial({ color: 0x120a06 }), dark, { cast: false }), instanced(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb050).multiplyScalar(6) }), lampsIn, { cast: false }));
+      pitShow.visible = false;
+      scene.add(pitShow);
+      smoke = new Puffs(scene, 210, { color: 0x5a4030 });
+      fire = new Puffs(scene, 60, { color: 0xff7a22, additive: true });
+    }
+    // the tower: standing, and t seconds after the ground went from under it
+    const topple = (t) => {
+      const f = Math.min(1, t / 3.2), g = f * f;
+      headframe.position.set(towerAt.x, towerAt.y - 19 * g, towerAt.z);
+      headframe.rotation.x = 0.95 * g + (f > 0 && f < 1 ? Math.sin(t * 22) * 0.015 : 0);
+    };
+    if (pit) topple(0);
+    const seeds = Array.from({ length: 210 }, () => [Math.random(), Math.random(), Math.random()]);
+    // smoke: 0-119 a column out of the hole's far left, leaning with the wind; the rest is thrown up as the road goes
+    const smokes = (time) => {
+      for (let i = 0; i < 120; i++) {
+        const [a, b, c] = seeds[i], t = (time * 0.045 + a) % 1, h = t * 190, born = ease(0, 5, blast - t * 16);
+        const [x, z] = pit.world(-34 + (b - 0.5) * 9 * (1 + t * 3), (c - 0.5) * 9 * (1 + t * 3));
+        smoke.put(i, x + h * 0.42, pit.y - (sunk >= 0 ? 12 : 0) + h, z + h * 0.14, 10 + t * 46, 0.55 * born * ease(0, 0.06, t) * ease(1, 0.55, t), 0.35 + t * 0.6 + c * 0.15);
+      }
+      for (let i = 120; i < 210; i++) {
+        const [a, b, c] = seeds[i];
+        if (sunk < 0 || sunk > 9) { smoke.hide(i); continue; }
+        const [x, z] = pit.world(pit.left + a * (pit.right - pit.left), (b - 0.5) * 2 * (pit.half + sunk * 2)), up = (8 + 18 * c) * (1 - Math.exp(-sunk * 0.8));
+        smoke.put(i, x + sunk * 3, pit.y - 2 + up, z + sunk, 7 + sunk * 4, 0.6 * ease(0, 0.3, sunk) * ease(8, 1.5, sunk), 1.3 + c * 0.6);
+      }
+      smoke.done();
+      for (let i = 0; i < 60; i++) {
+        const [a, b, c] = seeds[i];
+        if (i < 36) { // fire at the bottom of it, once there is one
+          const t = (time * (0.5 + b * 0.5) + a) % 1, [x, z] = pit.world(-30 + (b - 0.5) * 30, (c - 0.5) * 24);
+          fire.put(i, x, pit.floor + 3 + t * 9, z, 9 * (1 - t * 0.6), sunk > 1 ? (1 - t) * 0.9 : 0, 2.2);
+        } else { // the charges going off round the tower's foot, one after the other
+          const t = blast - (i % 4) * 0.5, [x, z] = pit.world(-34 + ((i % 4) - 1.5) * 9 + (a - 0.5) * 9 * t, (b - 0.5) * 16 * (0.4 + t));
+          if (t < 0 || t > 1.6) fire.hide(i); else fire.put(i, x, pit.y + 1 + c * 16 * t, z, 6 + t * 13, ease(1.6, 0.2, t), 3);
+        }
+      }
+      fire.done();
+    };
+
     const envGround = new THREE.Mesh(new THREE.CircleGeometry(300, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xb07848 }));
     envGround.position.y = -6;
     envScene.add(envGround);
@@ -572,7 +711,35 @@ export default {
       landmark: { s: [track.length * 0.35], range: 70 }, // the water tower
       trains: trainEntry ? [trainEntry] : [],
       obstacles: hazards.list,
+      onLap({ final, reset, world }) {
+        mood.set(world, final, reset);
+        if (reset) {
+          hazards.clear(); fall.last = -99; blast = sunk = -1;
+          if (pit) { topple(0); smoke.visible = fire.visible = false; siren.color.set(0x601008); }
+        }
+        if (!final) return null;
+        blast = 0;
+        if (world.rumble) world.rumble(1);
+        return { title: 'THE MINE HAS CAVED IN', sub: 'IT TOOK THE ROAD WITH IT' };
+      },
+      onDrop(j, on) {
+        if (j !== cave || !pit) return;
+        whole.visible = !on; holed.visible = pitShow.visible = on;
+        sunk = on ? 0 : -1;
+        if (on && mood.world && mood.world.rumble) mood.world.rumble(1);
+      },
       update(dt, time, camera, focus) {
+        mood.update(dt);
+        if (pit) {
+          if (blast < 0) wheel.rotation.z = time * 0.9;
+          else {
+            blast += dt;
+            smoke.visible = fire.visible = true;
+            if (sunk >= 0) { sunk += dt; if (sunk < 4) topple(sunk); }
+            siren.color.setRGB(Math.sin(time * 10) > 0 ? 9 : 0.4, 0.15, 0.05);
+            smokes(time);
+          }
+        }
         for (const mat of animated) mat.uniforms.uTime.value = time;
         hazards.update(dt);
         if (time < fall.last) fall.last = -99; // a new race

@@ -153,6 +153,7 @@ const LAYOUTS_BASE = {
       { type: 'jump', at: [-186.4, -271.9], gap: 52, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, bridge: 55, sign: 'BRIDGE OUT' },
       { type: 'bank', from: [561.6, -147.9], to: [626.5, -21.8], side: -1, angle: 1.35, look: { wall: 0xa85a36, back: 0x8a4a2c, glow: 0xffb050, strips: false } },
       { type: 'crossing', at: [329.9, 211.8] },
+      { type: 'jump', at: [358.5, -244.6], gap: 52, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, fromLap: 'final', sign: 'CAVE-IN', deck: 0x4a3a30 }, // (the mine under the road falls in)
     ],
   },
   jungle: {
