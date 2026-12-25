@@ -50,8 +50,8 @@ export const PAINTS = [
   { name: 'Midnight', hex: 0x1b2d7a, unlock: { takedowns: 60 } },
   { name: 'Copper', hex: 0xb5652b, unlock: { takedowns: 80 }, finish: 'metal' },
   { name: 'Glacier', hex: 0x8fe3ff, unlock: { takedowns: 100 } },
-  { name: 'Chrome', hex: 0xd9dee6, unlock: { stars: 6 }, finish: 'chrome' },
-  { name: 'Gold', hex: 0xd4a32a, unlock: { stars: 12 }, finish: 'chrome' },
+  { name: 'Chrome', hex: 0xd9dee6, unlock: { stars: 15 }, finish: 'chrome' },
+  { name: 'Gold', hex: 0xd4a32a, unlock: { stars: 30 }, finish: 'chrome' },
 ];
 export const BASE_PAINTS = PAINTS.filter((p) => !p.unlock).length; // AI rivals only use these
 
@@ -134,7 +134,7 @@ export function loadSettings() {
     const p = s.progress || {};
     // ◀ ▶ BUTTONS is the default since v2.17: a steering mode is kept only if the player picked it
     if (!s.steeringPicked) delete s.steering;
-    return { ...def, ...s, bestLaps: { ...(s.bestLaps || {}) }, progress: { stars: { ...(p.stars || {}) }, signatures: { ...(p.signatures || {}) }, totalTakedowns: p.totalTakedowns || 0 } };
+    return { ...def, ...s, bestLaps: { ...(s.bestLaps || {}) }, progress: { ...p, stars: { ...(p.stars || {}) }, signatures: { ...(p.signatures || {}) }, totalTakedowns: p.totalTakedowns || 0 } };
   } catch {
     return def;
   }

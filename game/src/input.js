@@ -32,6 +32,7 @@ const MENU_KEYS = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   Enter: 'confirm', NumpadEnter: 'confirm', Space: 'confirm',
   Escape: 'back', Backspace: 'back',
+  Tab: 'next', // the car screen's tabs
 };
 
 export class Input {
@@ -107,7 +108,7 @@ export class Input {
     const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
     const state = {
       up: b(12) || ay < -0.6, down: b(13) || ay > 0.6, left: b(14) || ax < -0.6, right: b(15) || ax > 0.6,
-      confirm: b(0), back: b(1), pause: b(9), camera: b(3), assist: b(8),
+      confirm: b(0), back: b(1), pause: b(9), camera: b(3), assist: b(8), next: b(5),
     };
     for (const [k, v] of Object.entries(state)) {
       if (v && !this.padPrev[i][k]) {

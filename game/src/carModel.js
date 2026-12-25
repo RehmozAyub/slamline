@@ -7,6 +7,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { radialTexture, markText } from './textures.js';
 import { BODIES } from './carBodies.js';
 import { IS_MOBILE } from './config.js';
+import { WHEELS, byId } from './cosmetics.js';
 
 export const CAR_STYLES = Object.keys(BODIES);
 
@@ -410,6 +411,8 @@ function sharedMats() {
   shared.shadowTex = radialTexture('rgba(0,0,0,0.85)', 'rgba(0,0,0,0)');
   shared.gun = shared.rimMats.gunmetal;
   shared.gold = shared.rimMats.gold;
+  shared.red = new THREE.MeshStandardMaterial({ color: 0xff1a30, metalness: 0.4, roughness: 0.35, emissive: 0x500008 }); // wheel lips
+  shared.neon = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2fd0).multiplyScalar(2.6) });
   shared.amberPaint = new THREE.MeshStandardMaterial({ color: 0xff7a00, metalness: 0.2, roughness: 0.45 }); // springs
   shared.caliperGeo = new THREE.BoxGeometry(1, 1, 1);
   shared.decalGeo = new THREE.PlaneGeometry(0.4, 0.4);
@@ -472,26 +475,40 @@ function tyreGeo(rim) {
   return toCreasedNormals(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 30).rotateZ(Math.PI / 2), 0.6);
 }
 
-// the merged parts of a wheel: { tire, dark, rim, chrome, glow }, made once per kind of car and axle
-function wheelParts(S, k) {
-  const r = S.axles.r[k], width = S.axles.w[k], ws = WHEEL_STYLES[S.wheel.style], R = S.chunky ? 0.58 : 0.72, p = new Parts();
+// the merged parts of a wheel: { tire, dark, rim, chrome, glow ... }, made once per kind of car and axle.
+// ws: the shape, one of the above or an earned one's (cosmetics.js, WHEELS): spokes of width w, twisted or
+// leaning over (swirl; cross: both ways, a lattice), on a solid disc or not, saw teeth, a coloured lip or ring
+function wheelParts(S, k, ws = WHEEL_STYLES[S.wheel.style]) {
+  const r = S.axles.r[k], width = S.axles.w[k], R = S.chunky ? 0.58 : 0.72, p = new Parts();
   p.add('tire', tyreGeo(R).scale(width, r, r));
   if (S.chunky) for (let i = 0; i < 22; i++) for (const sx of [-1, 1]) p.add('tire', xf(new THREE.BoxGeometry(width * 0.4, 0.035, 0.07).translate(sx * width * 0.27, r + 0.004, 0), 0, 0, 0, ((i + (sx > 0 ? 0.5 : 0)) / 22) * Math.PI * 2));
   const disc = (key, rr, w, seg = 28) => p.add(key, xf(new THREE.CylinderGeometry(rr * r, rr * r, w, seg), 0, 0, 0, 0, 0, Math.PI / 2));
-  disc(ws.holes || ws.cover ? 'rim' : 'dark', R, width * (ws.cover ? 0.96 : ws.holes ? 0.86 : 0.55));
+  const full = ws.disc && !ws.teeth;
+  disc(ws.holes || ws.cover || full ? 'rim' : 'dark', R, width * (ws.cover ? 0.96 : ws.holes || full ? 0.86 : 0.55));
+  if (ws.teeth) disc('rim', R * 0.7, width * 0.88);
   for (const sx of [-1, 1]) {
-    p.add('rim', new THREE.TorusGeometry((R - 0.02) * r, 0.035 * r, 6, 30).rotateY(Math.PI / 2).translate(sx * width * 0.47, 0, 0));
+    p.add(ws.lip || 'rim', new THREE.TorusGeometry((R - 0.02) * r, 0.035 * r, 6, 30).rotateY(Math.PI / 2).translate(sx * width * 0.47, 0, 0));
     const x = sx * width * 0.44;
-    for (let i = 0; i < ws.spokes; i++) p.add(ws.cover ? 'dark' : 'rim', xf(new THREE.BoxGeometry(0.03 + (ws.cover ? 0.012 : 0), (R - 0.1) * r, ws.w * r).translate(0, (R / 2) * r, 0), x + (ws.cover ? sx * 0.012 : 0), 0, 0, (i / ws.spokes) * Math.PI * 2, 0, sx * (ws.twist || 0) * 0.35));
+    for (let i = 0; i < ws.spokes * (ws.cross ? 2 : 1); i++) p.add(ws.cover ? 'dark' : 'rim', xf(new THREE.BoxGeometry(0.03 + (ws.cover ? 0.012 : 0), (R - 0.1) * r, ws.w * r).rotateX(ws.swirl ? (i < ws.spokes ? ws.swirl : -ws.swirl) : 0).translate(0, (R / 2) * r, 0), x + (ws.cover ? sx * 0.012 : 0), 0, 0, (i / ws.spokes) * Math.PI * 2, 0, sx * (ws.twist || 0) * 0.35));
     if (ws.holes) for (let i = 0; i < ws.holes; i++) { const a = (i / ws.holes) * Math.PI * 2; p.add('dark', xf(new THREE.CylinderGeometry(0.17 * r, 0.17 * r, 0.02, 16), sx * width * 0.432, Math.cos(a) * 0.42 * r, Math.sin(a) * 0.42 * r, 0, 0, Math.PI / 2)); }
     if (ws.bolts) for (let i = 0; i < 6; i++) { const a = ((i + 0.5) / 6) * Math.PI * 2; p.add('chrome', xf(new THREE.CylinderGeometry(0.03 * r, 0.03 * r, 0.04, 6), sx * width * 0.47, Math.cos(a) * 0.2 * r, Math.sin(a) * 0.2 * r, 0, 0, Math.PI / 2)); }
-    if (ws.ring) p.add('glow', new THREE.TorusGeometry(0.5 * r, 0.03 * r, 6, 30).rotateY(Math.PI / 2).translate(sx * width * 0.485, 0, 0));
+    if (ws.teeth) for (let i = 0; i < ws.teeth; i++) p.add('rim', xf(new THREE.CylinderGeometry(0.13 * r, 0.13 * r, 0.03, 3).rotateZ(Math.PI / 2).rotateX(0.5).translate(0, (R - 0.19) * r, 0), x, 0, 0, (i / ws.teeth) * Math.PI * 2));
+    if (ws.ring) p.add(ws.ring === true ? 'glow' : ws.ring, new THREE.TorusGeometry(0.5 * r, 0.03 * r, 6, 30).rotateY(Math.PI / 2).translate(sx * width * 0.485, 0, 0));
   }
   disc('chrome', 0.13, width * 1.0, 12);
   return p.merge();
 }
 
 // --- the static parts of a car ------------------------------------------------------
+// the wheels of one kind of car, [front, rear]: its own, or an earned set
+const wheelSets = new Map();
+function wheelSet(styleId, w) {
+  if (!w.look) return buildStyle(styleId).wheels;
+  const key = `${styleId}:${w.id}`;
+  if (!wheelSets.has(key)) wheelSets.set(key, [0, 1].map((k) => wheelParts(BODIES[styleId], k, w.look)));
+  return wheelSets.get(key);
+}
+
 const builds = new Map(); // style -> { geo: { material: geometry }, wheels: [front, rear], exhausts, sideX }
 function buildStyle(styleId) {
   if (builds.has(styleId)) return builds.get(styleId);
@@ -599,8 +616,8 @@ function plainUv(g) {
 }
 
 // --- the car --------------------------------------------------------------------
-// finish: undefined (metallic paint), 'metal' (brushed metal) or 'chrome' (mirror)
-export function buildCar(styleId, paintHex, { underglow = null, number = null, finish = null } = {}) {
+// finish: undefined (metallic paint), 'metal' (brushed metal) or 'chrome' (mirror); wheels: an id (cosmetics.js, WHEELS)
+export function buildCar(styleId, paintHex, { underglow = null, number = null, finish = null, wheels: rims = 'stock' } = {}) {
   if (!BODIES[styleId]) styleId = CAR_STYLES[0];
   const S = BODIES[styleId], L = S.length, mats = sharedMats(), B = buildStyle(styleId);
   const root = new THREE.Group();
@@ -636,11 +653,6 @@ export function buildCar(styleId, paintHex, { underglow = null, number = null, f
   const wheels = [];
   for (const [side, k] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) {
     const group = new THREE.Group(), spin = new THREE.Group(), r = S.axles.r[k], width = S.axles.w[k];
-    for (const [key, geo] of Object.entries(B.wheels[k])) {
-      const m = new THREE.Mesh(geo, key === 'rim' ? mats.rimMats[S.wheel.rim] : key === 'glow' ? glowMat : key === 'dark' ? mats.rimDark : mats[key]);
-      m.castShadow = key === 'tire';
-      spin.add(m);
-    }
     // brake caliper: steers with the wheel but does not spin
     const cal = new THREE.Mesh(shared.caliperGeo, caliperMat(S.caliper));
     cal.scale.set(width * 0.72, 0.28 * r, 0.42 * r);
@@ -650,6 +662,18 @@ export function buildCar(styleId, paintHex, { underglow = null, number = null, f
     root.add(group);
     wheels.push({ group, spin, front: k === 0, side, r });
   }
+  const setWheels = (id) => {
+    const w = byId(WHEELS, id), set = wheelSet(styleId, w);
+    for (const o of wheels) {
+      o.spin.clear();
+      for (const [key, geo] of Object.entries(set[o.front ? 0 : 1])) {
+        const m = new THREE.Mesh(geo, key === 'rim' ? mats.rimMats[w.rim || S.wheel.rim] : key === 'glow' ? glowMat : key === 'dark' ? mats.rimDark : mats[key]);
+        m.castShadow = key === 'tire';
+        o.spin.add(m);
+      }
+    }
+  };
+  setWheels(rims);
 
   // decals: racing numbers, licence plate
   const decals = [];
@@ -699,6 +723,7 @@ export function buildCar(styleId, paintHex, { underglow = null, number = null, f
       applyPaint(hex, fin);
       if (ug) ug.material.color.setHex(hex).multiplyScalar(1.6);
     },
+    setWheels,
     setGhost(on) { root.visible = on ? (Math.floor(performance.now() / 90) % 2 === 0) : true; },
   };
 }

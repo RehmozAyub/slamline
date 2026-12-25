@@ -313,6 +313,8 @@ export class PickWheel {
   // the picked one's name block and outline; refresh() after its numbers changed
   describe(i) {
     this.el.info.innerHTML = this.info(i);
+    // the names next to the picked one keep clear of its block of text (an angle on the wheel)
+    this.clear = this.size ? Math.asin(Math.min(0.8, (this.el.info.offsetHeight / this.size.vh / 2 + 3.4) / (R + 3))) : 0;
     if (this.shape) this.el.map.innerHTML = i < this.items.length ? this.shape(i) : '';
     for (const e of [this.el.info, this.el.map].filter(Boolean)) { e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); }
   }
@@ -338,7 +340,8 @@ export class PickWheel {
       el.style.visibility = on ? 'visible' : 'hidden';
       if (!on) return;
       el.style.opacity = Math.min(1, (Math.abs(d) - 0.4) * 2.2) * (1 - Math.max(0, Math.abs(a) - 0.6) * 0.75);
-      el.style.transform = `translate(${(CX + (R + 3) * Math.cos(a)) * vh}px, ${(CY + (R + 3) * Math.sin(a)) * vh}px) translateY(-50%)`;
+      const b = Math.sign(a) * Math.max(Math.abs(a), (this.clear || 0) * Math.min(1, Math.abs(d)));
+      el.style.transform = `translate(${(CX + (R + 3) * Math.cos(b)) * vh}px, ${(CY + (R + 3) * Math.sin(b)) * vh}px) translateY(-50%)`;
     });
   }
 

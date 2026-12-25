@@ -5,7 +5,7 @@ import { MAPS } from './maps/index.js';
 import { CARS, PAINTS, saveSettings, clampCars, CAR_COUNT } from './config.js';
 import { host, join, onTick } from './net/peer.js';
 import { Online, NET_VERSION, MAX_PLAYERS } from './net/online.js';
-import { CODE_CHARS, CODE_LEN } from './net/protocol.js';
+import { CODE_CHARS, CODE_LEN, lookOf } from './net/protocol.js';
 import { playerId } from './net/guard.js';
 
 const NAME_MAX = 12;
@@ -15,7 +15,7 @@ const paintIndex = (v) => (Number.isInteger(v) && v >= 0 && v < PAINTS.length ? 
 // the host's 'start' message, checked: null if it can't be a real one
 function startMessage(m) {
   if (!Array.isArray(m.players) || !m.players.length || m.players.length > MAX_PLAYERS) return null;
-  const players = m.players.map((p) => p && playerId(p.id) && { id: p.id, name: cleanName(p.name) || 'PLAYER', carIndex: carIndex(p.carIndex), paintIndex: paintIndex(p.paintIndex) });
+  const players = m.players.map((p) => p && playerId(p.id) && { id: p.id, name: cleanName(p.name) || 'PLAYER', carIndex: carIndex(p.carIndex), paintIndex: paintIndex(p.paintIndex), ...lookOf(p) });
   if (players.some((p) => !p) || !Number.isInteger(m.track) || m.track < 0 || m.track >= MAPS.length || !Number.isInteger(m.seed)) return null;
   return { type: 'start', track: m.track, random: !!m.random, seed: m.seed, cars: clampCars(m.cars), players };
 }
@@ -202,7 +202,7 @@ export class OnlineFlow {
     this.net.addLink(id, link);
   }
 
-  mine() { const s = this.game.sel; return { name: this.myName, car: s.car, paint: s.paint }; }
+  mine() { const s = this.game.sel; return { name: this.myName, car: s.car, paint: s.paint, ...lookOf(s) }; }
   roomCars() { return Math.max(this.roster.length, clampCars(this.cars ?? this.game.carCount())); }
 
   // host: tell everyone who is in the room and what the race will be
@@ -374,7 +374,7 @@ export class OnlineFlow {
     if (this.role === 'host') {
       if (m.type === 'hello') {
         if (m.v !== NET_VERSION) { this.net.sendTo(from, { type: 'refuse', why: 'version' }); setTimeout(() => this.net && this.net.dropLink(from), 200); return; }
-        const p = { id: from, name: cleanName(m.name) || `PLAYER ${idNum(from) + 1}`, car: carIndex(m.car), paint: paintIndex(m.paint) };
+        const p = { id: from, name: cleanName(m.name) || `PLAYER ${idNum(from) + 1}`, car: carIndex(m.car), paint: paintIndex(m.paint), ...lookOf(m) };
         this.roster = this.roster.filter((q) => q.id !== from).concat(p).sort((a, b) => idNum(a.id) - idNum(b.id));
         this.net.sendTo(from, { type: 'welcome', id: from, racing: !!(g.session && g.session.online) });
         this.broadcastRoster();
@@ -383,7 +383,7 @@ export class OnlineFlow {
         else if (g.session && g.session.online) g.session.popupAll(`${p.name} JOINED`, 'JOINS THE NEXT RACE');
       } else if (m.type === 'me') {
         const p = this.roster.find((q) => q.id === from);
-        if (p) Object.assign(p, { name: cleanName(m.name) || p.name, car: carIndex(m.car), paint: paintIndex(m.paint) });
+        if (p) Object.assign(p, { name: cleanName(m.name) || p.name, car: carIndex(m.car), paint: paintIndex(m.paint), ...lookOf(m) });
         this.broadcastRoster();
         this.renderLobby();
       } else if (m.type === 'bye') { this.net.dropLink(from); this.onLeft(from); }
@@ -392,7 +392,7 @@ export class OnlineFlow {
     // guest
     if (m.type === 'welcome') { if (!playerId(m.id)) return; this.net.me = m.id; this.inRace = !!m.racing; if (g.state === 'lobby') { this.renderLobby(); this.lobbyNote(''); } }
     else if (m.type === 'roster') {
-      this.roster = (Array.isArray(m.players) ? m.players.slice(0, MAX_PLAYERS) : []).filter((p) => p && playerId(p.id)).map((p) => ({ id: p.id, name: cleanName(p.name) || 'PLAYER', car: carIndex(p.car), paint: paintIndex(p.paint) }));
+      this.roster = (Array.isArray(m.players) ? m.players.slice(0, MAX_PLAYERS) : []).filter((p) => p && playerId(p.id)).map((p) => ({ id: p.id, name: cleanName(p.name) || 'PLAYER', car: carIndex(p.car), paint: paintIndex(p.paint), ...lookOf(p) }));
       this.hostTrack = Math.min(MAPS.length, Math.max(0, m.track | 0));
       this.cars = clampCars(m.cars);
       if (g.state === 'lobby') { this.renderLobby(); this.lobbyNote(''); }
@@ -423,7 +423,7 @@ export class OnlineFlow {
     const t = track >= MAPS.length ? g.rollTrack() : track;
     const seed = (Math.random() * 2 ** 31) | 0;
     Object.assign(this.roster[0], this.mine());
-    const players = this.roster.map((p) => ({ id: p.id, name: p.name, carIndex: p.car, paintIndex: p.paint }));
+    const players = this.roster.map((p) => ({ id: p.id, name: p.name, carIndex: p.car, paintIndex: p.paint, ...lookOf(p) }));
     const m = { type: 'start', track: t, random: track >= MAPS.length, seed, cars: this.roomCars(), players };
     this.net.send(m);
     this.raceStart(m);

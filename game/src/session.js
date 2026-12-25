@@ -22,6 +22,7 @@ import { tryEnterRail, railStep, railContacts, RAIL } from './rail.js';
 import { jumpAt, bankAt, gripAt, zoneAt, clearOfRocks } from './features.js';
 import { FenceProps } from './props.js';
 import { RivalMarkers } from './markers.js';
+import { FLAMES, WHEELS, HORNS, byId } from './cosmetics.js';
 
 // what a human sees when a power-up (or a rival) wrecks them
 const VICTIM_LABEL = { 'TAKEDOWN!': 'TAKEN OUT', 'RICOCHET TAKEDOWN': 'RICOCHETED', SHOCKWAVE: 'SHOCKWAVED', 'LANDED ON': 'CRUSHED', 'AIR STRIKE': 'BLINDSIDED', GRINDER: 'GROUND DOWN', SHUNT: 'SHUNTED' };
@@ -126,6 +127,9 @@ export class RaceSession {
     // their cars: every kind once before any comes twice
     const garage = [];
     while (garage.length < aiCount) garage.push(...shuffle(CARS.slice(), rand));
+    // some rivals show off earned flames and wheels (rolled apart from `rand`: it never shifts the grid)
+    const rl = netOpts ? mulberry32((netOpts.seed ^ 0x2c1b3c6d) >>> 0) : Math.random;
+    const flash = (list, chance) => (rl() < chance ? list[1 + Math.floor(rl() * (list.length - 1))] : list[0]);
     const L = this.track.length;
     this.cars = [];
     this.humans = [];
@@ -143,16 +147,17 @@ export class RaceSession {
       const remote = this.online && owner !== this.me;
       const local = isPlayer && !remote; // a human playing on this device
       const paint = isPlayer ? PAINTS[hd.paintIndex].hex : paints[ai % paints.length].hex;
+      const flame = isPlayer ? byId(FLAMES, hd.flame) : flash(FLAMES, 0.35), wheels = isPlayer ? hd.wheels : flash(WHEELS, 0.45).id;
       const v = new Vehicle(spec);
       v.placeOnTrack(this.track, s, lat, 0);
-      const model = buildCar(spec.style, paint, { underglow: this.def.underglow ? paint : null, number: isPlayer ? hi + 1 : numbers[ai], finish: isPlayer ? PAINTS[hd.paintIndex].finish : null });
+      const model = buildCar(spec.style, paint, { underglow: this.def.underglow ? paint : null, number: isPlayer ? hi + 1 : numbers[ai], finish: isPlayer ? PAINTS[hd.paintIndex].finish : null, wheels });
       v.eye = model.eye; // where the HOOD camera sits
       model.root.rotation.order = 'YXZ';
       world.scene.add(model.root);
       const car = {
         id: this.online ? (isPlayer ? (local ? 'player' : hd.id) : `ai${ai}`) : isPlayer ? (hi === 0 ? 'player' : 'player2') : `ai${ai}`,
         name: isPlayer ? (this.split ? `P${hi + 1}` : this.online ? hd.name || (local ? 'YOU' : 'FRIEND') : 'YOU') : names[ai],
-        isPlayer, vehicle: v, model, spec, paint, human: null, owner, remote, index: slot,
+        isPlayer, vehicle: v, model, spec, paint, flame, horn: isPlayer ? byId(HORNS, hd.horn) : null, human: null, owner, remote, index: slot,
         ai: isPlayer || remote ? null : new AIDriver(v, this.track, { lane: lat * 0.6, skill: aiSkill[ai % aiSkill.length], aggression: aiAggro[ai % aiAggro.length], refTopSpeed: refTop, shortcuts: this.shortcuts ? this.shortcuts.list : [], style: aiStyles[ai] }),
         controls: { steer: 0, throttle: 0, brake: 0, handbrake: false, boost: false },
         power: null, powerTime: 0,
@@ -1321,6 +1326,7 @@ export class RaceSession {
     if (!by) return;
     const v = c.vehicle;
     by.takedowns++;
+    this.game.audio.horn(by.car.horn, 1, 0.22); // (once the bang is over)
     const payback = by.rival === c;
     if (payback) { by.rival = null; by.paybacks++; }
     const sig = this.signatureFor(c, by.car);
@@ -1362,6 +1368,7 @@ export class RaceSession {
     car.respawn = 2.4;
     H.boost.resetChain();
     H.crashes++;
+    if (byCar && byCar.remote && byCar.horn) this.game.audio.horn(byCar.horn, 0.8, 0.22); // a friend online got you: you hear about it
     this.deed(H, 'wreck');
     const grudge = byCar && !byCar.human;
     if (grudge) H.rival = byCar; // now your rival
@@ -1488,7 +1495,7 @@ export class RaceSession {
     for (const e of m.exhausts) {
       this.tmpV.copy(e);
       m.body.localToWorld(this.tmpV);
-      for (let k = 0; k < count; k++) this.fx.flame(this.tmpV.x, this.tmpV.y, this.tmpV.z, bx, bz, vx, vz);
+      for (let k = 0; k < count; k++) this.fx.flame(this.tmpV.x, this.tmpV.y, this.tmpV.z, bx, bz, vx, vz, c.flame);
     }
   }
 

@@ -15,6 +15,10 @@ export const playerId = (v) => (typeof v === 'string' && /^p[0-7]$/.test(v) ? v 
 // a popup label like 'TAKEDOWN!' or 'TRAIN WRECK' (only capitals, digits and a little punctuation)
 export const label = (v, dflt = 'TAKEDOWN!') => (typeof v === 'string' && /^[A-Z0-9 !'.×-]{1,28}$/.test(v) ? v : dflt);
 
+// the id of something in `list` ({ id }) if it is one, else the first one's (flames, wheels, horns: a
+// friend's newer version may know more of them)
+export const oneOf = (v, list) => (typeof v === 'string' && list.some((x) => x.id === v) ? v : list[0].id);
+
 // plain text for the screen: no markup characters, short
 export const text = (v, max = 40) => String(v ?? '').replace(/[<>&"'`\\]/g, '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, max);
 

@@ -1,6 +1,7 @@
 // Particle effects: sparks + exhaust flames (additive), tyre smoke (alpha), wreck debris
 // (instanced boxes) and skid marks (ring-buffer ribbons).
 import * as THREE from 'three';
+import { FLAMES } from './cosmetics.js';
 
 class ParticlePool {
   constructor(max, additive) {
@@ -186,6 +187,38 @@ class SkidMarks {
   }
 }
 
+// one spark of an exhaust flame; look: its colours (cosmetics.js, FLAMES)
+function flameSpark(pool, x, y, z, bx, bz, vx, vz, look = FLAMES[0], k = 1) {
+  const c = look.colors, sp = 7 + Math.random() * 5;
+  const q = look.roll ? c[(performance.now() / 110 | 0) % c.length] : c[Math.random() < 0.55 ? 0 : 1];
+  pool.spawn(x, y, z, vx + bx * sp + (Math.random() - 0.5), (Math.random() - 0.3) * 0.8, vz + bz * sp + (Math.random() - 0.5),
+    0.08 + Math.random() * 0.08, 0.35 + Math.random() * 0.25, q[0] * k, q[1] * k, q[2] * k, { drag: 0.02 });
+}
+
+// just the flames, for the car on the car screen
+export class ShowFlames {
+  constructor() { this.pool = new ParticlePool(400, true); this.v = new THREE.Vector3(); this.d = new THREE.Vector3(); }
+
+  // car: a model (carModel.js) in a scene; on: burning; scale: px per metre at 1 m
+  update(dt, car, on, look, scale) {
+    const P = this.pool;
+    if (on && P.points.parent !== car.root.parent) car.root.parent.add(P.points);
+    if (!P.points.parent) return;
+    P.material.uniforms.uScale.value = scale;
+    if (on) {
+      car.root.updateMatrixWorld();
+      this.d.set(0, 0, -1).transformDirection(car.body.matrixWorld);
+      // (the car stands still, so the sparks lie on top of each other: fewer and dimmer ones)
+      this.due = Math.min(12, (this.due || 0) + dt * 240);
+      for (; this.due >= 1; this.due--) {
+        car.body.localToWorld(this.v.copy(car.exhausts[Math.floor(Math.random() * car.exhausts.length)]));
+        flameSpark(P, this.v.x, this.v.y, this.v.z, this.d.x, this.d.z, 0, 0, look, 0.4);
+      }
+    }
+    P.update(dt);
+  }
+}
+
 export class Effects {
   constructor(scene) {
     this.glow = new ParticlePool(2600, true);
@@ -217,13 +250,7 @@ export class Effects {
       1.1 + Math.random() * 0.9, 1.0 * amount, c[0], c[1], c[2], { drag: 0.3, grow: 3.5 });
   }
 
-  flame(x, y, z, bx, bz, vx, vz) {
-    const blue = Math.random() < 0.55;
-    const sp = 7 + Math.random() * 5;
-    this.glow.spawn(x, y, z, vx + bx * sp + (Math.random() - 0.5), (Math.random() - 0.3) * 0.8, vz + bz * sp + (Math.random() - 0.5),
-      0.08 + Math.random() * 0.08, 0.35 + Math.random() * 0.25,
-      blue ? 1.2 : 6, blue ? 2.5 : 2.2, blue ? 9 : 0.4, { drag: 0.02 });
-  }
+  flame(x, y, z, bx, bz, vx, vz, look) { flameSpark(this.glow, x, y, z, bx, bz, vx, vz, look); }
 
   explosion(x, y, z, vx, vz, color, ground) {
     this.sparks(x, y, z, vx, vz, 60, 2);

@@ -365,8 +365,11 @@ import { findShortcuts, constrainOnRoads, ShortcutSet, SHORTCUT } from '../game/
 import { layoutFeatures, gripAt } from '../game/src/features.js';
 import { AIDriver } from '../game/src/ai.js';
 import { signatureAt, hairpinS, SIGNATURES, SIGNATURE_KINDS } from '../game/src/signatures.js';
-import { recordRace, discoverSignature, unlockedPaints, emptyProgress, starsEarned } from '../game/src/progress.js';
+import { recordRace, discoverSignature, emptyProgress, starsEarned, upgradeProgress, noteDeed, notePolled, starCount, starTotal, trackStars, collectRewards, rewardProgress, owned, achievementProgress, goalProgress, unlockText, nextReward } from '../game/src/progress.js';
 import { PAINTS, BASE_PAINTS } from '../game/src/config.js';
+import { OBJECTIVES } from '../game/src/maps/objectives.js';
+import { ACHIEVEMENTS } from '../game/src/achievements.js';
+import { FLAMES, WHEELS, HORNS, REWARDS } from '../game/src/cosmetics.js';
 
 const shortcutCache = new Map();
 const shortcutsOf = (id) => {
@@ -469,21 +472,134 @@ test('signature takedown spots', () => {
   for (const defs of Object.values(SIGNATURES)) for (const k of SIGNATURE_KINDS) assert.ok(defs[k].name && defs[k].line);
 });
 
-test('stars, signatures and earned paints', () => {
+// one player's race so far, as session.js keeps it (deed())
+const raceOn = (map, car = 'viper') => ({ map, car, deeds: {}, best: {} });
+function doDeed(P, R, id, value = 1) {
+  R.deeds[id] = (R.deeds[id] || 0) + 1;
+  R.best[id] = Math.max(R.best[id] ?? -Infinity, value);
+  return noteDeed(P, R, id, value);
+}
+const POWERFUL = ['SHOCKWAVE', 'RICOCHET TAKEDOWN', 'STRUCK DOWN', 'SLICKED'];
+const DEEDS = new Set(['drift', 'nearmiss', 'air', 'roll', 'spin', 'donut', 'jump', 'loop', 'corkscrew', 'wallride', 'shortcut', 'fence', 'blast', 'boost', 'power', 'wreck',
+  'takedown', 'payback', 'lap', 'finish', 'win', 'podium', 'clean', 'last-win', ...['shockwave', 'ricochet', 'strike', 'oil'].map((p) => `power:${p}`), ...SIGNATURE_KINDS.map((k) => `sig:${k}`),
+  ...['TAKEDOWN!', 'GRINDER', 'SHUNT', 'AIR STRIKE', 'LANDED ON', 'TRAIN WRECK', ...POWERFUL].map((l) => `takedown:${l}`)]);
+const POLLED = ['lead', 'speed', 'chain']; // only ever in `best`
+
+test('stars and signatures', () => {
   assert.deepEqual(starsEarned({ pos: 1, takedowns: 5, crashes: 0 }), [true, true, true]);
   assert.deepEqual(starsEarned({ pos: 2, takedowns: 4, crashes: 1 }), [false, false, false]);
-  const p = emptyProgress();
-  assert.ok(unlockedPaints(p, PAINTS).slice(0, BASE_PAINTS).every(Boolean));
-  assert.ok(!unlockedPaints(p, PAINTS).slice(BASE_PAINTS).some(Boolean));
-  let r = recordRace(p, 'coast', { pos: 1, takedowns: 12, crashes: 2 }, PAINTS);
-  assert.deepEqual(r.stars, [0, 1]);
-  assert.ok(r.paints.some((x) => x.unlock.takedowns === 10));
-  r = recordRace(p, 'coast', { pos: 1, takedowns: 0, crashes: 0 }, PAINTS);
-  assert.deepEqual(r.stars, [2]); // only the new one
-  assert.deepEqual(p.stars.coast, [true, true, true]);
-  assert.equal(p.totalTakedowns, 12);
-  assert.ok(discoverSignature(p, 'coast', 'line'));
-  assert.ok(!discoverSignature(p, 'coast', 'line'));
+  const P = emptyProgress();
+  assert.deepEqual(recordRace(P, 'coast', { pos: 1, takedowns: 12, crashes: 2 }), [0, 1]);
+  assert.deepEqual(recordRace(P, 'coast', { pos: 1, takedowns: 0, crashes: 0 }), [2]); // only the new one
+  assert.deepEqual(P.stars.coast, [true, true, true]);
+  assert.equal(starCount(P), 3);
+  assert.ok(discoverSignature(P, 'coast', 'line'));
+  assert.ok(!discoverSignature(P, 'coast', 'line'));
+});
+
+test('a save from before the objectives loads unharmed and loses nothing', () => {
+  const stars = { coast: [true, true, true], city: [true, true, false], snow: [true, false, false] };
+  const P = upgradeProgress({ stars: structuredClone(stars), signatures: { coast: ['line'] }, totalTakedowns: 61 });
+  assert.deepEqual(P.stars, stars);
+  assert.deepEqual(P.signatures, { coast: ['line'] });
+  assert.equal(P.totalTakedowns, 61);
+  for (const p of ['sunburst', 'toxic', 'sakura', 'midnight', 'chrome']) assert.ok(owned(P, 'paint', p), p); // (6 stars gave the chrome one)
+  assert.ok(!owned(P, 'paint', 'gold') && !owned(P, 'paint', 'copper'));
+  assert.ok(P.done.includes('rookie'));
+  const again = JSON.stringify(P);
+  assert.equal(JSON.stringify(upgradeProgress(JSON.parse(again))), again); // once is enough
+  const full = upgradeProgress({ stars: { a: [true, true, true], b: [true, true, true], c: [true, true, true], d: [true, true, true] } });
+  assert.ok(owned(full, 'paint', 'gold'));
+  assert.deepEqual(upgradeProgress({}), emptyProgress());
+  assert.deepEqual(upgradeProgress({ stars: { coast: 7 }, n: [], done: 'x', goals: null }), emptyProgress());
+});
+
+test('every track has three objectives of its own, and each can be earned', () => {
+  const maps = Object.keys(OBJECTIVES);
+  assert.ok(maps.length >= 11);
+  for (const map of maps) {
+    const list = OBJECTIVES[map];
+    assert.equal(list.length, 3, map);
+    assert.equal(new Set(list.map((g) => g.id)).size, 3, `${map}: ids`);
+    const P = emptyProgress();
+    for (const g of list) {
+      assert.ok(g.id && g.name === g.name.toUpperCase() && g.desc && g.desc.length <= 60, `${map} ${g.id}`);
+      if (POLLED.includes(g.deed)) assert.ok(g.best, `${map} ${g.id}: ${g.deed} has no count`);
+      else assert.ok(DEEDS.has(g.deed) || /^map:/.test(g.deed), `${map} ${g.id}: nobody reports ${g.deed}`);
+      const R = raceOn(map), times = g.best || g.under ? 1 : g.need || 1;
+      let got = [];
+      if (POLLED.includes(g.deed)) { R.best[g.deed] = g.need * 0.9; assert.equal(notePolled(P, R).goals.length, 0); R.best[g.deed] = g.need; got = notePolled(P, R).goals; } else {
+        if (g.under) assert.ok(!doDeed(P, R, g.deed, g.under + 1).goals.length);
+        for (let i = 0; i < times; i++) { assert.equal(got.length, 0, `${map} ${g.id}: too early`); assert.ok(goalProgress(g, R).have <= i || g.best); got = doDeed(P, R, g.deed, g.best ? g.need : g.under || 1).goals; }
+      }
+      assert.ok(got.some((x) => x.id === g.id), `${map} ${g.id} can't be earned`);
+      assert.ok(!doDeed(P, R, g.deed, g.need || 1).goals.some((x) => x.id === g.id), 'only once');
+      if (g.without) { const Q = emptyProgress(), B = raceOn(map); doDeed(Q, B, g.without); for (let i = 0; i < times; i++) assert.equal(doDeed(Q, B, g.deed).goals.length, 0, `${map} ${g.id}: ${g.without}`); }
+    }
+    assert.deepEqual(trackStars(P, map).slice(3), [true, true, true]);
+  }
+});
+
+test('achievements: unique, and every one can be earned', () => {
+  assert.equal(new Set(ACHIEVEMENTS.map((a) => a.id)).size, ACHIEVEMENTS.length);
+  assert.equal(new Set(ACHIEVEMENTS.map((a) => a.name)).size, ACHIEVEMENTS.length);
+  for (const a of ACHIEVEMENTS) {
+    assert.ok(a.stars >= 1 && a.stars <= 3 && a.need > 0, a.id);
+    for (const d of [...(a.total || []), ...(a.each || []), a.sum, a.race, a.without].filter(Boolean)) assert.ok(DEEDS.has(d), `${a.id}: nobody reports ${d}`);
+    const P = emptyProgress();
+    let R = raceOn('coast'), got = [];
+    const maps = Object.keys(OBJECTIVES);
+    for (let i = 0; i < 400 && !got.some((x) => x.id === a.id); i++) {
+      if (a.of === 'takedowns') got = doDeed(P, R, 'takedown').achievements;
+      else if (a.of === 'signatures') { discoverSignature(P, maps[i >> 2], SIGNATURE_KINDS[i % 4]); got = doDeed(P, R, 'takedown').achievements; } else if (a.of === 'tracks' || a.of === 'cars') { recordRace(P, maps[i % maps.length], { pos: 1, takedowns: 0, crashes: 1 }); got = doDeed(P, raceOn(maps[i % maps.length], CARS[i % CARS.length].id), 'win').achievements; } else if (a.of === 'full') {
+        recordRace(P, 'coast', { pos: 1, takedowns: 5, crashes: 0 });
+        P.goals.coast = OBJECTIVES.coast.slice(0, i).map((g) => g.id);
+        got = doDeed(P, R, 'finish').achievements;
+        assert.equal(got.some((x) => x.id === 'full'), i === 3);
+      } else if (a.top) { R.best[a.top] = i + 1; got = notePolled(P, R).achievements; } else {
+        const list = a.total || a.each || [a.sum || a.race];
+        if (!a.race && i % 5 === 0) R = raceOn('coast');
+        got = doDeed(P, R, list[i % list.length], 1.3).achievements;
+      }
+    }
+    assert.ok(got.some((x) => x.id === a.id), `${a.id} can't be earned`);
+    const p = achievementProgress(P, a);
+    assert.ok(p.done && p.have === a.need, a.id);
+  }
+});
+
+test('what a race may not count: a takedown spoils AFTER YOU, a new race starts the counts again', () => {
+  const P = emptyProgress(), R = raceOn('coast');
+  doDeed(P, R, 'takedown');
+  assert.ok(!doDeed(P, R, 'win').achievements.some((a) => a.id === 'pacifist'));
+  for (let k = 0; k < 3; k++) { const Q = raceOn('coast'); for (let i = 0; i < 4; i++) doDeed(P, Q, 'nearmiss'); }
+  assert.equal(P.n['#nearmiss'], 4);
+  assert.equal(P.totalTakedowns, 1);
+  assert.deepEqual(P.cars, ['viper']);
+});
+
+test('rewards: unique, within reach, spread out, and yours for good', () => {
+  assert.equal(new Set(REWARDS.map((r) => `${r.kind}:${r.id}`)).size, REWARDS.length);
+  for (const list of [FLAMES, WHEELS, HORNS]) { assert.ok(!list[0].unlock); assert.equal(new Set(list.map((x) => x.id)).size, list.length); }
+  assert.ok(PAINTS.slice(0, BASE_PAINTS).every((p) => !p.unlock) && PAINTS.slice(BASE_PAINTS).every((p) => p.unlock));
+  const most = starTotal(Object.keys(OBJECTIVES)), ids = new Set(ACHIEVEMENTS.map((a) => a.id));
+  for (const { unlock: u, id } of REWARDS) {
+    assert.ok(u.stars ? u.stars <= most * 0.85 : u.takedowns ? u.takedowns <= 300 : ids.has(u.ach), `${id} is out of reach`);
+    assert.ok(unlockText(u));
+  }
+  // by stars alone the next one is never more than 20 away
+  const steps = [0, ...REWARDS.map((r) => r.unlock.stars).filter(Boolean).sort((a, b) => a - b)];
+  for (let i = 1; i < steps.length; i++) assert.ok(steps[i] - steps[i - 1] <= 20, `a gap before ${steps[i]}`);
+  const P = emptyProgress();
+  assert.equal(collectRewards(P).length, 0);
+  P.totalTakedowns = 10;
+  assert.deepEqual(collectRewards(P).map((r) => r.id), ['sunburst']);
+  assert.equal(collectRewards(P).length, 0); // told once
+  P.totalTakedowns = 0;
+  assert.ok(owned(P, 'paint', 'sunburst'));
+  P.totalTakedowns = 24;
+  assert.equal(nextReward(P, 'paint').id, 'toxic');
+  assert.deepEqual(rewardProgress(P, { takedowns: 25 }), { have: 24, need: 25 });
 });
 
 test('forks and merges: walls only where a barrier is drawn (no invisible walls)', () => {

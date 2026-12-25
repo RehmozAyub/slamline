@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NetClock } from '../game/src/net/clock.js';
-import { packStates, unpackStates, STATE_FIELDS, makeCode, CODE_CHARS } from '../game/src/net/protocol.js';
+import { packStates, unpackStates, STATE_FIELDS, makeCode, CODE_CHARS, lookOf } from '../game/src/net/protocol.js';
 import { RemoteCar, predict, History, SMOOTH } from '../game/src/net/remoteCar.js';
 import { HitJudge, plausibleContact, HIT } from '../game/src/net/hits.js';
 
@@ -223,4 +223,12 @@ test('text and labels from other players are made safe for the screen', async ()
   assert.equal(num(Infinity, 0, 5, 2), 2);
   assert.equal(playerId('p3'), 'p3');
   assert.equal(playerId('__proto__'), null);
+});
+
+test('flame, wheels and horn travel with the car choice, and only real ones get through', () => {
+  const look = { flame: 'prism', wheels: 'neon', horn: 'clown' };
+  assert.deepEqual(lookOf(JSON.parse(JSON.stringify({ name: 'ANN', car: 2, paint: 1, ...look }))), look);
+  const plain = { flame: 'afterburner', wheels: 'stock', horn: 'honk' };
+  assert.deepEqual(lookOf({ name: 'OLD VERSION', car: 2, paint: 1 }), plain);
+  for (const bad of ['<img src=x>', 7, null, {}, ['neon'], '__proto__', 'a wheel from the future']) assert.deepEqual(lookOf({ flame: bad, wheels: bad, horn: bad }), plain);
 });

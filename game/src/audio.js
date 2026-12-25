@@ -425,6 +425,48 @@ export class AudioEngine {
     setTimeout(() => { this.blip(base * 1.5, 0.22, 0.08, 'sine'); this.blip(base * 3, 0.16, 0.015, 'sine'); }, 70);
   }
 
+  // an objective or achievement done: a bright run of bells, one step longer per star
+  star(n = 1) {
+    if (!this.ctx) return;
+    [784, 988, 1175, 1568, 1976].slice(0, 2 + n).forEach((f, i) => setTimeout(() => { this.blip(f, 0.32, 0.1, 'sine'); this.blip(f * 2.76, 0.16, 0.018, 'sine'); }, i * 85));
+  }
+
+  // a takedown horn (cosmetics.js, HORNS), `wait` seconds from now; one at a time (a shockwave takes several down at once)
+  horn(h, vol = 1, wait = 0) {
+    if (!this.ctx || !h || !h.notes.length) return;
+    const ctx = this.ctx, t0 = ctx.currentTime + wait;
+    if (t0 < (this.hornUntil || 0)) return;
+    const end = Math.max(...h.notes.map((n) => n[0] + n[1]));
+    this.hornUntil = t0 + end * 0.8;
+    const f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = 'lowpass'; f.frequency.value = h.cut; f.Q.value = h.wah ? 4 : 0.8;
+    g.gain.value = 0.26 * vol * (h.vol || 1);
+    f.connect(g); g.connect(this.sfx);
+    for (const [at, dur, pitches, slide = 1, shake] of h.notes) {
+      const t = t0 + at, e = ctx.createGain(), v = 1 / Math.sqrt(pitches.length);
+      e.gain.setValueAtTime(0.0001, t);
+      e.gain.exponentialRampToValueAtTime(v, t + 0.018);
+      e.gain.setValueAtTime(v, t + dur * 0.75);
+      e.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.06);
+      e.connect(f);
+      if (h.wah) { f.frequency.setValueAtTime(h.cut * 0.45, t); f.frequency.linearRampToValueAtTime(h.cut * 1.7, t + dur * 0.35); f.frequency.linearRampToValueAtTime(h.cut * 0.5, t + dur); }
+      for (const p of pitches) for (const d of [-5, 5]) {
+        const o = ctx.createOscillator(), k = ctx.createGain();
+        o.type = h.wave; o.detune.value = d; k.gain.value = 0.5;
+        o.frequency.setValueAtTime(p, t);
+        if (slide !== 1) o.frequency.exponentialRampToValueAtTime(p * slide, t + dur);
+        o.connect(k); k.connect(e);
+        if (shake) {
+          const l = ctx.createOscillator(), a = ctx.createGain();
+          l.frequency.value = 5.5; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(p * 0.022, t + dur * 0.5);
+          l.connect(a); a.connect(o.frequency); l.start(t); l.stop(t + dur + 0.1);
+        }
+        o.start(t); o.stop(t + dur + 0.1);
+      }
+    }
+  }
+  hornStop() { this.hornUntil = 0; } // (picking one on the car screen: the next plays at once)
+
   setSlowmo(k) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

@@ -15,7 +15,9 @@ import { MAPS } from './maps/index.js';
 import { TrackPath } from './trackMath.js';
 import { CARS, PAINTS, QUALITY, QUALITY_ORDER, QUALITY_CHOICES, IS_MOBILE, IS_APP, STEERING, STEERING_LABEL, autoQuality, loadSettings, saveSettings, clampCars } from './config.js';
 import { formatTime } from './race.js';
-import { recordRace, discoverSignature, unlockedPaints, unlockText, paintProgress, STARS } from './progress.js';
+import { discoverSignature, starCount } from './progress.js';
+import { Career } from './career.js';
+import { Garage } from './garage.js';
 import { SIGNATURE_KINDS } from './signatures.js';
 import { OnlineFlow } from './onlineMenu.js';
 import { TouchControls } from './touch.js';
@@ -67,6 +69,8 @@ class Game {
     this.stats = new PlayStats(this);
     this.feedback = new Feedback(this);
     this.recorder = new Recorder(this);
+    this.career = new Career(this); // stars, objectives, achievements
+    this.garage = new Garage(this); // paint, flame, wheels and horn on the car screen
     const canvas = document.getElementById('gl');
     this.gpu = gpuName();
     this.gpuKey = `${IS_MOBILE ? 'mobile' : 'desktop'} ${this.gpu}`;
@@ -177,13 +181,13 @@ class Game {
     const p = t.pointAt(t.length - 40, 0);
     const pick = this.pickSel();
     const car = CARS[pick.car];
-    const model = buildCar(car.style, PAINTS[pick.paint].hex, { underglow: this.world.def.underglow ? PAINTS[pick.paint].hex : null, number: this.carPick + 1, finish: PAINTS[pick.paint].finish });
+    const model = buildCar(car.style, PAINTS[pick.paint].hex, { underglow: this.world.def.underglow ? PAINTS[pick.paint].hex : null, number: this.carPick + 1, finish: PAINTS[pick.paint].finish, wheels: pick.wheels });
     model.root.position.set(p.x, p.y, p.z);
     model.root.rotation.y = p.heading;
     for (const w of model.wheels) if (w.front) w.group.rotation.y = -0.35;
     this.world.scene.add(model.root);
     this.showroom = model;
-    this.showroomPaint = pick.paint;
+    this.garage.shown = pick.paint;
     this.showroomCar = { x: p.x, y: p.y, z: p.z, heading: p.heading };
   }
 
@@ -213,13 +217,14 @@ class Game {
 
   pickSel() { return this.carPick === 1 ? this.sel2 : this.sel; }
 
-  // --- progress: stars, signature takedowns, earned paints ------------------------------
+  // --- progress: stars and objectives (career.js), signature takedowns ---------------------
   trackProgress() {
     const P = this.settings.progress;
-    return MAPS.map((m) => ({ stars: P.stars[m.id] || [false, false, false], sigs: (P.signatures[m.id] || []).length, sigTotal: SIGNATURE_KINDS.length }));
+    return this.career.tracks().map((t, i) => ({ ...t, sigs: (P.signatures[MAPS[i].id] || []).length, sigTotal: SIGNATURE_KINDS.length }));
   }
 
-  paintOpen() { return unlockedPaints(this.settings.progress, PAINTS); }
+  // session.js, deed(): something a player did
+  onDeed(H, id, value, S) { this.career.onDeed(H, id, value, S); }
 
   // a player scored a signature takedown; the first time, snap a photo of the crash
   onSignature(i, sig, mapId) {
@@ -264,7 +269,7 @@ class Game {
   titleItems() {
     const items = [{ key: 'race', label: 'RACE' }];
     if (!IS_MOBILE) items.push({ key: 'split', label: '2 PLAYERS' }); // split screen needs a keyboard or two pads
-    items.push({ key: 'online', label: 'ONLINE' }, { key: 'howto', label: 'HOW TO PLAY' }, { key: 'settings', label: 'SETTINGS' });
+    items.push({ key: 'online', label: 'ONLINE' }, { key: 'career', label: 'ACHIEVEMENTS', value: `★ ${starCount(this.settings.progress)}` }, { key: 'howto', label: 'HOW TO PLAY' }, { key: 'settings', label: 'SETTINGS' });
     if (IS_DESKTOP) items.push({ key: 'quit', label: 'QUIT' });
     return items;
   }
@@ -484,7 +489,7 @@ class Game {
     return items;
   }
   recordItem() { return { key: 'record', label: this.recorder.on ? 'STOP RECORDING' : 'RECORD' }; }
-  renderPause() { this.ui.menu('m-pause', this.pauseItems(), this.menuIndex.pause); }
+  renderPause() { this.ui.menu('m-pause', this.pauseItems(), this.menuIndex.pause); this.career.pauseGoals(); }
 
   resultsItems() {
     if (this.session && this.session.online) return this.onlineFlow.resultsItems();
@@ -509,8 +514,9 @@ class Game {
     this.carPick = 0;
     if (online) this.players = 1;
     this.setViews(this.players);
-    let players = [{ carIndex: this.sel.car, paintIndex: this.sel.paint }];
-    if (this.players > 1) players.push({ carIndex: this.sel2.car, paintIndex: this.sel2.paint });
+    const pickOf = ({ car, paint, flame, wheels, horn }) => ({ carIndex: car, paintIndex: paint, flame, wheels, horn });
+    let players = [pickOf(this.sel)];
+    if (this.players > 1) players.push(pickOf(this.sel2));
     if (online) players = online.players;
     const session = this.session = new RaceSession(this, this.world, { players, net: online ? online.net : null, cars: online ? online.cars : this.carCount(), mirror: this.settings.mirror !== false });
     this.setMirror(this.session.mirrored);
@@ -542,6 +548,7 @@ class Game {
   endSession() {
     this.pendingShot = null;
     this.recorder.stop();
+    this.career.save();
     this.setMirror(false);
     if (!this.session) return;
     this.session.dispose();
@@ -588,15 +595,7 @@ class Game {
       head = me.pos === 1 ? '<b>VICTORY</b>' : `<b>P${me.pos}</b> FINISH`;
       tds = `${this.session.takedowns} TAKEDOWNS`;
     }
-    // stars and earned paints
-    const extras = [];
-    for (const st of this.session.humanStats()) {
-      if (!st.finished) { this.settings.progress.totalTakedowns += st.takedowns; continue; }
-      const got = recordRace(this.settings.progress, key, st, PAINTS);
-      const who = this.players > 1 ? `P${st.index + 1} ` : '';
-      for (const k of got.stars) extras.push(`★ ${who}${STARS[k].name}`);
-      for (const p of got.paints) extras.push(`NEW PAINT: ${p.name.toUpperCase()}`);
-    }
+    const extras = this.career.results(this.session); // new stars and what they unlocked
     saveSettings(this.settings);
     const p1 = this.session.humanStats().find((st) => st.index === 0);
     this.stats.raceEnded('finish', p1 && p1.finished ? p1.pos : 0);
@@ -626,20 +625,15 @@ class Game {
       if (a === 'confirm') this.confirmTrack();
       if (a === 'back') { this.wheel.hide(); if (this.onlineFlow.active) this.onlineFlow.trackChosen(true); else this.showTitle(); }
     } else if (st === 'cars') {
-      const pick = this.pickSel();
       if (a === 'up' || a === 'down') this.carWheel.spin(a === 'up' ? -1 : 1);
-      if (a === 'left' || a === 'right') {
-        const open = this.paintOpen();
-        let p = pick.paint;
-        do p = (p + (a === 'left' ? -1 : 1) + PAINTS.length) % PAINTS.length; while (!open[p]);
-        pick.paint = p;
-        this.repaint();
-      }
+      if (a === 'left' || a === 'right') this.garage.step(a === 'left' ? -1 : 1);
+      if (a === 'next') this.garage.turn(this.garage.tab + 1);
       if (a === 'confirm' && code !== 'Space') this.confirmCar();
       if (a === 'back') { if (this.onlineFlow.active) this.onlineFlow.carChosen(); else if (this.carPick === 1) this.showCars(0); else this.showTracks(); }
     } else if (st === 'howto') {
       if (a === 'confirm' || a === 'back') this.showTitle();
-    } else if (st === 'feedback') {
+    } else if (st === 'career') this.career.onAction(a);
+    else if (st === 'feedback') {
       if (a === 'back') this.feedback.close();
     } else if (st === 'settings') {
       const items = this.settingsItems(), n = items.length;
@@ -676,6 +670,7 @@ class Game {
     if (key === 'race') { this.players = 1; this.showTracks(); }
     else if (key === 'split') { this.players = 2; this.showTracks(); }
     else if (key === 'online') this.onlineFlow.open();
+    else if (key === 'career') this.career.show();
     else if (key === 'howto') this.showHowTo();
     else if (key === 'settings') this.showSettings('title');
     else window.close();
@@ -718,31 +713,9 @@ class Game {
 
   refreshCar(sound = true) {
     if (sound) this.audio.blip(600, 0.03, 0.06);
-    const pick = this.pickSel();
-    const who = this.players > 1 ? `PLAYER ${this.carPick + 1}` : '';
-    if (!this.paintOpen()[pick.paint]) pick.paint = 0;
-    this.ui.carHead(who);
-    this.ui.paintPanel(PAINTS, pick.paint, this.paintOpen(), unlockText, this.paintProgressOf);
+    this.ui.carHead(this.players > 1 ? `PLAYER ${this.carPick + 1}` : '');
+    this.garage.refresh();
     if (this.world) this.buildShowroom();
-  }
-
-  paintProgressOf = (p) => paintProgress(this.settings.progress, p);
-
-  // a new paint: the showroom car is recoloured on the spot (no rebuild) with a quick sheen
-  repaint(sound = true) {
-    if (sound) this.audio.blip(760, 0.03, 0.07);
-    const pick = this.pickSel();
-    this.ui.paintPanel(PAINTS, pick.paint, this.paintOpen(), unlockText, this.paintProgressOf);
-    this.showPaint(pick.paint);
-  }
-
-  // show paint i on the showroom car (hovering a chip previews it)
-  showPaint(i) {
-    const p = PAINTS[i];
-    if (!this.showroom || this.showroomPaint === i) return;
-    this.showroom.setPaint(p.hex, p.finish);
-    this.showroomPaint = i;
-    this.paintFlash = 1;
   }
 
   bindMouse() {
@@ -763,32 +736,6 @@ class Game {
     });
     this.wheel = this.buildWheel();
     this.carWheel = this.buildCarWheel();
-    // paint chips: click (tap) picks one; with a mouse, hovering one shows it on the car
-    const swatches = document.getElementById('swatches');
-    const chipOf = (e) => { const s = e.target.closest('i'); return s ? Number(s.dataset.i) : null; };
-    swatches.addEventListener('click', (e) => {
-      const i = chipOf(e);
-      if (i === null) return;
-      if (!this.paintOpen()[i]) { this.ui.paintInfo(PAINTS, i, false, unlockText, this.paintProgressOf); this.audio.blip(300, 0.06, 0.08); return; }
-      this.pickSel().paint = i;
-      this.repaint();
-    });
-    swatches.addEventListener('pointerover', (e) => {
-      const i = chipOf(e);
-      if (i === null || e.pointerType === 'touch') return;
-      const open = this.paintOpen()[i];
-      this.ui.paintInfo(PAINTS, i, open, unlockText, this.paintProgressOf);
-      if (open) this.showPaint(i);
-    });
-    swatches.addEventListener('pointerleave', () => {
-      if (this.state !== 'cars') return;
-      const i = this.pickSel().paint;
-      this.ui.paintInfo(PAINTS, i, true, unlockText, this.paintProgressOf);
-      this.showPaint(i);
-    });
-    for (const [k, d] of [[0, -1], [1, 1]]) {
-      document.querySelectorAll('.pshead .arrow')[k].addEventListener('click', () => this.onAction(d < 0 ? 'left' : 'right', this.input.lastDevice));
-    }
     // a click anywhere closes How to Play (not a tap: on a phone BACK closes it)
     document.getElementById('s-howto').addEventListener('click', () => { if (this.state === 'howto' && this.input.lastDevice !== 'touch') this.showTitle(); });
   }
@@ -892,7 +839,9 @@ class Game {
       }
     } else if (this.world && this.showroomCar && this.state !== 'tracks') {
       // on the car screen the car sits to the right of the panel
-      this.rig.updateOrbit(realDt, this.showroomCar, this.time, this.state === 'cars' ? 1 : 0);
+      const cars = this.state === 'cars';
+      this.rig.updateOrbit(realDt, this.showroomCar, this.time, cars ? 1 : 0, cars ? this.garage.angle : null);
+      this.garage.frame(realDt, cars, this.renderer.height / (2 * Math.tan((cam.fov * Math.PI) / 360)));
       if (this.showroom && this.paintFlash > 0.01) {
         this.paintFlash *= Math.exp(-realDt * 7);
         this.showroom.paint.emissive.setScalar(this.paintFlash * 0.3); // sheen of fresh paint
@@ -903,6 +852,7 @@ class Game {
       fx.blur = 0; fx.lines = 0; fx.ca = 0; fx.boost = 0; fx.flash = 0; fx.slowmo = 0;
     }
     this.onlineFlow.frame();
+    this.career.frame(realDt);
     if (this.touch) {
       const H = this.state === 'race' && this.session && this.players === 1 ? this.session.humans[0] : null;
       this.touch.setActive(!!H);

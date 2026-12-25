@@ -1,6 +1,8 @@
 // Online message format. Car states go over the fast (unreliable) channel as binary:
 //   float64 shared time, uint8 car count, then per car STATE_FIELDS float32s.
 // Everything else (lobby, race events) is JSON over the reliable channel.
+import { FLAMES, WHEELS, HORNS } from '../cosmetics.js';
+import { oneOf } from './guard.js';
 
 export const STATE_FIELDS = ['idx', 'x', 'y', 'z', 'heading', 'vx', 'vz', 'yawRate', 'pitch', 'roll', 'bodyPitch', 'bodyRoll',
   'trickYaw', 'trickRoll', 'steer', 'slip', 's', 'lateral', 'scU', 'scIdx', 'flags'];
@@ -66,6 +68,10 @@ export function unpackStates(buf) {
   }
   return { t, states };
 }
+
+// what a player's car wears besides its paint, as sent along with the car choice (hello, me, roster, start):
+// plain ids. Versions from before leave these fields alone, and a message without them means the standard set
+export const lookOf = (p) => ({ flame: oneOf(p.flame, FLAMES), wheels: oneOf(p.wheels, WHEELS), horn: oneOf(p.horn, HORNS) });
 
 // 6-character room codes (no 0/O, 1/I lookalikes): about a billion of them, so nobody finds a
 // room by trying codes
