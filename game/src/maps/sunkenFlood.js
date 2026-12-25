@@ -16,8 +16,9 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
   const hull = mats.stone, slabs = [];
 
   // --- the tubes: glass, a trough of concrete under the road, steel rings, hoops of light, piers --------------
-  const ring = new THREE.TorusGeometry(TUBE.r + 0.32, 0.34, 6, 40).translate(0, TUBE.up, 0);
-  const hoop = new THREE.TorusGeometry(TUBE.r - 0.35, 0.13, 5, 36, A1 - A0).rotateZ(A0).translate(0, TUBE.up, 0);
+  const ring = new THREE.TorusGeometry(TUBE.r + 0.32, 0.34, 5, 30).translate(0, TUBE.up, 0);
+  const hoop = new THREE.TorusGeometry(TUBE.r - 0.35, 0.13, 4, 30, A1 - A0).rotateZ(A0).translate(0, TUBE.up, 0);
+  const wide = new THREE.TorusGeometry(TUBE.r - 0.45, 0.24, 4, 30, A1 - A0).rotateZ(A0).translate(0, TUBE.up, 0); // (the ones that turn red)
   tunnels.forEach((t, n) => {
     const glass = new THREE.Mesh(sweep(track, t.a, t.b, tubeSection()), glassMaterial({ cracks: true, seam: [5.6, 8] }));
     glass.renderOrder = 4;
@@ -30,10 +31,10 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
       const at = { x: P.x, y: P.y, z: P.z, ry: P.heading };
       if (broken && inGap(s)) continue;
       rings.push(at);
-      if (k % 3 === 1) hoops.push(at);
+      if (k % (n ? 2 : 3) === 1) hoops.push(at);
       if (k % 5 === 2) { const y = ground(P.x, P.z); if (y > -20 && P.y - y > 5.5) piers.push({ ...at, y: y - 3, sy: P.y - 4.2 - y + 3 }); }
     }
-    scene.add(instanced(ring, mats.steel, rings), instanced(hoop, n ? alarm : calm, hoops, { cast: false }));
+    scene.add(instanced(ring, mats.steel, rings), instanced(n ? wide : hoop, n ? alarm : calm, hoops, { cast: false }));
     scene.add(instanced(merge([new THREE.BoxGeometry(5, 1, 3).translate(-5.5, 0.5, 0), new THREE.BoxGeometry(5, 1, 3).translate(5.5, 0.5, 0)]), hull, piers, { receive: true }));
     for (const s of [t.a, t.b]) { // a collar at either mouth
       const g = onRoad(s);
@@ -61,10 +62,11 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
     leaks.push({ x: P.x + P.rx * l, y: P.y + h, z: P.z + P.rz * l, vx: P.rx * c + v * ahead, vy: -Math.sin(a) * down, vz: P.rz * c + w * ahead, g: 12, ...o });
   };
   const zones = [], floods = [], sheets = [];
+  let side = 0;
   if (south && late) {
     for (let s = south.a + 26; s < south.b - 14; s += 21) if (!inGap(s)) onGlass(s, 0.35 + rand() * 2.4, { from: 2, size: 0.42, spread: 0.06, life: 1.15, grow: 2.2 }, 13, 4, 5);
-    for (const s of [late.sLip - 2, late.sLand + 3]) for (let k = 0; k < 7; k++) onGlass(s, 0.1 + k * 0.49, { from: 3, size: 1.7, spread: 0.4, life: 1.5, grow: 2.6, wide: 2.5 }, 7, 5, s < late.sLip ? 4 : -4);
-    for (let s = late.sLand + 14; s < south.b - 24; s += 19) for (const a of [0.3, 2.84]) onGlass(s, a, { from: 3, size: 1.15, spread: 0.28, life: 0.85, grow: 2.4, wide: 1.6 }, 11, -3, 3);
+    for (const s of [late.sLip - 2, late.sLand + 3]) for (const a of [-0.05, 0.4, 2.74, 3.19]) onGlass(s, a, { from: 3, size: 1.3, spread: 0.3, life: 1.1, grow: 2.2, wide: 1.5 }, 6, 6, s < late.sLip ? 5 : -5);
+    for (let s = late.sLand + 14; s < south.b - 24; s += 19) onGlass(s, side++ % 2 ? 0.3 : 2.84, { from: 3, size: 0.85, spread: 0.24, life: 0.9, grow: 2.4, wide: 1 }, 9, -3, 3);
     // what covers the road, and which tyres feel it
     const before = floodRibbon(track, south.a + 6, late.sRamp + 1, hw + 0.4), after = floodRibbon(track, late.sLand + 1, south.b + 26, hw + 0.4);
     floods.push(before, after);
@@ -76,7 +78,7 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
     const a = k * 0.9 + 0.3, r = grand.R * 0.72;
     leaks.push({ x: grand.x + Math.cos(a) * r, y: grand.y + grand.R * 0.55 * 0.67, z: grand.z + Math.sin(a) * r, vx: -Math.cos(a) * 6, vy: 0, vz: -Math.sin(a) * 6, g: 11, from: k % 2 ? 3 : 2, size: k % 2 ? 1.5 : 0.7, spread: 0.3, life: 3.3, grow: 2.4, wide: 3 });
   }
-  const water = jets(leaks, Math.round(34 + 46 * density), { k: 0.62 });
+  const water = jets(leaks, Math.round(34 + 46 * density), { add: false });
   spray.push(water);
   scene.add(water);
   // red pools of light sweeping the road under the south tube
@@ -107,7 +109,7 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
     g.position.set(p.x, p.y, p.z); g.rotation.y = p.heading;
     const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.4 });
     mesh(archGeo(r + 0.7, 1.7, 3.4), mats.steel, 0, 0, 0, 0, g);
-    mesh(archGeo(r - 0.1, 0.24, 3.7), alarm, 0, 0, 0, 0, g, false);
+    mesh(archGeo(r - 0.1, 0.24, 0.5), alarm, 0, 0, 0, 0, g, false);
     const door = new THREE.Group(); // (hung on its left edge)
     door.position.set(r, 0, 0);
     const face = [colored(new THREE.CylinderGeometry(r, r, 1.1, 36).rotateX(Math.PI / 2), 0x6a5a3c), colored(new THREE.TorusGeometry(r - 0.8, 0.5, 6, 36), yellow), colored(new THREE.TorusGeometry(2.4, 0.28, 6, 24).translate(0, 0, -1.1), yellow), colored(new THREE.CylinderGeometry(0.8, 1.2, 2.4, 12).rotateX(Math.PI / 2), dark)];
@@ -150,9 +152,9 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
       // lights: aqua, amber with a slow beat, red with a fast one
       const pulse = 0.5 + 0.5 * Math.sin(time * (S.phase === 3 ? 7.5 : 3.6)), to = S.phase === 1 ? AQUA : S.phase === 2 ? AMBER : RED;
       alarm.color.copy(to).multiplyScalar(S.phase === 1 ? 1 : 0.3 + 0.7 * pulse);
-      beat.color.copy(S.phase === 1 ? tint.setScalar(0) : tint.copy(to).multiplyScalar(0.16 * pulse));
+      beat.color.copy(S.phase === 1 ? tint.setScalar(0) : tint.copy(to).multiplyScalar(0.34 * pulse));
       const crack = S.phase === 1 ? 0 : S.phase === 2 ? 0.75 : 1;
-      if (glasses[1]) { glasses[1].uniforms.uCrack.value = crack; glasses[1].uniforms.uAlarm.value.set(to.r, to.g, to.b).multiplyScalar(S.phase === 1 ? 0 : 0.1 * pulse); }
+      if (glasses[1]) { glasses[1].uniforms.uCrack.value = crack; glasses[1].uniforms.uAlarm.value.set(to.r, to.g, to.b).multiplyScalar(S.phase === 1 ? 0 : 0.16 * pulse); }
       if (glasses[0]) glasses[0].uniforms.uCrack.value = S.phase === 3 ? 0.6 : 0;
       if (grand.glass) grand.glass.material.uniforms.uCrack.value = crack * 0.7;
       floods.forEach((f) => { f.material.uniforms.uOn.value = S.wet; f.visible = S.wet > 0; });

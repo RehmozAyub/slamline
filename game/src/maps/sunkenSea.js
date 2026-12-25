@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { addWorldDetail } from '../detail.js';
 import { rng, merge, instanced } from '../scenery.js';
 
-export const SEA = { fog: 0x1c8aa2, density: 0.0021, time: { value: 0 }, light: new THREE.Color(0.75, 1.5, 1.45) };
+export const SEA = { fog: 0x1a82a6, density: 0.0021, time: { value: 0 }, light: new THREE.Color(0.95, 1.2, 1.05) };
 export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const glow = (c, k = 2.5, extra = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), ...extra });
 // how much of a far thing is left in the water (for the additive shaders below)
@@ -62,14 +62,14 @@ export function seaLit(mat, { k = 1, algae = 0 } = {}) {
         {
           vec2 q = vDetailPos.xz + vDetailPos.y * vec2(0.42, 0.3);
           float a = texture2D(uNet, q * 0.034 + uSea * vec2(0.021, 0.013)).r, b = texture2D(uNet, q * 0.047 - uSea * vec2(0.016, 0.022)).r;
-          reflectedLight.directDiffuse += BRDF_Lambert(diffuseColor.rgb) * uNetCol * (min(a, b) * 9.0 + a * b * 3.0) * smoothstep(-0.25, 0.7, normalize(vDetailNrm).y);
+          reflectedLight.directDiffuse += BRDF_Lambert(diffuseColor.rgb) * uNetCol * (min(a, b) * 6.5 + a * b * 3.0) * smoothstep(-0.25, 0.7, normalize(vDetailNrm).y) * smoothstep(-85.0, 0.0, vDetailPos.y); // (little of it gets down into the abyss)
         }`);
   };
   mat.needsUpdate = true;
   return mat;
 }
 // stone and the like: vertex colours, grain, light and algae
-export const stone = (o = {}, algae = 0.75) => seaLit(addWorldDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, ...o }), { fine: [0.45, 0.45], macro: [0.03, 0.35], rough: 0.1, triplanar: true }), { algae });
+export const stone = (o = {}, algae = 0.5) => seaLit(addWorldDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, ...o }), { fine: [0.45, 0.45], macro: [0.03, 0.35], rough: 0.1, triplanar: true }), { algae });
 
 // Bend a lit material's shape as it is drawn. glsl works on \`transformed\` (local), with t the time and
 // ph a number of its own for each instance.
@@ -295,7 +295,7 @@ export function dome(parent, { x, y, z, R, tall = 0.6, roads, holes = [], ribs =
   for (const o of out) {
     const arch = new THREE.Group();
     arch.position.set(o.x, o.y, o.z); arch.rotation.y = o.ry;
-    arch.add(new THREE.Mesh(archGeo(o.r, 1.5, 3), mats.steel), new THREE.Mesh(archGeo(o.r - 1.2, 0.28, 3.3), mats.lit));
+    arch.add(new THREE.Mesh(archGeo(o.r, 1.5, 3), mats.steel), new THREE.Mesh(archGeo(o.r - 1, 0.26, 0.5), mats.lit));
     arch.children[0].castShadow = true;
     parent.add(arch);
   }
@@ -317,7 +317,7 @@ export function archGeo(r, w, d, foot = -3) {
 export function kelp(list, tall = true) {
   const rand = rng(9), pos = [], col = [], idx = [], c = new THREE.Color();
   for (let k = 0; k < (tall ? 3 : 5); k++) {
-    const ox = (rand() - 0.5) * 0.1, oz = (rand() - 0.5) * 0.1, a = rand() * 3.14, h = 0.7 + rand() * 0.3, n = 9;
+    const ox = (rand() - 0.5) * 0.1, oz = (rand() - 0.5) * 0.1, a = rand() * 3.14, h = 0.7 + rand() * 0.3, n = 8;
     for (let j = 0; j <= n; j++) {
       const f = j / n, w = (tall ? 0.022 : 0.05) * (1 - f * 0.7) * (j % 2 ? 1.7 : 0.7), tw = a + f * 2.4;
       for (const sd of [-1, 1]) {
@@ -339,7 +339,7 @@ export function kelp(list, tall = true) {
 
 // Points flying their own arcs over and over, worked out on the GPU. jets: { x, y, z, vx, vy, vz (m/s),
 // g (gravity: below 0 rises), life (s), size, from (the lap it starts), spread, near }: bubbles, leaks, torrents
-export function jets(list, per, { color = 0xe8ffff, k = 1 } = {}) {
+export function jets(list, per, { color = 0xe8ffff, k = 1, add = true } = {}) {
   const N = list.length * per, rand = rng(5), pos = new Float32Array(N * 3), vel = new Float32Array(N * 4), rnd = new Float32Array(N * 4), opt = new Float32Array(N * 3);
   list.forEach((j, q) => { for (let i = 0; i < per; i++) {
     const n = q * per + i, sp = j.spread ?? 0.15, v = Math.hypot(j.vx, j.vy, j.vz) || 1;
@@ -354,7 +354,7 @@ export function jets(list, per, { color = 0xe8ffff, k = 1 } = {}) {
   g.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 4));
   g.setAttribute('aOpt', new THREE.BufferAttribute(opt, 3));
   const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
     uniforms: { uSea: SEA.time, uPx: { value: 700 }, uLap: { value: 1 }, uCol: { value: new THREE.Color(color).multiplyScalar(k) } },
     vertexShader: /* glsl */ `
       attribute vec4 aVel, aRnd; attribute vec3 aOpt; uniform float uSea, uPx, uLap; varying float vA;
@@ -366,11 +366,11 @@ export function jets(list, per, { color = 0xe8ffff, k = 1 } = {}) {
         vec4 mv = viewMatrix * vec4(p, 1.0);
         gl_Position = uLap >= aOpt.x ? projectionMatrix * mv : vec4(0.0, 0.0, 2.0, 1.0);
         gl_PointSize = clamp(uPx * aRnd.w * (0.5 + 0.7 * aRnd.y) * mix(1.0, aOpt.y, f) / max(1.0, -mv.z), 1.0, 90.0);
-        vA = smoothstep(0.0, 0.05, f) * smoothstep(1.0, 0.75, f) * clearness(p) * smoothstep(1.5, 6.0, -mv.z);
+        vA = smoothstep(0.0, 0.05, f) * smoothstep(1.0, 0.75, f) * clearness(p) * smoothstep(3.0, 16.0, -mv.z);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uCol; varying float vA;
-      void main() { float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.55, d) * (0.35 + 0.65 * smoothstep(0.3, 0.85, d)); gl_FragColor = vec4(uCol * a * vA, 1.0); }`,
+      void main() { float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.55, d) * (0.35 + 0.65 * smoothstep(0.3, 0.85, d)); gl_FragColor = ${add ? 'vec4(uCol * a * vA, 1.0)' : 'vec4(uCol, a * vA * 0.42)'}; }`,
   });
   const pts = new THREE.Points(g, mat);
   pts.frustumCulled = false; pts.renderOrder = 5;
@@ -388,15 +388,30 @@ export function floodRibbon(track, a, b, hw, y = 0.07, section = [[-hw, y], [hw,
       uniform sampler2D uNet; uniform float uSea, uOn; uniform vec2 uEnds, uFlow; varying vec2 vM; varying vec3 vW;
       ${FOG}
       void main() {
-        float a = texture2D(uNet, vM * vec2(0.09, 0.05) + uSea * uFlow).r, b = texture2D(uNet, vM * vec2(0.13, 0.08) + uSea * uFlow * 1.4 + 0.3).r;
-        float foam = smoothstep(0.12, 0.75, a * 0.7 + b * 0.7);
+        vec2 q = vM + vec2(sin(vM.y * 0.31 + uSea) * 0.5, 0.0); // (long streaks, torn up by a second, slower layer)
+        float a = texture2D(uNet, q * vec2(0.1, 0.012) - uSea * uFlow).r, b = texture2D(uNet, q * vec2(0.17, 0.021) - uSea * uFlow * 1.5 + 0.3).r, c = texture2D(uNet, q * 0.045 - uSea * uFlow * 0.6).r;
+        float foam = smoothstep(0.25, 1.1, a * 0.75 + b * 0.75) * (0.55 + 0.45 * c) + smoothstep(0.55, 1.0, c) * 0.18;
         float edge = smoothstep(uEnds.x, uEnds.x + 18.0, vM.y) * smoothstep(uEnds.y, uEnds.y - 18.0, vM.y);
         vec3 v = normalize(cameraPosition - vW);
-        vec3 col = mix(vec3(0.05, 0.36, 0.44), vec3(0.45, 0.95, 0.98), pow(1.0 - abs(v.y), 3.0) * 0.55) + vec3(0.75, 0.95, 0.95) * foam * 0.75;
-        gl_FragColor = vec4(col, (0.42 + 0.5 * foam) * edge * uOn);
+        vec3 col = mix(vec3(0.05, 0.36, 0.44), vec3(0.45, 0.95, 0.98), pow(1.0 - abs(v.y), 3.0) * 0.55) + vec3(0.75, 0.95, 0.95) * foam * 0.5;
+        gl_FragColor = vec4(col, (0.4 + 0.45 * foam) * edge * uOn);
       }`,
   });
   const m = new THREE.Mesh(sweep(track, a, b, section, 3), mat);
   m.renderOrder = 2;
   return m;
+}
+
+// Small things stop being drawn a long way off, where the water has all but swallowed them. Works by
+// itself for every camera; called once the scatters have been split into chunks (scenery.js)
+export function hideFar(scene, ranges) {
+  const list = [];
+  scene.traverse((o) => { if (o.isInstancedMesh && ranges[o.name] && o.boundingSphere) list.push(o); });
+  for (const m of list) {
+    const c = m.boundingSphere.center, far = new THREE.LOD(), parent = m.parent;
+    far.position.copy(c);
+    m.position.sub(c);
+    far.addLevel(m, 0); far.addLevel(new THREE.Object3D(), ranges[m.name] + m.boundingSphere.radius);
+    parent.add(far); far.updateMatrixWorld(true);
+  }
 }

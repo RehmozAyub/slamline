@@ -10,7 +10,7 @@ import { rng, colored, merge, instanced, scatter } from '../scenery.js';
 import { addWorldDetail } from '../detail.js';
 import { windowTextures, radialTexture, textTexture } from '../textures.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
-import { SEA, smooth, glow, seaLit, stone, sway, surface, shafts, dome, kelp, jets, floodRibbon } from './sunkenSea.js';
+import { SEA, smooth, glow, seaLit, stone, sway, surface, shafts, dome, kelp, jets, floodRibbon, hideFar } from './sunkenSea.js';
 import { towers, townHouse, bayGeo, frontGeo, stainedTexture, BELL, colossusGeo, LANTERN, armGeo, krakenHead, EYES, linerGeo, galleonGeo, corals, columnGeo, box } from './sunkenCity.js';
 import { sunkenFlood } from './sunkenFlood.js';
 import { sunkenLife } from './sunkenLife.js';
@@ -39,8 +39,8 @@ export default {
     sunDir: new THREE.Vector3(0.3, 1, 0.22), sunColor: 0xc8fff2, sunSize: 0.0002, sunIntensity: 2, glow: 0.5,
     clouds: 0, horizonSharp: 0.8,
   },
-  sun: { color: 0xc4fff2, intensity: 2.2 },
-  hemi: { sky: 0x7ae8ec, ground: 0x2a6a72, intensity: 1.35 },
+  sun: { color: 0xe4fff0, intensity: 2.1 },
+  hemi: { sky: 0x8adfee, ground: 0x4a6a68, intensity: 1.2 },
   smoke: [0.75, 0.95, 0.95],
   underglow: true,
   headlights: true,
@@ -106,7 +106,7 @@ export default {
       if (d < W + 12) h += (FLOOR + rough - h) * smooth(W + rough * 0.4, W * 0.42, d);
       return h;
     };
-    const sandA = new THREE.Color(0xa89a70), sandB = new THREE.Color(0xcfc496), weed = new THREE.Color(0x4a7a52), rock = new THREE.Color(0x4c6468), deep = new THREE.Color(0x24405a);
+    const sandA = new THREE.Color(0x8f7648), sandB = new THREE.Color(0xc09c62), weed = new THREE.Color(0x3a6a44), rock = new THREE.Color(0x4c6468), deep = new THREE.Color(0x24405a);
     const colorAt = (c, x, y, z, ny) => {
       c.copy(sandA).lerp(sandB, fbm(x * 0.012, z * 0.012, 3));
       c.lerp(weed, smooth(0.52, 0.68, fbm(x * 0.017 + 40, z * 0.017, 3)) * 0.75);
@@ -116,7 +116,7 @@ export default {
     const bed = seaLit(addWorldDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { fine: [0.35, 0.4], macro: [0.014, 0.3], rough: 0.05, triplanar: true }));
     const patch = buildTerrain({ size: [350, 1500], res: [70, 240], center: [22, 6], heightAt: ground, colorAt, material: bed });
     const inPatch = (x, z) => terrainLocal(patch, x, z).inset > 13;
-    scene.add(patch, buildTerrain({ size: [3000, 2700], res: [230, 208], heightAt: (x, z) => ground(x, z) - (inPatch(x, z) ? 14 : 0), colorAt, material: bed }));
+    scene.add(patch, buildTerrain({ size: [3000, 2700], res: [200, 180], heightAt: (x, z) => ground(x, z) - (inPatch(x, z) ? 14 : 0), colorAt, material: bed }));
 
     // --- light: the surface, shafts, the glow in the abyss ------------------------------------------
     scene.add(surface(TOP, sunDir));
@@ -226,7 +226,7 @@ export default {
       if (index.nearest(x, z, 3).dist > hw + 22 && !houses.some((h) => h.list.some((q) => Math.hypot(q.x - x, q.z - z) < 14))) house(x, z, 1.2, Math.round(rand() * 4) * 1.5708 + 0.3, 0.8 + rand() * 0.5);
     }
     for (const h of houses) if (h.list.length) scene.add(instanced(h.geo, mats.clean, h.list, { receive: true }));
-    scene.add(instanced(new THREE.PlaneGeometry(1, 1), glow(0xffffff, 1.7), windows, { cast: false }));
+    scene.add(Object.assign(instanced(new THREE.PlaneGeometry(1, 1), glow(0xffffff, 1.7), windows, { cast: false }), { name: 'street' }));
     const falls = town.arches.length ? [[560, 20], [668, -70]] : [];
     const street = { a: 2392, b: 2476 }; // the low bend stands under water
     const puddle = floodRibbon(track, street.a, street.b, hw + 0.3, 0.05);
@@ -353,12 +353,12 @@ export default {
       heads.push({ x: l.x, y: l.y + 6.4, z: l.z });
       pools.push({ x: l.x - Math.cos(l.ry) * -l.side * 4, y: l.y + 0.26, z: l.z + Math.sin(l.ry) * -l.side * 4, color: 0xffa850 });
     }
-    scene.add(instanced(merge([colored(new THREE.CylinderGeometry(0.1, 0.2, 5.6, 8).translate(0, 2.8, 0), 0x24383a), colored(new THREE.CylinderGeometry(0.5, 0.62, 0.8, 8).translate(0, 0.4, 0), 0x24383a), colored(new THREE.ConeGeometry(0.62, 0.5, 8).translate(0, 7.1, 0), 0x24383a), colored(new THREE.CylinderGeometry(0.4, 0.2, 0.3, 8).translate(0, 5.7, 0), 0x24383a)]), mats.clean, lamps));
-    scene.add(instanced(new THREE.SphereGeometry(0.46, 10, 8), mats.warm, heads, { cast: false }));
-    scene.add(instanced(merge([colored(new THREE.CylinderGeometry(0.16, 0.26, 6.4, 7).translate(0, 3.2, 0), 0x4a6a6c), box(2.4, 0.2, 0.2, 1.1, 6.4, 0, 0x4a6a6c)]), mats.clean, buoys));
-    scene.add(instanced(new THREE.SphereGeometry(0.62, 12, 9).translate(2.2, 5.7, 0), glow(0x6affe6, 2.6), buoys, { cast: false }));
+    scene.add(Object.assign(instanced(merge([colored(new THREE.CylinderGeometry(0.1, 0.2, 5.6, 8).translate(0, 2.8, 0), 0x24383a), colored(new THREE.CylinderGeometry(0.5, 0.62, 0.8, 8).translate(0, 0.4, 0), 0x24383a), colored(new THREE.ConeGeometry(0.62, 0.5, 8).translate(0, 7.1, 0), 0x24383a), colored(new THREE.CylinderGeometry(0.4, 0.2, 0.3, 8).translate(0, 5.7, 0), 0x24383a)]), mats.clean, lamps), { name: 'street' }));
+    scene.add(Object.assign(instanced(new THREE.SphereGeometry(0.46, 10, 8), mats.warm, heads, { cast: false }), { name: 'street' }));
+    scene.add(Object.assign(instanced(merge([colored(new THREE.CylinderGeometry(0.16, 0.26, 6.4, 7).translate(0, 3.2, 0), 0x4a6a6c), box(2.4, 0.2, 0.2, 1.1, 6.4, 0, 0x4a6a6c)]), mats.clean, buoys), { name: 'street' }));
+    scene.add(Object.assign(instanced(new THREE.SphereGeometry(0.62, 12, 9).translate(2.2, 5.7, 0), glow(0x6affe6, 2.6), buoys, { cast: false }), { name: 'street' }));
     const light = instanced(new THREE.PlaneGeometry(17, 17).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,255,255,0.36)', 'rgba(255,255,255,0)'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), pools, { cast: false });
-    light.renderOrder = 1;
+    light.renderOrder = 1; light.name = 'street';
     scene.add(light);
 
     // --- what grows here: kelp below the tube and round the first bend, corals and rocks everywhere -------------------------------
@@ -367,14 +367,14 @@ export default {
     const nave = (x, z) => { const q = track.project(x, z); return within(NAVE.a - 16, NAVE.a + 124, q.s) && Math.abs(q.lateral) < 34; };
     const forest = [...scatter(Math.round(520 * density), rand, [-690, -120, -560, -250], (x, z) => (fbm(x * 0.02, z * 0.02, 2) > 0.4 && free(x, z, 7) && !underTube(x, z) ? { x, y: ground(x, z) - 0.6, z, ry: rand() * 6, s: 15 + rand() * 17 } : null)),
       ...scatter(Math.round(330 * density), rand, [-900, 900, -700, 700], (x, z) => (fbm(x * 0.013 + 5, z * 0.013, 2) > 0.52 && free(x, z, 8) && !underTube(x, z) && !nave(x, z) ? { x, y: ground(x, z) - 0.6, z, ry: rand() * 6, s: 10 + rand() * 16 } : null))];
-    scene.add(kelp(forest));
+    forest.length && scene.add(Object.assign(kelp(forest), { name: 'kelp' }));
     const grass = [];
     for (let s = 200; s < track.length - 170; s += 3.4 / Math.max(0.3, density)) for (const side of [-1, 1]) {
       if (rand() < 0.45 || inTube(s, 4)) continue;
       track.pointAt(s, side * (hw + 3.5 + rand() * 16), P);
       if (free(P.x, P.z, 3) && !nave(P.x, P.z)) grass.push({ x: P.x, y: ground(P.x, P.z) - 0.15, z: P.z, ry: rand() * 6, s: 1.4 + rand() * 2.2 });
     }
-    scene.add(kelp(grass, false));
+    scene.add(Object.assign(kelp(grass, false), { name: 'small' }));
     const reef = corals(), beds = reef.map(() => []);
     const plant = (x, z, k = 1) => {
       const c = Math.floor(rand() * reef.length), R = reef[c], s = (R.s[0] + rand() * (R.s[1] - R.s[0])) * k;
@@ -389,9 +389,9 @@ export default {
     const living = stone({ roughness: 0.75 }, 0), before = living.onBeforeCompile; // (corals shine a little of their own)
     living.onBeforeCompile = (sh, r) => { before(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.34; // (uGrain)'); };
     living.customProgramCacheKey = () => 'sunken-coral';
-    reef.forEach((r, k) => { if (beds[k].length) scene.add(instanced(r.geo, living, beds[k])); });
+    reef.forEach((r, k) => { if (beds[k].length) scene.add(Object.assign(instanced(r.geo, living, beds[k], { cast: false }), { name: 'small' })); });
     const boulders = scatter(Math.round(420 * density), rand, [-900, 900, -720, 720], (x, z) => { const s = 1.5 + rand() * rand() * 9; return free(x, z, 5 + s * 1.3) && !nave(x, z) && !underTube(x, z) ? { x, y: ground(x, z) + s * 0.1, z, rx: rand() * 6, ry: rand() * 6, rz: rand() * 6, sx: s * 1.3, sy: s * 0.8, sz: s } : null; });
-    scene.add(instanced(colored(new THREE.IcosahedronGeometry(1, 1), 0x5d7472, 0x86968a), stone({ flatShading: true }), boulders));
+    scene.add(Object.assign(instanced(colored(new THREE.IcosahedronGeometry(1, 1), 0x5d7472, 0x86968a), stone({ flatShading: true }), boulders, { cast: false }), { name: 'small' }));
 
     // --- bubbles from vents along the road and out of the abyss, water falling in through the old dome -----------------------------------
     const bubbles = [];
@@ -401,7 +401,7 @@ export default {
     }
     for (const z of [-430, -352, -318, -290, -200, -90, 40, 160, 270, 322, 356, 440]) bubbles.push({ x: abyssX(z) + (rand() - 0.5) * 20, y: FLOOR + 6, z, vx: 0.4, vy: 11, vz: 0.3, g: -0.5, life: 12, size: 0.62, wide: 8, wobble: 1.4, grow: 2.4 });
     const spray = [jets(bubbles, Math.round(20 + 14 * density), { color: 0x9afff2, k: 0.9 })];
-    if (falls.length) spray.push(jets(falls.map(([x, z]) => ({ x, y: 66, z, vx: 0, vy: -2, vz: 0, g: 9, life: 3.6, size: 1.5, wide: 9, spread: 0.6, grow: 2.2 })), Math.round(170 * density) + 60, { k: 0.55 }));
+    if (falls.length) spray.push(jets(falls.map(([x, z]) => ({ x, y: 66, z, vx: 0, vy: -2, vz: 0, g: 9, life: 3.6, size: 1.5, wide: 9, spread: 0.6, grow: 2.2 })), Math.round(170 * density) + 60, { add: false }));
     scene.add(...spray);
 
     // --- the glass tubes and what the flood does to them; everything that swims, crawls and patrols -----------------------------------------
@@ -416,6 +416,7 @@ export default {
     }
     mesh(new THREE.CircleGeometry(300, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3a6a62 }), 0, -12, 0, 0, envScene, false);
 
+    let split = false; // (the scatters are split up after this)
     return {
       landmark: { s: [NAVE.a + 55], range: 75 }, // up the nave
       zones: [{ a: street.a, b: street.b, grip: 0.88, drag: 0.02, spray: [0.7, 0.95, 0.95] }, ...flood.zones],
@@ -424,6 +425,7 @@ export default {
       deed: (v, time) => (flood.exit && v.onSC && v.sc === flood.exit ? 'breakout' : life.deed(v, time)),
       update(dt, time, camera, focus) {
         SEA.time.value = time;
+        if (!split) { split = true; hideFar(scene, { small: 330, kelp: 460, street: 430 }); }
         for (const p of spray) p.material.uniforms.uPx.value = innerHeight * 0.9;
         flood.update(dt, time, focus);
         life.update(dt, time, focus);
