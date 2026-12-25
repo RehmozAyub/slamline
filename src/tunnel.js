@@ -326,7 +326,7 @@ export function buildTunnels(track, tunnels, overrides = {}) {
     if (st.own) continue; // the map builds this one itself (it only wants the shade, and no shortcut near it)
     if (st.shell === false) continue;
     if (!made[t.style]) {
-      const tx = st.inner === 'wormhole' ? null : (st.textures || innerTextures[st.inner])(st);
+      const tx = st.inner === 'wormhole' ? null : (st.textures || (typeof st.inner === 'function' ? st.inner : innerTextures[st.inner]))(st); // (a map may bring its own)
       const inner = st.inner === 'wormhole' ? wormholeMaterial() : new THREE.MeshStandardMaterial({ map: tx.map, emissiveMap: tx.emissive, emissive: new THREE.Color(st.glow ?? 0xffffff), emissiveIntensity: st.glowI ?? 1, roughness: st.inner === 'tiles' ? 0.35 : 0.85, side: THREE.DoubleSide });
       const outer = st.hull === 'slab'
         ? addWorldDetail(new THREE.MeshStandardMaterial({ color: st.slab, roughness: 0.9, side: THREE.DoubleSide }), { fine: [0.6, 0.4], macro: [0.03, 0.3], rough: 0.1, triplanar: true })
