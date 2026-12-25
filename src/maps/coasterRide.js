@@ -53,7 +53,7 @@ export class CoasterRide {
   //         car: [colour, trim], cars (a train's), bulbs: [hues], gap (m between bulbs) }
   // free(x, z, r): no road within r metres there; ground(x, z): the height of the ground
   constructor({ scene, path, look, paint, bulbs, free, ground, trains = 8, most = trains }) {
-    Object.assign(this, { path, look, scene, n: trains, most });
+    Object.assign(this, { path, look, scene, n: trains, usual: trains, most });
     const mat = (c, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.38, metalness: 0.35, emissive: c, emissiveIntensity: 0.22, ...extra });
     const add = (geo, m, cast = true) => { const o = new THREE.Mesh(geo, m); o.castShadow = cast; scene.add(o); return o; };
     const railMat = mat(look.rail), spineMat = mat(look.spine), n = Math.ceil(path.length / 220), L = path.length;
@@ -131,7 +131,7 @@ export class CoasterRide {
     this.far = mover(merge([box(1.8, 1.0, 3.4, 0, 0.85, 0, look.car[0]), box(1.84, 0.16, 3.4, 0, 1.3, 0, look.car[1]), ...[0.75, -0.8].flatMap((z, i) => [box(1.3, 0.7, 0.3, 0, 1.6, z, i ? 0xffd23f : 0x35c2ff), box(1.1, 0.4, 0.3, 0, 2.1, z, 0xd8a078)])]), paint);
     this.far.castShadow = false;
     this.all = [this.lead, this.cars, this.calm, this.wild, this.lamps, this.far];
-    this.pos = Array.from({ length: most }, () => ({ u: 0, on: false, x: 0, y: 0, z: 0, v: 0 })); // where each train's front is
+    this.pos = Array.from({ length: most }, () => ({ u: 0, on: false, x: 0, y: 0, z: 0, tail: { x: 0, y: 0, z: 0 }, off: 0, busy: false })); // each train's front and its last car
     this.P = P; this.m = m;
   }
 
@@ -140,23 +140,46 @@ export class CoasterRide {
     return m.set(-p.bx, p.ux, p.tx, p.x, -p.by, p.uy, p.ty, p.y, -p.bz, p.uz, p.tz, p.z, 0, 0, 0, 1);
   }
 
-  // n trains, evenly spread; new ones are only let in where nobody sees them come from: the station
-  setTrains(n, now = false) { this.n = n; if (now) this.pos.forEach((t, k) => { t.on = k < n; }); }
+  // the first `usual` trains run evenly spread; more of them take the places in between, and are only let in
+  // where nobody sees them come from: the station, or far off. now: put everything back at once
+  setTrains(n, now = false) { this.n = n; if (now) this.pos.forEach((t, k) => { t.on = k < n; t.off = 0; }); }
+  // how many seconds train k runs behind the first
+  behind(k) { const { usual: a, path } = this; return ((k < a ? k : k - a + 0.5) * path.period) / a; }
+
+  // hold single trains back or hurry them, so that one is at each place when the race is.
+  // meets: [{ t (the place, in seconds along the line), eta (seconds until the race is there) }], soonest first
+  steer(dt, clock, rate, meets) {
+    const T = this.path.period, wrap = (x) => ((((x + T / 2) % T) + T) % T) - T / 2;
+    for (const t of this.pos) t.busy = false;
+    for (const m of meets) {
+      let best = null, by = 1e9;
+      for (let k = 0; k < this.n; k++) {
+        const t = this.pos[k];
+        if (!t.on || t.busy) continue;
+        const d = wrap(m.t - (clock + m.eta * rate - this.behind(k) + t.off));
+        if (Math.abs(d) < Math.abs(by)) { by = d; best = t; }
+      }
+      if (!best) continue;
+      best.busy = true;
+      best.off += Math.max(-0.7, Math.min(0.9, by / Math.max(0.8, m.eta - 0.5))) * dt;
+    }
+    for (const t of this.pos) if (!t.busy) t.off -= Math.max(-0.12, Math.min(0.12, t.off)) * dt;
+  }
 
   // eye: where the camera is
   update(clock, eye) {
-    const { path, look, P, m } = this, pitch = 3.75, gap = path.period / this.n;
+    const { path, look, P, m } = this, pitch = 3.75;
     const put = (o) => o.setMatrixAt(o.count++, m);
     for (const o of this.all) o.count = 0;
     for (let k = 0; k < this.most; k++) {
-      const T = this.pos[k], u = k < this.n ? path.uAt(clock - k * gap) : T.u;
-      if (k < this.n && !T.on && u > path.u.station + 24 && u < path.u.depart) T.on = true;
+      const T = this.pos[k], u = k < this.n ? path.uAt(clock - this.behind(k) + T.off) : T.u;
+      if (k < this.n && !T.on) { path.pose(u, P); T.on = (u > path.u.station + 24 && u < path.u.depart) || (P.x - eye.x) ** 2 + (P.z - eye.z) ** 2 > 380 * 380; }
       if (k >= this.n) T.on = false;
       T.u = u;
       if (!T.on) continue;
       for (let j = 0; j < look.cars; j++) {
         this.matrix(u - j * pitch, m, P);
-        if (!j) { T.x = P.x; T.y = P.y; T.z = P.z; T.v = P.v; }
+        if (!j || j === look.cars - 1) { const e = j ? T.tail : T; e.x = P.x; e.y = P.y; e.z = P.z; }
         put(this.lamps);
         if ((P.x - eye.x) ** 2 + (P.z - eye.z) ** 2 > 230 * 230) { put(this.far); continue; }
         put(j ? this.cars : this.lead); put(P.ty < -0.2 || P.uy < 0.5 || P.v > 41 ? this.wild : this.calm);
@@ -167,8 +190,8 @@ export class CoasterRide {
 
   // is a train (any part of it) on the stretch [a, b] of the line?
   on(a, b) { const len = this.look.cars * 3.75; return this.pos.some((t) => t.on && t.u > a && t.u - len < b); }
-  // the nearest train to (x, y, z) within r metres, or null
-  near(x, y, z, r) { return this.pos.find((t) => t.on && (t.x - x) ** 2 + (t.y - y) ** 2 + (t.z - z) ** 2 < r * r) || null; }
+  // is either end of a train within r metres of (x, y, z)?
+  near(x, y, z, r) { const by = (e) => (e.x - x) ** 2 + (e.y - y) ** 2 + (e.z - z) ** 2 < r * r; return this.pos.some((t) => t.on && (by(t) || by(t.tail))); }
 }
 
 // the log flume: a trough of running water on the same kind of line, on wooden legs, boats floating down it

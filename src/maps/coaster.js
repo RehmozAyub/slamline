@@ -20,9 +20,9 @@ const SPOOK_TOP = 14;
 TUNNEL_STYLES.spook = { profile: 'box', width: 3.4, height: 10.5, hull: 'slab', top: SPOOK_TOP, inner: spookTexture, glow: 0xffffff, glowI: 1.6, gutter: 'lava', lamps: null, slab: 0x3a3052, shade: 0.75 };
 
 const CLOWN = 216; // where the clown stands over the road
-const TRAINS = { usual: 8, last: 14 };
+const TRAINS = { usual: 8, last: 16 };
 // where the road meets the coaster: [road s, the coaster's tag or metres along]: trains are timed to be there with the race
-const MEETS = [[489, 'over'], [852, 'loop'], [1153, 1742], [2118, 2388], [2272, 2549], [2872, 'splash']];
+const MEETS = [[489, 'over'], [812, 'loop'], [1153, 1742], [2118, 2388], [2272, 2549], [2872, 'splash']];
 const FLOOD = [2566, 2722], SPLASH = [2752, 2806]; // the burst flume's water, the wet patch under its splash
 const DUSK = { top: 0x0e1c74, horizon: 0xffa06a, bottom: 0x3a2c4a, fog: 0x7a5c96, hemi: 0xb0a8ff, sun: 0xffa878, stars: 0.35 };
 const NIGHT = { top: 0x050824, horizon: 0x4a2a7a, bottom: 0x14102a, fog: 0x33245a, hemi: 0x6a6cff, sun: 0xb48cff, stars: 1 };
@@ -258,7 +258,8 @@ export default {
 
     // --- what changes: the clock of the coasters, night falling, the last ride --------------------------------------------
     const meets = MEETS.map(([s, u]) => ({ s, t: main.timeAt(main.u[u] ?? u) }));
-    const S = { clock: 0, slow: 0, rate: 1, wild: 0, dark: 0, final: false, lap: 1, floodT: -1, showT: -1, was: 0, water: 0, blaze: 0, fresh: true };
+    const next = meets.map(() => ({ t: 0, eta: 0 })), due = [];
+    const S = { clock: 0, slow: 0, wild: 0, dark: 0, final: false, lap: 1, floodT: -1, showT: -1, was: 0, water: 0, blaze: 0, fresh: true };
     const near = {}, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), cA = new THREE.Color(), cB = new THREE.Color();
     const blend = (to, a, b, k) => to.copy(cA.set(a)).lerp(cB.set(b), k);
     let world = null, lastS = 0, speed = 60;
@@ -304,7 +305,7 @@ export default {
       onLap({ lap, laps, final, reset, world: w }) {
         world = w;
         if (reset) {
-          Object.assign(S, { clock: meets[0].t - 11, slow: 0, rate: 1, wild: 0, dark: 0, final: false, floodT: -1, showT: -1, water: 0, fresh: true });
+          Object.assign(S, { clock: meets[0].t - 11, slow: 0, wild: 0, dark: 0, final: false, floodT: -1, showT: -1, water: 0, fresh: true });
           star.setTrains(TRAINS.usual, true); flood.on = wet.on = false;
           small.visible = grand.visible = false;
           nightfall(0);
@@ -329,16 +330,22 @@ export default {
         if (Math.abs((S.want || 0) - S.dark) > 0.002 && dt > 0) { S.dark += Math.max(-1, Math.min(1, (S.want || 0) - S.dark)) * Math.min(1, dt * 0.22); nightfall(S.dark); }
         U.uWild.value = S.wild;
 
-        // the coaster's clock: run a little fast or slow so that a train is at the next meeting place with the race
-        const every = main.period / star.n;
-        let want = S.final ? 1.45 : 1, ahead = 1e9, meet = null;
-        for (const m of meets) { const d = track.deltaS(s, m.s); if (d > 20 && d < ahead) { ahead = d; meet = m; } }
-        if (meet && speed > 25) {
-          const eta = ahead / Math.max(45, speed);
-          if (eta < 13) { const base = ((((meet.t - S.clock) % every) + every) % every); let best = 9; for (const e of [base, base + every, base + 2 * every]) { const r = e / Math.max(0.6, eta - 0.35); if (Math.abs(Math.log(r / want)) < Math.abs(Math.log(best / want))) best = r; } want = Math.max(want * 0.72, Math.min(want * 1.5, best)); }
+        // the coaster: single trains are held back or hurried a little, so that one is there where the race
+        // meets the line (a car takes some 2.5 s longer round the loop than the road below it)
+        const rate = 1 + 0.45 * S.wild, late = s < 792 ? 2.5 : s < 910 ? (910 - s) / 47 : 0;
+        due.length = 0;
+        if (dt > 0) {
+          for (let k = 0; k < meets.length; k++) {
+            const m = meets[k], d = track.deltaS(s, m.s);
+            if (d < 0 || d > 1500) continue;
+            const v = speed + (62 - speed) * Math.min(1, d / 500), n = next[k];
+            n.t = m.t; n.eta = d / Math.max(30, v) + (m.s > 910 && s < 910 ? late : 0);
+            due.push(n);
+          }
+          due.sort((p, q) => p.eta - q.eta);
+          star.steer(dt, S.clock, rate, due);
         }
-        S.rate += (want - S.rate) * Math.min(1, dt * 2.2);
-        S.clock += dt * S.rate; S.slow += dt * (1 + S.wild * 0.5);
+        S.clock += dt * rate; S.slow += dt * (1 + S.wild * 0.5);
         star.update(S.clock, camera.position); nugget.update(S.slow, camera.position); flume.update(S.slow);
         for (const r of rides) r.update(dt, time, S.wild, F);
         clown.update(dt, time, S.wild, F);
