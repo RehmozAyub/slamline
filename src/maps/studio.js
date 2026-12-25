@@ -520,7 +520,7 @@ export default {
     for (let s = L - 230; s < L - 14; s += 1.9) for (const side of [-1, 1]) if (rand() < 0.5 * density) { const p = at(s, side * (hw + 3.6 + rand() * 1.4)); if (clear(p.x, p.z, 2.4)) crowd(people, p.x, -0.25, p.z, face(p, side)); }
     for (let s = 60; s < L; s += 58) for (const side of [-1, 1]) {
       const p = at(s + (side > 0 ? 24 : 0), side * (hw + 5));
-      if ((moon && s > moon.a - 30 && s < moon.b + 10) || (s > 600 && s < 930) || (jump && jump.near(s, 45)) || (s > jungle.a && s < jungle.b) || (bank && side > 0 && s > 2850 && s < 3240) || gap(s + (side > 0 ? 24 : 0), side, 8) || !clear(p.x, p.z, 4)) continue;
+      if ((moon && s > moon.a - 30 && s < moon.b + 10) || (side > 0 && s > 3400 && s < 3630) || (s > 600 && s < 930) || (jump && jump.near(s, 45)) || (s > jungle.a && s < jungle.b) || (bank && side > 0 && s > 2850 && s < 3240) || gap(s + (side > 0 ? 24 : 0), side, 8) || !clear(p.x, p.z, 4)) continue;
       if (solid.some(([a, b, r]) => Math.hypot(a - p.x, b - p.z) < r * 0.7)) continue;
       lampTower(p.x, p.z, face(p, side), 10);
       lampPools.push({ x: at(s + (side > 0 ? 24 : 0), side * 4).x, y: p.y + 0.05, z: at(s + (side > 0 ? 24 : 0), side * 4).z, ry: p.heading });
