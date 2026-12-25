@@ -170,12 +170,13 @@ export function toyroomLife(env) {
   // --- the audience by the start and under the window, hopping -------------------------------------------------
   const crowd = [];
   {
-    const dolls = [[], [], []], ducks = [[], [], []];
-    const seat = (s, lat) => { track.pointAt(s, lat, P); if (!env.place(P.x, P.z, 2.2)) return; const k = Math.floor(rand() * 3), ry = P.heading + (lat > 0 ? Math.PI / 2 : -Math.PI / 2) + (rand() - 0.5) * 0.7; (rand() < 0.24 ? ducks : dolls)[k].push({ x: P.x, y: 0.3, z: P.z, ry, s: 0.95 + rand() * 0.6, color: rand() < 0.5 ? HUES[Math.floor(rand() * 6)] : [COL.pink, COL.sky, COL.cream][Math.floor(rand() * 3)] }); };
-    for (let s = -110; s < 170; s += 3.6 / Math.max(0.5, density)) for (const sd of [-1, 1]) for (const row of [6.5, 11, 15.5]) if (rand() < 0.62) seat(track.wrapS(s + rand() * 2), sd * (hw + row + rand() * 2));
+    const groups = new Map(); // (by place, so that only those in view are drawn)
+    const seat = (s, lat) => { track.pointAt(s, lat, P); if (!env.place(P.x, P.z, 2.2)) return; const k = Math.floor(rand() * 3), ry = P.heading + (lat > 0 ? Math.PI / 2 : -Math.PI / 2) + (rand() - 0.5) * 0.7; const duck = rand() < 0.24, key = `${Math.floor(track.deltaS(0, s) / 95)},${lat > 0},${duck}`; if (!groups.has(key)) groups.set(key, { duck, k, list: [] }); groups.get(key).list.push({ x: P.x, y: 0.3, z: P.z, ry, s: 0.95 + rand() * 0.6, color: rand() < 0.5 ? HUES[Math.floor(rand() * 6)] : [COL.pink, COL.sky, COL.cream][Math.floor(rand() * 3)] }); };
+    for (let s = -110; s < 170; s += 3.6 / Math.max(0.5, density)) for (const sd of [-1, 1]) for (const row of [6.5, 11, 15.5]) if (rand() < 0.46) seat(track.wrapS(s + rand() * 2), sd * (hw + row + rand() * 2));
     for (let s = 780; s < 900; s += 5 / Math.max(0.5, density)) seat(s, -(hw + 7 + rand() * 7));
     for (let s = 2560; s < 2660; s += 5 / Math.max(0.5, density)) seat(s, hw + 7 + rand() * 6);
-    for (let k = 0; k < 3; k++) for (const [list, geo] of [[dolls[k], T.pegDoll()], [ducks[k], T.duck()]]) if (list.length) { if (list === ducks[k]) list.forEach((d) => delete d.color); const m = instanced(geo, plastic, list, { receive: false }); m.userData.chunkable = false; m.frustumCulled = false; scene.add(m); crowd.push({ m, k }); }
+    const geos = [T.pegDoll(), T.duck()];
+    for (const { duck, k, list } of groups.values()) { if (duck) list.forEach((d) => delete d.color); const m = instanced(geos[+duck], plastic, list, { receive: false }); m.userData.chunkable = false; m.computeBoundingSphere(); m.boundingSphere.radius += 6; scene.add(m); crowd.push({ m, k }); }
   }
 
   // --- the wall of blocks across the way round the cat ------------------------------------------------------------
@@ -216,18 +217,23 @@ export function toyroomLife(env) {
     paw.rotation.set(0.5 * (1 - flatK), Math.atan2(pawAt.x - SH.x, pawAt.z - SH.z), 0, 'YXZ');
   }
   // the swat: a shadow with a pulsing ring on the road, then the paw (an obstacle while it is down)
-  const HUNT = { a: 1868, b: 1996, warn: 1.55, slam: 0.15, down: 1.5, lift: 0.55 }, strike = { on: false, t: 0, s: 0, lat: 0, x: 0, y: 0, z: 0, rest: 0, aimed: -99 };
+  const HUNT = { a: 1868, b: 1996, warn: 1.55, slam: 0.15, down: 1.5, lift: 0.55 }, HOVER = 25, strike = { on: false, t: 0, s: 0, lat: 0, x: 0, y: 0, z: 0, rest: 0, off: 20 };
   const obstacles = [], pawRock = { kind: 'rock', label: "CAT'S PAW", s: 0, lat: 0, x: 0, y: 0, z: 0, r: 4.7, active: false };
   const warnMat = new THREE.MeshBasicMaterial({ map: radialTexture('rgba(0,0,0,0.95)', 'rgba(0,0,0,0)', 128), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), warn = mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), warnMat, 0, 0, 0, 0, scene, false);
   const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3a1e).multiplyScalar(2.6), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }), ring = mesh(new THREE.RingGeometry(0.84, 1, 40).rotateX(-Math.PI / 2), ringMat, 0, 0, 0, 0, scene, false);
-  warn.renderOrder = 3; ring.renderOrder = 4; warn.visible = ring.visible = false;
+  const curtain = mesh(new THREE.CylinderGeometry(1, 1, 1, 40, 1, true).translate(0, 0.5, 0), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uK: { value: 0 } }, vertexShader: 'varying float vH; void main() { vH = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform float uK; varying float vH; void main() { gl_FragColor = vec4(vec3(2.6, 0.5, 0.16) * uK * pow(1.0 - vH, 1.6), 1.0); }' }), 0, 0, 0, 0, scene, false); // (stands up from the ring: seen from far off)
+  warn.renderOrder = 3; ring.renderOrder = 4; curtain.renderOrder = 5;
+  // (never hidden, only parked very small under the floor: the first one drawn in a race would cost a stutter)
+  const park = (...list) => { for (const m of list) { m.position.set(CAT.x, -5, CAT.z); m.scale.setScalar(0.001); } };
+  for (const m of [warn, ring, curtain]) m.frustumCulled = false;
+  park(warn, ring, curtain);
   const DUST = 12, dust = mover(ball(1, 1, 1, 1, 8, 6), flat(0xd8ccc0, { roughness: 1, transparent: true, opacity: 0.6, depthWrite: false }), DUST);
   function startStrike(s, lat) {
     track.pointAt(s, lat, P); Object.assign(strike, { on: true, t: 0, s: track.wrapS(s), lat, x: P.x, y: P.y, z: P.z });
     Object.assign(pawRock, { s: strike.s, lat, x: P.x, y: P.y, z: P.z, active: false }); obstacles.push(pawRock);
   }
-  function endStrike() { strike.on = false; strike.rest = 0.5 + rand() * 0.7; pawRock.active = false; obstacles.length = 0; warn.visible = ring.visible = false; dust.visible = false; }
-  dust.visible = false;
+  function endStrike() { strike.on = false; strike.rest = 0.5 + rand() * 0.7; strike.off = rand() * 70; pawRock.active = false; obstacles.length = 0; park(warn, ring, curtain, dust); }
+  for (let k = 0; k < DUST; k++) put(dust, k, 0, 0, 0); park(dust);
 
   // dust in the sunlight, in a box that goes along with the camera (all on the GPU)
   const MOTES = Math.round(700 * density), mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: MOTES * 3 }, () => rand()), 3));
@@ -254,7 +260,7 @@ export function toyroomLife(env) {
     scene.fog.color.copy(base.fog).lerp(N.fog, k); U.uTop.value.copy(base.top).lerp(N.top, k); U.uHorizon.value.copy(base.hor).lerp(N.hor, k); U.uSunColor.value.copy(base.glow).lerp(N.glow, k); U.uCloudColor.value.copy(base.cloud).lerp(N.cloud, k);
     U.uStars.value = k; U.uSunSize.value = 0.0016 + k * 0.0016; beamMat.uniforms.uC.value.copy(base.beam).lerp(N.beam, k); moteMat.uniforms.uC.value.copy(base.beam).lerp(N.beam, k).multiplyScalar(1 - 0.5 * k);
     for (const g of glows) { const v = g.day + (g.night - g.day) * k; if (g.color) { g.mat.color.copy(g.color).multiplyScalar(v); if (g.mat === env.phosphor) g.mat.opacity = k; } else g.mat.emissiveIntensity = v; }
-    env.phosphor.visible = k > 0.02;
+    
     eyeMat.map = eyeTex[k > 0.5 ? 1 : 0];
     for (const s of spots) s.intensity = 170 * k;
   }
@@ -284,6 +290,9 @@ export function toyroomLife(env) {
     update(dt, time, camera, focus) {
       if (offAt >= 0 && offAt < 9) { offAt += dt; const t = offAt; night = t < 0.08 ? t / 0.08 : t < 0.34 ? 1 : t < 0.42 ? 0.3 : 1; } // click ... click
       setNight(night);
+      // under the bed it is dark, even at noon
+      const B2 = camera.position, in1 = smooth((B2.x - bed.x0) / 30) * smooth((bed.x1 - B2.x) / 40) * smooth((B2.z - bed.z0 + 6) / 40) * smooth((bed.z1 - B2.z + 6) / 40) * (B2.y < bed.y ? 1 : 0);
+      if (in1 > 0) { world && (world.hemi.intensity *= 1 - 0.4 * in1); scene.environmentIntensity *= 1 - 0.5 * in1; }
       if (world && night) { world.sun.intensity *= 1 - 0.66 * night; world.hemi.intensity *= 1 - 0.55 * night; scene.environmentIntensity *= 1 - 0.8 * night; }
       const F = focus || track.pointAt(0, 0, P); track.project(F.x, F.z, near.idx ?? -1, near);
       const s = near.s, ds = track.deltaS(lastS, s); if (dt > 0 && Math.abs(ds) < 40) speed += (clamp(ds / dt, 0, 120) - speed) * Math.min(1, dt * 4); lastS = s;
@@ -339,21 +348,22 @@ export function toyroomLife(env) {
 
       // the hunt: at whoever comes round the bend; otherwise at the rest of the field, now and then
       if (strike.rest > 0) strike.rest -= dt;
-      if (hunting && !strike.on && strike.rest <= 0 && time > strike.aimed + 0.2) {
+      if (hunting && !strike.on && strike.rest <= 0) {
         const toA = track.deltaS(s, HUNT.a), lead = HUNT.warn + HUNT.slam + 0.42, lat = rand() < 0.55 ? -5.5 : 5.3;
-        if (toA > -140 && toA < 460) { const at = s + Math.max(speed, 30) * lead; if (track.deltaS(HUNT.a, at) >= 0 && track.deltaS(at, HUNT.b) >= 0) startStrike(at, lat); }
+        if (toA > -140 && toA < 460) { const at = s + Math.max(speed, 30) * lead; if (track.deltaS(HUNT.a, at) >= strike.off && track.deltaS(at, HUNT.b) >= 0) startStrike(at, lat); }
         else if (rand() < dt * 0.5) startStrike(HUNT.a + 12 + rand() * (HUNT.b - HUNT.a - 24), lat);
       }
       let flatK = 1;
       if (strike.on) {
         const { warn: A, slam: S1, down: D, lift: U } = HUNT, t = (strike.t += dt); p3.set(strike.x, strike.y, strike.z);
-        if (t < A) { const f = smooth(t / (A * 0.55)); pawAt.lerpVectors(REST, d3.set(strike.x, strike.y + 46, strike.z - 6), f); pawAt.y += Math.sin(f * Math.PI) * 14 + (f >= 1 ? Math.sin(time * 22) * 0.8 : 0); flatK = 0; }
-        else if (t < A + S1) { const f = (t - A) / S1; pawAt.set(strike.x, strike.y + 46 + (7 - 46) * f * f, strike.z - 6 + 6 * f); flatK = f; }
+        if (t < A) { const f = smooth(t / (A * 0.55)); pawAt.lerpVectors(REST, d3.set(strike.x, strike.y + HOVER, strike.z - 6), f); pawAt.y += Math.sin(f * Math.PI) * 14 + (f >= 1 ? Math.sin(time * 22) * 0.8 : 0); flatK = 0; }
+        else if (t < A + S1) { const f = (t - A) / S1; pawAt.set(strike.x, strike.y + HOVER + (7 - HOVER) * f * f, strike.z - 6 + 6 * f); flatK = f; }
         else if (t < A + S1 + D) pawAt.set(strike.x, strike.y + 7, strike.z);
         else if (t < A + S1 + D + U) { const f = smooth((t - A - S1 - D) / U); pawAt.lerpVectors(d3.set(strike.x, strike.y + 7, strike.z), REST, f); pawAt.y += Math.sin(f * Math.PI) * 26; flatK = 1 - Math.sin(f * Math.PI); }
         pawRock.active = t >= A + S1 * 0.7 && t < A + S1 + D + 0.08;
-        const w = clamp(t / A), on = t < A + S1; warn.visible = t < A + S1 + D; ring.visible = on; warn.position.set(strike.x, strike.y + 0.05, strike.z); ring.position.set(strike.x, strike.y + 0.06, strike.z); warn.scale.setScalar(30 - 9 * w); warnMat.opacity = 0.35 + 0.65 * w; ring.scale.setScalar(6.2 + (1 - w) * 5 + Math.sin(time * 16) * 0.5); ringMat.opacity = 0.55 + 0.45 * Math.sin(time * 16);
-        const b = t - A - S1; dust.visible = b > 0 && b < 0.9; if (dust.visible) { for (let k = 0; k < DUST; k++) { const a = k * 0.5236, r = 7 + b * 13; put(dust, k, strike.x + Math.cos(a) * r, strike.y + 0.8 + b * 2.4, strike.z + Math.sin(a) * r, (1.3 + b * 2) * (1 - b / 0.9)); } dust.instanceMatrix.needsUpdate = true; }
+        const w = clamp(t / A), on = t < A + S1; if (!on) park(ring, curtain); if (t < A + S1 + D) { warn.position.set(strike.x, strike.y + 0.05, strike.z); warn.scale.setScalar(30 - 9 * w); } else park(warn); warnMat.opacity = 0.35 + 0.65 * w; if (on) { ring.position.set(strike.x, strike.y + 0.06, strike.z); ring.scale.setScalar(6.2 + (1 - w) * 5 + Math.sin(time * 16) * 0.5); ringMat.opacity = 0.55 + 0.45 * Math.sin(time * 16);
+        curtain.position.copy(ring.position); curtain.scale.set(ring.scale.x, 3.4, ring.scale.x); curtain.material.uniforms.uK.value = 0.35 + 0.3 * Math.sin(time * 16); }
+        const b = t - A - S1; if (b > 0 && b < 0.9) { dust.position.set(0, 0, 0); dust.scale.setScalar(1); for (let k = 0; k < DUST; k++) { const a = k * 0.5236, r = 7 + b * 13; put(dust, k, strike.x + Math.cos(a) * r, strike.y + 0.8 + b * 2.4, strike.z + Math.sin(a) * r, (1.3 + b * 2) * (1 - b / 0.9)); } dust.instanceMatrix.needsUpdate = true; } else park(dust);
         if (t > A + S1 + D + U) { endStrike(); pawAt.copy(REST); }
       } else { // at peace it pats its ball of wool
         const c = (time % 9) - 6.4, f = c > 0 && c < 1.9 ? Math.sin((c / 1.9) * Math.PI) : 0; pawAt.lerpVectors(REST, d3.set(YARN.x - 6, 15, YARN.z - 5), hunting ? 0 : f); pawAt.y += f * 5 * (hunting ? 0 : 1); yarn.rotation.x = Math.sin(clamp(c - 0.7, 0, 2.2) / 2.2 * Math.PI) * 0.7; yarn.position.z = YARN.z + yarn.rotation.x * 3.2;
