@@ -334,12 +334,12 @@ export default {
     };
     const amount = { first: 0.55, sluice: 0, breach: 0, wave0: 0, wave1: 0, wave2: 0, blast: 0 }, now = { flood, tb: -1, state, light: 1, lakeY: LAKE_Y, waves }, view = { scene, sky, sun, hemi, water: water.u, lake: lakeMat.uniforms };
     const run = (m, time, front, light) => { const u = m.uniforms; u.uTime.value = time; u.uFront.value = front; u.uLight.value = light; };
-    // what is heard: the sirens in turn, the wall cracking before it goes and as more of it comes down,
+    // what is heard: the siren nearest to the player, the wall cracking before it goes and as more of it comes down,
     // the roar, the wave taking the two bridges. Each beat once, by its place in the story
     const say = (name, p, vol) => { if (state.world && state.world.sound) state.world.sound(name, { x: p.x ?? p[0], y: p.y ?? p[1], z: p.z ?? p[2], vol }); };
     const beat = (key, clock, every, until) => { const n = clock < 0 || clock > until ? -1 : Math.floor(clock / every); if (n === state.heard[key]) return false; state.heard[key] = n; return n >= 0; };
-    const sounds = (tb) => {
-      if (beat('siren', state.tBreak >= 0 ? state.tBreak : flood.t2, 5, state.tBreak >= 0 ? 24 : 34)) for (const i of [0, 2, 3]) say('siren', env.sirens[i], 0.7);
+    const sounds = (tb, me) => {
+      if (beat('siren', state.tBreak >= 0 ? state.tBreak : flood.t2, 6, state.tBreak >= 0 ? 17 : 23) && me) say('siren', env.sirens.reduce((a, b) => (Math.hypot(b.x - me.x, b.z - me.z) < Math.hypot(a.x - me.x, a.z - me.z) ? b : a)), 0.8);
       if (beat('leak', flood.t2 - 1.4, 9, 26) && tb < 0) say('crack', lip, 0.6);
       if (beat('going', state.tBreak, 0.9, 2.2)) say('crack', lip, 1);
       if (beat('burst', tb, 1e3, 1e3)) say('burst', lip, 1);
@@ -404,7 +404,7 @@ export default {
         for (const k in clouds) { const u = clouds[k].u; u.uTime.value = time; u.uAmt.value = amount[k]; u.uPx.value = innerHeight * 0.9; u.uColor.value.setScalar(light); }
         fronts.forEach((f, i) => { const w = waves[i], F = f.u; f.mesh.visible = w.up > 0.01; F.uTime.value = time; F.uX.value = w.x; F.uY.value = w.y; F.uZ.value = w.z; F.uUp.value = w.up; F.uLight.value = light * 0.85; });
         mist.on = flood.t2 > 2;
-        sounds(tb, time);
+        sounds(tb, focus);
 
         // sun, cloud, storm
         state.gloom += ((flood.t2 >= 0 ? 1 : 0) - state.gloom) * Math.min(1, dt * 0.35);
