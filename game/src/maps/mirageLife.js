@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { colored, merge } from '../scenery.js';
 import { radialTexture } from '../textures.js';
 import { RoadHazards } from '../hazards.js';
+import { Mood, roadRibbon } from '../finale.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bright = (c, k, extra = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), ...extra });
@@ -54,6 +55,132 @@ function beamMaterial() {
     vertexShader: 'varying float vL, vE; void main() { vL = -position.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vE = abs(dot(normalize(normalMatrix * normal), normalize(mv.xyz))); gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'varying float vL, vE; void main() { gl_FragColor = vec4(vec3(0.8, 0.9, 1.0) * 0.2 * vE * vE * pow(max(0.0, 1.0 - vL * 0.85), 1.6), 1.0); }',
   });
+}
+
+// --- the sandstorm of the final lap -----------------------------------------------------------
+// A wall of dust rolls in from the desert, over the dunes and through the city; behind it the air is
+// full of sand, the great tower's searchlights sweep through it and the dune road is half buried:
+// sand blowing over the tarmac (less grip) and drifts to steer round.
+const DUNES = [3110, 3600]; // metres along the road
+const DRIFTS = [[3150, 1], [3166, 0], [3385, -1], [3401, 0], [3525, 1], [3541, -1]]; // [where, lane]: one lane is always clear
+const NOISE = `
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
+  float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1 + 3.7) * 0.28 + noise(p * 4.3 + 9.1) * 0.17; }`;
+
+function sandstorm({ scene, track, hazards, tower, density, rand }) {
+  const hw = track.halfWidth, W = { on: false, t: 0, k: 0 }, FROM = 1650, TO = -900, SPEED = 175;
+  // the wall: three curtains one behind the other, ragged at the top, boiling upwards
+  const wallMats = [], wall = new THREE.Group();
+  for (let k = 0; k < 3; k++) {
+    const m = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uTime: { value: 0 }, uFade: { value: 0 }, uSeed: { value: k * 17.3 }, uDark: { value: new THREE.Color(0x5a3418) }, uLit: { value: new THREE.Color(0xd89a5a) } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float uTime, uFade, uSeed; uniform vec3 uDark, uLit; varying vec2 vUv; ${NOISE}
+        void main() {
+          vec2 p = vec2(vUv.x * 26.0 + uSeed, vUv.y * 3.0 - uTime * 0.22);
+          float n = fbm(p + fbm(p * 0.7 + uTime * 0.05) * 1.6), top = 0.55 + 0.4 * fbm(vec2(vUv.x * 13.0 + uSeed, uTime * 0.06));
+          float a = smoothstep(top, top - 0.22 - n * 0.2, vUv.y) * smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.96, vUv.x);
+          gl_FragColor = vec4(mix(uDark, uLit, n * n * 1.5 * (0.35 + vUv.y)), a * uFade * 0.96);
+        }`,
+    });
+    const c = new THREE.Mesh(new THREE.PlaneGeometry(5200, 430 - k * 60).translate(0, 190 - k * 30, k * -45), m);
+    c.renderOrder = 6; c.frustumCulled = false;
+    wall.add(c); wallMats.push(m);
+  }
+  wall.visible = false;
+  scene.add(wall);
+  // the air full of sand: streaks in a box round whoever is looking
+  const n = Math.round(700 + 900 * density), pos = new Float32Array(n * 6), end = new Float32Array(n * 2), BOX = 64;
+  for (let i = 0; i < n; i++) { const p = [rand() * BOX, rand() * 22, rand() * BOX]; pos.set([...p, ...p], i * 6); end.set([0, 1], i * 2); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
+  const airMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uTime: { value: 0 }, uFade: { value: 0 } },
+    vertexShader: `attribute float aEnd; uniform float uTime, uFade; varying float vA;
+      void main() {
+        vec3 wind = vec3(-9.0, 0.6, -30.0), p = position + wind * uTime * (0.7 + 0.6 * fract(position.x * 7.3));
+        vec3 o = cameraPosition - vec3(${BOX / 2}.0, 7.0, ${BOX / 2}.0);
+        p = o + mod(p - o, vec3(${BOX}.0, 22.0, ${BOX}.0));
+        float d = distance(p, cameraPosition);
+        vA = uFade * smoothstep(3.0, 9.0, d) * smoothstep(${BOX / 2}.0, ${BOX / 4}.0, d) * (1.0 - aEnd * 0.8);
+        gl_Position = projectionMatrix * viewMatrix * vec4(p - wind * aEnd * 0.045, 1.0);
+      }`,
+    fragmentShader: 'varying float vA; void main() { gl_FragColor = vec4(0.95, 0.74, 0.48, vA * 0.6); }',
+  });
+  const air = new THREE.LineSegments(g, airMat);
+  air.frustumCulled = false; air.visible = false; air.renderOrder = 7;
+  scene.add(air);
+  // sand on the dune road: a thin sheet of it, streaming across
+  const sheetMat = new THREE.ShaderMaterial({
+    fog: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uFade: { value: 0 }, uLen: { value: DUNES[1] - DUNES[0] } }]),
+    vertexShader: '#include <fog_pars_vertex>\nvarying vec2 vUv; void main() { vUv = uv; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}',
+    fragmentShader: `#include <fog_pars_fragment>
+      uniform float uTime, uFade, uLen; varying vec2 vUv; ${NOISE}
+      void main() {
+        float lat = vUv.x * 21.0, s = vUv.y, edge = pow(abs(vUv.x - 0.5) * 2.0, 3.0);
+        float lie = smoothstep(0.42, 0.75, fbm(vec2(lat * 0.16, s * 0.05)) + edge * 0.5);
+        float run = smoothstep(0.52, 0.8, fbm(vec2(lat * 0.22 + uTime * 3.4, s * 0.5 + lat * 0.12 + uTime * 0.6)));
+        float a = max(lie * 0.92, run * 0.6) * smoothstep(0.0, 25.0, s) * smoothstep(uLen, uLen - 25.0, s);
+        gl_FragColor = vec4(mix(vec3(0.42, 0.18, 0.06), vec3(0.62, 0.32, 0.12), run * 0.7 + 0.3 * noise(vec2(lat, s) * 2.0)), a * uFade);
+        #include <fog_fragment>
+      }`,
+  });
+  const sheet = new THREE.Mesh(roadRibbon(track, DUNES[0], DUNES[1], [-hw - 0.4, hw + 0.4], 0.07, 1, 4), sheetMat);
+  sheet.visible = false; sheet.renderOrder = 2;
+  scene.add(sheet);
+  // the great tower's searchlights
+  const beams = [], beamMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uFade: { value: 0 } },
+    vertexShader: 'varying float vL, vE; void main() { vL = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vE = abs(dot(normalize(normalMatrix * normal), normalize(mv.xyz))); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float uFade; varying float vL, vE; void main() { gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * uFade * 0.75 * vE * vE * vL * vL, 1.0); }',
+  });
+  for (let k = 0; k < 3; k++) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(3, 58, 1500, 20, 1, true).translate(0, -750, 0).rotateX(-Math.PI / 2 + 0.13), beamMat);
+    b.position.set(tower.x, tower.h * 0.84, tower.z);
+    b.rotation.y = (k / 3) * Math.PI * 2;
+    b.visible = false; b.frustumCulled = false; b.renderOrder = 8;
+    scene.add(b); beams.push(b);
+  }
+  const zone = { a: DUNES[0] + 15, b: DUNES[1] - 15, grip: 0.72, drag: 0.05, spray: [0.86, 0.66, 0.4], on: false }, drifts = [];
+  const mood = new Mood({
+    top: 0x4a3420, horizon: 0xa8703c, bottom: 0x6a4626, cloudColor: 0x8a5c34, clouds: 0.9, stars: 0, sunIntensity: 0.6, glow: 0.2, rays: 0, fog: 0x9a6636, density: 0.0033,
+    sun: 0xffa050, hemiSky: 0xd8a064, hemiGround: 0x8a5a30, sunK: 0.35, hemiK: 0.95, envK: 0.7,
+  }, { secs: 5 });
+  return {
+    mood, zones: [zone],
+    onLap(final, reset, world) {
+      mood.bind(world);
+      W.on = final && !reset; W.t = 0;
+      zone.on = W.on;
+      for (const h of drifts.splice(0)) { const i = hazards.list.indexOf(h); if (i >= 0) hazards.list.splice(i, 1); scene.remove(h.mesh); }
+      if (reset) { W.k = 0; mood.set(false, true); wall.visible = air.visible = sheet.visible = false; for (const b of beams) b.visible = false; }
+      if (W.on) for (const [s, lane] of DRIFTS) { const h = hazards.spawn('snow', s, lane * 6.4); h.life = 1e9; drifts.push(h); }
+      return W.on ? { title: 'SANDSTORM', sub: 'FOLLOW THE LIGHTS. THERE ARE A FEW.' } : null;
+    },
+    update(dt, time, focus) {
+      if (W.on) W.t += dt;
+      const z = FROM - W.t * SPEED;
+      // it goes dark as the wall comes over whoever we are following
+      if (W.on && !mood.on && z < (focus ? focus.z : 0) + 260) mood.set(true);
+      mood.update(dt);
+      W.k = mood.k;
+      wall.visible = W.on && z > TO;
+      if (wall.visible) {
+        wall.position.set(0, 0, z);
+        wallMats.forEach((m) => { m.uniforms.uTime.value = time; m.uniforms.uFade.value = Math.min(1, W.t / 1.5, Math.max(0, (z - TO) / 500)) * (1 - 0.6 * W.k); });
+      }
+      air.visible = W.k > 0.02;
+      airMat.uniforms.uTime.value = time; airMat.uniforms.uFade.value = W.k;
+      sheet.visible = W.on;
+      sheetMat.uniforms.uTime.value = time; sheetMat.uniforms.uFade.value = Math.min(1, W.t / 4);
+      beamMat.uniforms.uFade.value = W.k;
+      beams.forEach((b, k) => { b.visible = W.k > 0.02; b.rotation.y = (k / 3) * Math.PI * 2 + time * 0.35; });
+    },
+  };
 }
 
 // shells going up one after another from `at` (list of [x, y, z, height]), worked out on the GPU
@@ -196,6 +323,7 @@ export function mirageLife({ scene, track, index, rand, density, coast, desert, 
   cross.w.pts.visible = false;
   for (const d of [...roam, cross]) scene.add(d.w.pts);
   const hazards = new RoadHazards(scene, track, { drift: 0xf0b870, glow: 0x6a4020 });
+  const storm = sandstorm({ scene, track, hazards, tower, density, rand });
 
   // --- fireworks ------------------------------------------------------------------------------
   const shells = Array.from({ length: 16 }, (_, k) => [tower.x - 15 + (k % 2 ? 1 : -1) * (50 + rand() * 190), 30, tower.z + 60 - rand() * 200, 190 + rand() * 110]);
@@ -206,7 +334,9 @@ export function mirageLife({ scene, track, index, rand, density, coast, desert, 
   const near = {};
   return {
     obstacles: hazards.list,
+    storm,
     update(dt, time, focus) {
+      storm.update(dt, time, focus);
       if (time < last) { cross.last = -99; cross.t = -1; cross.w.pts.visible = false; W.t = -1; H.on = false; for (const r of racers) r.on = false; } // a new race
       last = time;
       cars.forEach((c, i) => {

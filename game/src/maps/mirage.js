@@ -778,6 +778,8 @@ export default {
     return {
       landmark: { s: [frameS], range: 45 }, // through the golden frame
       obstacles: life.obstacles,
+      zones: life.storm.zones,
+      onLap: ({ final, reset, world }) => life.storm.onLap(final, reset, world),
       update(dt, time, camera, focus) {
         life.update(dt, time, focus);
         seaMat.uniforms.uTime.value = time;
@@ -797,8 +799,10 @@ export default {
         }
         metro.train.setTime(time);
         metro.train.layout().forEach((u, i) => { metro.cars[i].position.set(u.x, metro.y, u.z); metro.cars[i].rotation.y = u.heading; });
+        const gone = life.storm.mood.k; // (nobody goes ballooning in a sandstorm)
         for (const b of balloons) {
-          b.g.position.set(b.x + Math.sin(time * 0.05 + b.ph) * 14, b.y + Math.sin(time * 0.16 + b.ph) * 6, b.z);
+          b.g.position.set(b.x + Math.sin(time * 0.05 + b.ph) * 14, b.y + Math.sin(time * 0.16 + b.ph) * 6 + gone * 260, b.z - gone * 200);
+          b.g.visible = gone < 1;
           b.mat.emissiveIntensity = 0.22 + (Math.sin(time * 0.7 + b.ph * 3) > 0.7 ? 0.55 : 0); // the burner
         }
       },
