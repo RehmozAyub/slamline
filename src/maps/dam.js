@@ -331,6 +331,8 @@ export default {
       Object.assign(flood, { t2: -1, t3: -1, wet: 0 });
       Object.assign(state, { gloom: 0, storm: 0, tBreak: -1, tBridge: -1, heard: {} });
       for (const z of zones) z.on = false;
+      // (a flash of lightning only fades while there is lightning: none may be left over for lap 1)
+      if (state.world && state.world.weather) Object.assign(state.world.weather, { flash: 0, flicker: 0 });
     };
     const amount = { first: 0.55, sluice: 0, breach: 0, wave0: 0, wave1: 0, wave2: 0, blast: 0 }, now = { flood, tb: -1, state, light: 1, lakeY: LAKE_Y, waves }, view = { scene, sky, sun, hemi, water: water.u, lake: lakeMat.uniforms };
     const run = (m, time, front, light) => { const u = m.uniforms; u.uTime.value = time; u.uFront.value = front; u.uLight.value = light; };

@@ -100,7 +100,9 @@ export function damTown(env) {
   for (let k = 0; k < 5; k++) {
     const list = spots.filter((h) => h.k === k), g = houseParts(...STYLES[k], k % 2 === 0);
     if (!list.length) continue;
-    scene.add(instanced(g.solid, vc, list, { receive: true }), instanced(g.glass, glass, list, { cast: false }));
+    // (only those by the main road throw a shadow anybody sees)
+    for (const cast of [true, false]) { const some = list.filter((h) => off(h.x, h.z) < 32 === cast); if (some.length) scene.add(instanced(g.solid, vc, some, { receive: true, cast })); }
+    scene.add(instanced(g.glass, glass, list, { cast: false }));
   }
 
   // the church on its rise: nave, tower with a clock, a green spire
@@ -260,7 +262,7 @@ export function damTown(env) {
   });
   for (const [x, y, z] of brooks) { const m = new THREE.Mesh(new THREE.CircleGeometry(5.5, 18).rotateX(-Math.PI / 2).translate(x, y, z), new THREE.MeshStandardMaterial({ color: 0x4a8a94, roughness: 0.08, metalness: 0.2 })); m.receiveShadow = true; scene.add(m); }
   const steep = (x, z) => Math.hypot(ground(x + 4, z) - ground(x - 4, z), ground(x, z + 4) - ground(x, z - 4)) / 8;
-  const pines = scatter(Math.round(1500 * density), rand, [-560, 620, -640, 640], (x, z) => {
+  const pines = scatter(Math.round(1400 * density), rand, [-560, 620, -640, 640], (x, z) => {
     if (Math.abs(z) < 168 || !free(x, z, 9) || !clearPipes(x, z)) return null;
     const clump = Math.sin(x * 0.021 + 1.3) * Math.sin(z * 0.027 + x * 0.008); if (clump < -0.15 + rand() * 0.3) return null;
     const y = ground(x, z); if (y > 235 || steep(x, z) > 0.85) return null;
