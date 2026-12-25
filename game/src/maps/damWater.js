@@ -9,7 +9,8 @@ import { LEVEL, riverZ } from './dam.data.js';
 export const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // where both fronts are t2 / t3 seconds after they set off (m along the valley)
-const FROM = -640, SURGE = 36, WAVE = 46;
+export const FROM = -640;
+const SURGE = 36, WAVE = 27;
 export const surgeX = (t2) => (t2 < 0 ? -1e4 : FROM + SURGE * t2);
 export const waveX = (t3) => (t3 < 0 ? -1e4 : FROM + WAVE * t3);
 export const WAVE_SPEED = WAVE;
@@ -125,11 +126,13 @@ export function valleyWater({ bed, sunDir }) {
         float foam = smoothstep(0.93 - 0.36 * churn, 1.02 - 0.18 * churn, streak) * (0.35 + 0.65 * g2);
         float u = vFlow.z, face = u > 0.0 ? exp(-u / 34.0) * smoothstep(0.0, 6.0, u) : 0.0;
         foam = max(foam, face * smoothstep(0.2, 0.55, vnoise(vWorld.xz * 0.5 + vec2(-uTime * 6.0, uTime)) + face * 0.45));
-        float lace = vnoise(vWorld.xz * 0.9 - vec2(uTime * 1.2, 0.0));
-        foam = max(foam, inside * smoothstep(0.55, 0.0, depth) * smoothstep(0.3, 0.7, lace) * mix(0.45, 0.9, g2));
+        float lace = vnoise(vWorld.xz * vec2(1.1, 2.6) - vec2(uTime * 3.0, 0.0)) * 0.6 + vnoise(vWorld.xz * 5.0 - vec2(uTime * 4.0, uTime)) * 0.4;
+        float shallow = inside * smoothstep(1.2, 0.3, depth);
+        foam = mix(foam, foam * 0.35, shallow);
+        foam = max(foam, inside * smoothstep(0.32, 0.0, depth) * smoothstep(0.48, 0.72, lace) * mix(0.4, 0.75, g2));
         col = mix(col, mix(vec3(0.93, 0.97, 0.98), vec3(0.8, 0.74, 0.64), g3 * 0.75) * (0.3 + 0.75 * light), clamp(foam, 0.0, 1.0) * 0.92);
         // (shallow water lets the road and the gravel through)
-        gl_FragColor = vec4(col, mix(1.0, mix(0.42, 1.0, smoothstep(0.05, mix(2.2, 1.0, g3), depth)), inside * (1.0 - foam * 0.6)));
+        gl_FragColor = vec4(col, mix(1.0, mix(0.4, 1.0, smoothstep(0.05, mix(2.4, 1.5, g3), depth)), inside * (1.0 - foam * 0.6)));
         #include <fog_fragment>
       }`,
   });
