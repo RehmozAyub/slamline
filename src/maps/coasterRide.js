@@ -4,7 +4,7 @@
 // kind of line.
 import * as THREE from 'three';
 import { merge, colored, instanced } from '../scenery.js';
-import { box, cyl, ball, bar } from './coasterKit.js';
+import { box, cyl, ball, bar, beamMaterial, Bulbs } from './coasterKit.js';
 
 // a bar of `sides` sides and radius r, `b` metres right of and `h` metres above the line, from u0 to u1
 function sweep(path, u0, u1, step, tubes) {
@@ -132,9 +132,17 @@ export class CoasterRide {
     // (seen from afar a car is a few boxes)
     this.far = mover(merge([box(1.8, 1.0, 3.4, 0, 0.85, 0, look.car[0]), box(1.84, 0.16, 3.4, 0, 1.3, 0, look.car[1]), ...[0.75, -0.8].flatMap((z, i) => [box(1.3, 0.7, 0.3, 0, 1.6, z, i ? 0xffd23f : 0x35c2ff), box(1.1, 0.4, 0.3, 0, 2.1, z, 0xd8a078)])]), paint);
     this.far.castShadow = false;
+    // headlights on the front car, so that nobody below is surprised: a beam ahead and two flares seen from anywhere
+    this.beam = mover(new THREE.ConeGeometry(1, 1, 12, 1, true).rotateX(Math.PI).translate(0, 0.5, 0).scale(3.4, 1, 3.4), beamMaterial(0xfff0c8, 0.55), most);
+    this.beam.castShadow = false; this.beam.renderOrder = 3;
+    this.flares = new Bulbs(bulbs.mat);
+    for (let k = 0; k < most * 2; k++) this.flares.add(0, -50, 0, 0xfff2d0, { size: 1.6, rate: 0 });
+    this.flares = this.flares.mesh(scene);
+    this.flares.frustumCulled = false;
+    this.ahead = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 1.0, 0, 30, 0, 3, 0, 0, 0, 1); // (the cone lies along the track, 30 m long)
     this.all = [this.lead, this.cars, this.calm, this.wild, this.lamps, this.far];
-    this.pos = Array.from({ length: most }, () => ({ u: 0, on: false, x: 0, y: 0, z: 0, tail: { x: 0, y: 0, z: 0 }, off: 0, busy: 0 })); // each train's front and its last car
-    this.P = P; this.m = m;
+    this.pos = Array.from({ length: most }, () => ({ u: 0, on: false, x: 0, y: 0, z: 0, tail: { x: 0, y: 0, z: 0 }, off: 0, busy: 0, v: 0, quiet: -99 })); // each train's front and its last car
+    this.P = P; this.m = m; this.shine = new THREE.Matrix4();
   }
 
   matrix(u, m, P = {}) {
@@ -192,6 +200,9 @@ export class CoasterRide {
     const { path, look, P, m } = this, pitch = 3.75;
     const put = (o) => o.setMatrixAt(o.count++, m);
     for (const o of this.all) o.count = 0;
+    this.beam.count = 0;
+    const lit = this.flares.geometry.attributes.position;
+    let nl = 0;
     for (let k = 0; k < this.most; k++) {
       const T = this.pos[k], u = k < this.n ? path.uAt(clock - this.behind(k) + T.off) : T.u;
       if (k < this.n && !T.on) { path.pose(u, P); T.on = this.room(k) && ((u > path.u.station + 24 && u < path.u.depart) || (P.x - eye.x) ** 2 + (P.z - eye.z) ** 2 > 380 * 380); }
@@ -201,12 +212,25 @@ export class CoasterRide {
       for (let j = 0; j < look.cars; j++) {
         this.matrix(u - j * pitch, m, P);
         if (!j || j === look.cars - 1) { const e = j ? T.tail : T; e.x = P.x; e.y = P.y; e.z = P.z; }
+        if (!j) {
+          T.v = P.v;
+          for (let sd = -1; sd < 2; sd += 2) lit.setXYZ(nl++, P.x + P.tx * 3.1 + P.ux + P.bx * sd * 0.6, P.y + P.ty * 3.1 + P.uy + P.by * sd * 0.6, P.z + P.tz * 3.1 + P.uz + P.bz * sd * 0.6);
+          this.beam.setMatrixAt(this.beam.count++, this.shine.multiplyMatrices(m, this.ahead));
+        }
         put(this.lamps);
         if ((P.x - eye.x) ** 2 + (P.z - eye.z) ** 2 > 230 * 230) { put(this.far); continue; }
         put(j ? this.cars : this.lead); put(P.ty < -0.2 || P.uy < 0.5 || P.v > 41 ? this.wild : this.calm);
       }
     }
     for (const o of this.all) o.instanceMatrix.needsUpdate = true;
+    this.beam.instanceMatrix.needsUpdate = lit.needsUpdate = true;
+    this.flares.geometry.setDrawRange(0, nl);
+  }
+
+  // a fast train just coming within r metres of f, or null; each is only told once in a while (time: seconds)
+  passing(f, r, time) {
+    for (const t of this.pos) if (t.on && t.v > 14 && !(Math.abs(time - t.quiet) < 7) && (t.x - f.x) ** 2 + (t.y - f.y) ** 2 + (t.z - f.z) ** 2 < r * r) { t.quiet = time; return t; }
+    return null;
   }
 
   // is a train (any part of it) on the stretch [a, b] of the line?

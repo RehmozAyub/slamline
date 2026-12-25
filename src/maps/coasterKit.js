@@ -138,7 +138,7 @@ export function crowd(people, U, rand) {
 export function beamMaterial(hue = 0xcfe0ff, k = 0.2) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uCol: { value: new THREE.Color(hue).multiplyScalar(k) } },
-    vertexShader: 'varying float vL, vE; void main() { vL = position.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vE = abs(dot(normalize(normalMatrix * normal), normalize(mv.xyz))); gl_Position = projectionMatrix * mv; }',
+    vertexShader: 'varying float vL, vE; void main() { vL = position.y; vec4 p = vec4(position, 1.0); vec3 n = normal;\n#ifdef USE_INSTANCING\np = instanceMatrix * p; n = mat3(instanceMatrix) * n;\n#endif\nvec4 mv = modelViewMatrix * p; vE = abs(dot(normalize(normalMatrix * n), normalize(mv.xyz))); gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'uniform vec3 uCol; varying float vL, vE; void main() { gl_FragColor = vec4(uCol * vE * vE * pow(max(0.0, 1.0 - vL), 1.5), 1.0); }',
   });
 }

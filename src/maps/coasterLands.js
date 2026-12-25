@@ -137,7 +137,7 @@ export function hauntedHouse({ scene, track, tunnel, K, top, free, U }) {
   // roofs along the hull, steep and crooked, a dormer in each
   for (let s = a + 12, k = 0; s < z1 - 6; s += 19, k++) {
     const h = 12 + (k % 3) * 5;
-    parts.push(at(s, 0, top, colored(new THREE.CylinderGeometry(0.62, 1, 1, 4, 1).rotateY(Math.PI / 4).scale(W * 1.44, h, 14.5), ROOF, 0x3c2f5c)), at(s, 0, top + h, box(W * 1.32, 0.8, 9.4, 0, 0.2, 0, TRIM)));
+    parts.push(at(s, 0, top, colored(new THREE.CylinderGeometry(0.62, 1, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0).scale(W * 1.44, h, 14.5), ROOF, 0x3c2f5c)), at(s, 0, top + h, box(W * 1.32, 0.8, 9.4, 0, 0.2, 0, TRIM)));
     for (const sd of [-1, 1]) { parts.push(at(s, sd * (W - 1), top, merge([box(5, 6.5, 5.5, 0, 2.6, 0, WALL), colored(new THREE.ConeGeometry(4.6, 5.5, 4).rotateY(Math.PI / 4).translate(0, 8.4, 0), ROOF)]))); window(s, sd * (W + 1.6), top + 2.4, 2.2, 2.6, Math.PI / 2, k % 2 ? 0x8dff4a : 0xffa03a); window(s, sd * (W + 0.1), top - 7, 2, 3.4, Math.PI / 2, k % 2 ? 0xb06aff : 0x8dff4a); }
   }
   // fronts: two towers, a gable with a skull over the way in, teeth hanging from the lintel
@@ -188,6 +188,29 @@ export function hauntedHouse({ scene, track, tunnel, K, top, free, U }) {
   scene.add(instanced(merge([cyl(0.5, 0.36, 1.1, 0, 0, 0, 0xffffff, 8), ball(0.3, 0, -0.75, 0, 0xffffff, 6)]), K.lamp, hang, { cast: false }), instanced(merge([cyl(0.62, 0.62, 0.16, 0, 0.6, 0, 0x1a1428, 8), cyl(0.05, 0.05, 1.6, 0, 1.3, 0, 0x1a1428, 4)]), K.paint, hang, { cast: false }));
   for (let s = a + 3.5; s < z1 - 2; s += 9) { track.pointAt(s, 0, P); beams.push({ x: P.x, y: P.y + 9.9, z: P.z, ry: P.heading }); }
   scene.add(instanced(merge([box(hw * 2 + 6, 0.6, 0.9, 0, 0, 0, 0x7a4ac0), ...[-1, 1].map((sd) => bar([sd * (hw + 3), -3.4, 0], [sd * (hw - 1.4), 0, 0], 0.32, 0x7a4ac0, 5))]), K.paint, beams, { cast: false }));
+  // cobwebs in the corners of the beams, chains hanging off them, tall windows with a storm behind them
+  const nets = [], chains = [], panes = [];
+  beams.forEach((t, k) => { const [c, n] = [Math.cos(t.ry), Math.sin(t.ry)], put = (list, x, y, z, more) => list.push({ x: t.x + c * x + n * z, y: t.y + y, z: t.z - n * x + c * z, ry: t.ry, ...more });
+    for (const sd of [-1, 1]) if ((k + sd) % 3) put(nets, sd * (hw + 3.2), 0.4, 0.5, { sx: sd * 1.0, sy: 1, sz: 1 });
+    for (const x of k % 2 ? [-8.6, 1.8] : [8.6, -1.8]) put(chains, x, -0.3, 0, { sy: 0.75 + (k % 4) * 0.2, sx: 1, sz: 1 });
+    if (k % 2) for (const sd of [-1, 1]) put(panes, sd * (hw + 3.15), -4.6, 4.5, { ry: t.ry - sd * Math.PI / 2 }); });
+  const net = new THREE.MeshBasicMaterial({ map: webTexture(), color: 0xd8d2ff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  scene.add(instanced(new THREE.PlaneGeometry(5.4, 5.4).translate(-2.7, -2.7, 0), net, nets, { cast: false }));
+  const links = []; for (let k = 0; k < 8; k++) links.push(box(k % 2 ? 0.06 : 0.24, 0.42, k % 2 ? 0.24 : 0.06, 0, -0.2 - k * 0.34, 0, 0x9a92b8));
+  links.push(box(0.5, 0.36, 0.5, 0, -2.95, 0, 0x5a5478), box(0.1, 0.5, 0.36, 0, -3.3, 0, 0x9a92b8));
+  scene.add(instanced(merge(links), K.paint, chains, { cast: false }));
+  const storm = new THREE.MeshBasicMaterial({ map: paneTexture() }), CALM = new THREE.Color(0.55, 0.5, 0.95), FLASH = new THREE.Color(2.1, 2.2, 2.9);
+  scene.add(instanced(new THREE.PlaneGeometry(3.4, 6), storm, panes, { cast: false }));
+  // (and the light they throw across the floor)
+  const shaft = new THREE.MeshBasicMaterial({ map: softTexture(true), color: 0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const shafts = instanced(new THREE.PlaneGeometry(13, 9).rotateX(-Math.PI / 2), shaft, panes.map((t) => ({ x: t.x + Math.sin(t.ry) * 6.5, y: t.y - 5.0, z: t.z + Math.cos(t.ry) * 6.5, ry: t.ry - Math.PI / 2 })), { cast: false });
+  shafts.renderOrder = 2;
+  scene.add(shafts);
+  // bats under the roof, off ahead of whoever comes in
+  const flock = new THREE.InstancedMesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.4, 0, 0, -0.4, 1.3, 0, -0.35, 0, 0, -0.4, 0, 0, 0.4, -1.3, 0, -0.35, -0.14, 0, 0.3, 0.14, 0, 0.3, 0, 0.3, 0.45], 3)), new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: U.uTime }, vertexShader: 'uniform float uTime; varying float vK; void main() { vec3 p = position; vK = abs(p.x); p.y += abs(p.x) * sin(uTime * 17.0 + float(gl_InstanceID) * 2.1) * 0.9; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0); }', fragmentShader: 'varying float vK; void main() { gl_FragColor = vec4(mix(vec3(0.02, 0.01, 0.04), vec3(0.20, 0.09, 0.30), min(1.0, vK)), 1.0); }' }), 18);
+  flock.frustumCulled = false;
+  scene.add(flock);
+  let fly = 0;
   const glare = new THREE.Mesh(merge(hang.flatMap((h) => { const c = new THREE.PlaneGeometry(15, 15).rotateX(-Math.PI / 2); return [colored(c.clone().translate(h.x, h.y - 8.2, h.z), h.color), colored(c.translate(h.x, h.y + 0.9, h.z), h.color)]; })), new THREE.MeshBasicMaterial({ vertexColors: true, map: softTexture(true), transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   glare.renderOrder = 2;
   const spiders = new THREE.InstancedMesh(merge(S8), K.paint, webs.length);
@@ -216,15 +239,45 @@ export function hauntedHouse({ scene, track, tunnel, K, top, free, U }) {
     });
     webs.forEach((h, i) => spiders.setMatrixAt(i, m4.compose(v.set(h.x, h.y + Math.sin(time * 1.4 + i * 1.9) * 0.9, h.z), q.setFromAxisAngle(Y, h.ry + Math.sin(time * 0.7 + i) * 0.7), one.setScalar(1))));
     spiders.instanceMatrix.needsUpdate = true;
+    // lightning: a flicker and a flash every five seconds or so
+    const w = (time + 0.9 * Math.sin(time * 0.37)) % 5.2, flash = Math.max(0.45 * Math.exp(-w * 9), w > 0.3 ? Math.exp(-(w - 0.3) * 4.5) : 0);
+    storm.color.copy(CALM).lerp(FLASH, flash); shaft.color.setRGB(0.42 * flash, 0.44 * flash, 0.7 * flash);
+    // the bats keep some way ahead of the race and swarm back once it has gone
+    const into = track.deltaS(a, s), want = into > -60 && into < z1 - a ? Math.max(0, into) + 26 : 20;
+    fly += (want - fly) * Math.min(1, dt * 2.2);
+    for (let i = 0; i < 18; i++) {
+      const g = Math.min(z1 - a - 4, Math.max(5, fly + (i % 6) * 5.5 + Math.sin(time * 1.3 + i * 2.7) * 5));
+      track.pointAt(a + g, Math.sin(time * (0.9 + (i % 5) * 0.13) + i * 1.9) * 8.6, P);
+      flock.setMatrixAt(i, m4.compose(v.set(P.x, P.y + 6.4 + (i % 4) * 0.7 + Math.sin(time * 2.2 + i) * 0.7, P.z), q.setFromAxisAngle(Y, P.heading + Math.cos(time * (0.9 + (i % 5) * 0.13) + i * 1.9) * 0.8), one.setScalar(1)));
+    }
+    flock.instanceMatrix.needsUpdate = true;
     one.setScalar(1);
     for (let i = 0; i < 14; i++) {
-      const f = (time * 0.05 * (1 + (i % 3) * 0.4) + i / 14) % 1;
-      track.pointAt(a + 6 + f * (z1 - a - 12), Math.sin(time * 0.8 + i * 2.2) * 7.5, P);
-      ghosts.setMatrixAt(i, m4.compose(v.set(P.x, P.y + 4.6 + Math.sin(time * 1.6 + i) * 0.8, P.z), q.setFromAxisAngle(Y, P.heading + Math.PI + Math.sin(time + i) * 0.6), one.setScalar(1.15)));
+      const f = (time * 0.05 * (1 + (i % 3) * 0.4) + i / 14) % 1, high = i % 2; // (half of them glide under the beams, the others by the walls, out of the driver's view)
+      track.pointAt(a + 6 + f * (z1 - a - 12), high ? Math.sin(time * 0.8 + i * 2.2) * 7.5 : (i % 4 ? 1 : -1) * (8.6 + Math.sin(time * 0.8 + i) * 1.4), P);
+      ghosts.setMatrixAt(i, m4.compose(v.set(P.x, P.y + (high ? 7.2 : 4.4) + Math.sin(time * 1.6 + i) * 0.8, P.z), q.setFromAxisAngle(Y, P.heading + Math.PI + Math.sin(time + i) * 0.6), one.setScalar(1.15)));
     }
     one.setScalar(1);
     skel.instanceMatrix.needsUpdate = ghosts.instanceMatrix.needsUpdate = true;
   } };
+}
+// a cobweb in a corner (top right of the picture), and a tall pointed window with clouds behind it
+function webTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); g.strokeStyle = '#fff'; g.lineWidth = 2;
+  const R = [0.92, 0.74, 0.84, 0.7, 0.86, 0.76, 0.95], at = (k, f) => { const a = Math.PI / 2 + (k / 6) * (Math.PI / 2); return [256 + Math.cos(a) * 250 * R[k] * f, Math.sin(a) * 250 * R[k] * f]; };
+  for (let k = 0; k < 7; k++) { g.beginPath(); g.moveTo(256, 0); g.lineTo(...at(k, 1)); g.stroke(); }
+  for (let f = 0.16; f < 1; f += 0.14) { g.beginPath(); g.moveTo(...at(0, f)); for (let k = 1; k < 7; k++) { const [x0, y0] = at(k - 1, f), [x1, y1] = at(k, f); g.quadraticCurveTo((x0 + x1) / 2 * 0.94 + 256 * 0.06, (y0 + y1) / 2 * 0.94, x1, y1); } g.stroke(); }
+  return new THREE.CanvasTexture(c);
+}
+function paneTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 226;
+  const g = c.getContext('2d'); g.fillStyle = '#120c1e'; g.fillRect(0, 0, 128, 226);
+  g.beginPath(); g.moveTo(12, 216); g.lineTo(12, 78); g.quadraticCurveTo(16, 30, 64, 8); g.quadraticCurveTo(112, 30, 116, 78); g.lineTo(116, 216); g.closePath(); g.clip();
+  const s = g.createLinearGradient(0, 0, 0, 226); s.addColorStop(0, '#6a5cd0'); s.addColorStop(1, '#c8b8ff'); g.fillStyle = s; g.fillRect(0, 0, 128, 226);
+  g.fillStyle = 'rgba(40,26,86,0.55)'; for (const [x, y, r] of [[30, 60, 26], [70, 48, 24], [100, 74, 26], [20, 130, 22], [58, 146, 30], [104, 138, 24]]) { g.beginPath(); g.ellipse(x, y, r, r * 0.45, 0, 0, 6.29); g.fill(); }
+  g.strokeStyle = '#120c1e'; g.lineWidth = 6; for (const x of [64]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 226); g.stroke(); } for (const y of [80, 124, 168]) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const inHull = (track, t, x, z, w) => { const p = track.project(x, z); return Math.abs(p.lateral) < w && track.deltaS(t.a - 10, p.s) > 0 && track.deltaS(p.s, t.b + 10) > 0; };
 function softTexture(round = false) {
