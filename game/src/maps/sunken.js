@@ -87,9 +87,9 @@ export default {
 
     // --- the sea bed -----------------------------------------------------------------------------
     const spot = (s, lat = 0) => { const p = track.pointAt(track.wrapS(s), lat); return { x: p.x, z: p.z, y: p.y }; };
-    const GRAND = { ...spot(20), R: 185 }, OLD = { x: 612, z: -18, R: 160, y: 3 }, LAB = { ...spot(1408), R: 92 };
+    const GRAND = { ...spot(20), R: 185 }, OLD = { x: 612, z: -18, R: 143, y: 3 }, LAB = { ...spot(1408), R: 92 };
     const flats = [ // level ground: { x, z, r, y, fall }
-      { ...GRAND, r: 192, y: GRAND.y - 1.3, fall: 60 }, { ...OLD, r: 166, y: 1.7, fall: 60 }, { ...LAB, r: 100, y: LAB.y - 1.3, fall: 70 },
+      { ...GRAND, r: 192, y: GRAND.y - 1.3, fall: 60 }, { ...OLD, r: 160, y: 1.7, fall: 60 }, { ...LAB, r: 100, y: LAB.y - 1.3, fall: 70 },
       { ...spot(1160), r: 40, y: 16.4, fall: 46 }, { ...spot(1600, 40), r: 74, y: 16, fall: 70 }, { ...COLOSSUS, r: 34, y: 6, fall: 60 }, { ...spot(4025, -46), r: 60, y: 2, fall: 40 },
     ];
     // (under a tube and across the abyss the ground is its own, not the road's)
@@ -294,7 +294,11 @@ export default {
       const front = onRoad(NAVE.a, 0, -1);
       mesh(frontGeo(half), mats.old, 0, 0, 0, 0, front);
       const glass = [stainedTexture(), stainedTexture(true)], pane = new THREE.MeshBasicMaterial({ map: glass[0], color: new THREE.Color(1.9, 1.9, 1.9), side: THREE.DoubleSide });
-      mesh(new THREE.CircleGeometry(6.4, 32), new THREE.MeshBasicMaterial({ map: glass[1], color: new THREE.Color(2.2, 2.2, 2.2), side: THREE.DoubleSide }), 0, 35.5, 0, 0, front, false);
+      const rose = new THREE.MeshBasicMaterial({ map: glass[1], color: new THREE.Color(2, 2, 2) }), lancet = new THREE.PlaneGeometry(4.6, 11.5);
+      for (const side of [0, Math.PI]) { // the rose window, and tall ones in the towers; lit from within, both ways
+        mesh(new THREE.CircleGeometry(6.4, 32).translate(0, 35.5, 1.35), rose, 0, 0, 0, side, front, false);
+        for (const sd of [-1, 1]) for (const y of [7, 20.6]) mesh(lancet, pane, sd * (half + 8.5), y, side ? -6.62 : 6.62, side, front, false);
+      }
       const b = new THREE.Group();
       b.position.set(half + BELL[0], BELL[1] + 3, 0);
       const bronze = new THREE.MeshStandardMaterial({ color: 0xb8863a, roughness: 0.35, metalness: 0.7, emissive: 0x4a2a08, emissiveIntensity: 0.6, side: THREE.DoubleSide });
@@ -406,7 +410,7 @@ export default {
 
     // --- the glass tubes and what the flood does to them; everything that swims, crawls and patrols -----------------------------------------
     const flood = sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, rand, density, ground, spray, grand, mesh, onRoad });
-    const life = sunkenLife({ scene, track, index, rand, density, ground, top: TOP, abyss, abyssX, tube: tunnels[0], late, kraken, bell, nave: NAVE, giant, lab: LAB, free, underGlass, mesh });
+    const life = sunkenLife({ scene, track, index, rand, density, ground, top: TOP, abyss, abyssX, tunnels, kraken, bell, nave: NAVE, giant, lab: LAB, free, underGlass, mesh });
 
     // reflections: bright water above, dark towers round about, pale sand below
     for (let i = 0; i < 18; i++) {
@@ -418,7 +422,7 @@ export default {
 
     let split = false; // (the scatters are split up after this)
     return {
-      landmark: { s: [NAVE.a + 55], range: 75 }, // up the nave
+      life, landmark: { s: [NAVE.a + 55], range: 75 }, // up the nave
       zones: [{ a: street.a, b: street.b, grip: 0.88, drag: 0.02, spray: [0.7, 0.95, 0.95] }, ...flood.zones],
       onLap: (e) => { life.onLap(e); return flood.onLap(e); },
       onDrop: flood.onDrop,

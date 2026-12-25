@@ -313,7 +313,7 @@ export function corals() {
   return [
     { geo: merge(branch), hues: [0xff5a4a, 0xff8a3a, 0xff4a8a, 0xffd04a], s: [3, 8] },
     { geo: merge(fan), hues: [0xc04aff, 0xff4aa0, 0xff7a3a], s: [3, 8] },
-    { geo: merge(table), hues: [0x3ad8b0, 0x4aa8ff, 0xf0a0c8], s: [3, 7.5] },
+    { geo: merge(table), hues: [0xd05a8a, 0x3a6ae0, 0xe07a3a], s: [3, 7.5] },
     { geo: merge(sponge), hues: [0xffb02a, 0xff6a3a, 0xb060ff], s: [2.5, 6] },
     { geo: colored(brain, 0xffffff), hues: [0x9ad84a, 0xff9ab0, 0x3ac0a0], s: [1.2, 3.4] },
   ];
