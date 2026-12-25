@@ -11,6 +11,7 @@ import { fbm } from '../terrain.js';
 import { rng, colored, instanced } from '../scenery.js';
 import { radialTexture } from '../textures.js';
 import { Mood } from '../finale.js';
+import { every } from '../mapSounds.js';
 
 const smoother = (f) => f * f * f * (f * (f * 6 - 15) + 10); // as the corkscrew twists (rail.js)
 
@@ -476,7 +477,7 @@ export default {
       top: 0x0a0204, horizon: 0x6a1420, bottom: 0x1c0408, cloudColor: 0xd0301c, clouds: 0.75, stars: 1.1, fog: 0x1c060a, density: 0.0008,
       sun: 0xffb8a0, hemiSky: 0xc04a4a, hemiGround: 0x3a0a10, sunK: 0.8, hemiK: 1.15,
     }, { secs: 5, more: clouds });
-    const A = { on: false }, red = new THREE.Color(0xff1a10).multiplyScalar(3.4), amber = new THREE.Color(0xff8a2a);
+    const alarm = every(3.1), A = { on: false }, red = new THREE.Color(0xff1a10).multiplyScalar(3.4), amber = new THREE.Color(0xff8a2a);
     const m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), s3 = new THREE.Vector3();
 
     return {
@@ -492,6 +493,7 @@ export default {
         if (!wreck || j !== breach) return;
         wreck.t = 0; wreck.g.visible = on; span.visible = !on;
         if (on) mood.flash = 1.2;
+        if (on) for (const [n, pitch] of [['explosion', 0.7], ['crack', 0.7]]) mood.world?.sound?.(n, { x: wreck.mid.x, y: wreck.mid.y, z: wreck.mid.z, vol: 1.4, pitch });
       },
       update(dt, time, camera, focus) {
         mood.update(dt);
@@ -515,6 +517,7 @@ export default {
           wreck.blast.visible = wreck.shock.visible = t < 1.8;
           wreck.ringMat.color.copy(red).multiplyScalar(0.25 + 0.75 * (Math.sin(time * 7) > 0 ? 1 : 0.2));
         }
+        if (A.on && wreck && alarm(time)) mood.world.sound?.('alarm', { x: wreck.mid.x, y: wreck.mid.y + 8, z: wreck.mid.z });
         if (A.on && focus) for (const f of fall) {
           f.t -= dt;
           if (f.t < 0) { // another one: in from high on one side, down past the track on the other
@@ -522,6 +525,7 @@ export default {
             f.m.position.set(focus.x + Math.cos(a) * r + Math.cos(a + 1.57) * d, focus.y + 190 + Math.random() * 160, focus.z + Math.sin(a) * r + Math.sin(a + 1.57) * d);
             f.v.set(Math.cos(b) * 250, -28 - Math.random() * 30, Math.sin(b) * 250);
             f.t = 3.4 + Math.random() * 1.6; f.m.visible = true;
+            mood.world.sound?.('jet', { follow: f.m.position, vol: 0.7, pitch: 1.3 });
           }
           f.m.position.addScaledVector(f.v, dt);
           f.m.lookAt(f.m.position.x - f.v.x, f.m.position.y - f.v.y, f.m.position.z - f.v.z);

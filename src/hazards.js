@@ -15,6 +15,7 @@ export class RoadHazards {
     this.scene = scene;
     this.track = track;
     this.list = []; // live: { kind, s, lat, x, y, z, r, active, t, life, mesh }
+    this.onLand = null; // (h): a boulder has just hit the road
     this.rockGeo = colored(new THREE.DodecahedronGeometry(1, 0), 0x8a5a3a, 0xb07a52);
     this.rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
     this.snowGeo = new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -53,9 +54,10 @@ export class RoadHazards {
 
   update(dt) {
     for (let i = this.list.length - 1; i >= 0; i--) {
-      const h = this.list[i];
+      const h = this.list[i], was = h.active;
       h.t += dt;
       h.active = h.kind === 'rock' ? h.t > HAZARD.rock.fall && h.t < h.life - 1 : h.t > HAZARD.snow.grow * 0.6 && h.t < h.life - 2;
+      if (this.onLand && h.kind === 'rock' && h.active && !was) this.onLand(h);
       this.pose(h);
       if (h.t > h.life) { this.scene.remove(h.mesh); this.list.splice(i, 1); }
     }

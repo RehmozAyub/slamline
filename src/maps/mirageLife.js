@@ -7,6 +7,7 @@ import { colored, merge } from '../scenery.js';
 import { radialTexture } from '../textures.js';
 import { RoadHazards } from '../hazards.js';
 import { Mood, roadRibbon } from '../finale.js';
+import { every } from '../mapSounds.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bright = (c, k, extra = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), ...extra });
@@ -150,6 +151,7 @@ function sandstorm({ scene, track, hazards, tower, density, rand }) {
     top: 0x4a3420, horizon: 0xa8703c, bottom: 0x6a4626, cloudColor: 0x8a5c34, clouds: 0.9, stars: 0, sunIntensity: 0.6, glow: 0.2, rays: 0, fog: 0x9a6636, density: 0.0033,
     sun: 0xffa050, hemiSky: 0xd8a064, hemiGround: 0x8a5a30, sunK: 0.35, hemiK: 0.95, envK: 0.7,
   }, { secs: 5 });
+  const blow = every(6.5);
   return {
     mood, zones: [zone],
     onLap(final, reset, world) {
@@ -165,7 +167,8 @@ function sandstorm({ scene, track, hazards, tower, density, rand }) {
       if (W.on) W.t += dt;
       const z = FROM - W.t * SPEED;
       // it goes dark as the wall comes over whoever we are following
-      if (W.on && !mood.on && z < (focus ? focus.z : 0) + 260) mood.set(true);
+      if (W.on && !mood.on && z < (focus ? focus.z : 0) + 260) { mood.set(true); if (focus) mood.world.sound?.('gust', { x: focus.x, y: focus.y + 15, z: focus.z + 60, vol: 1.4 }); }
+      if (mood.on && mood.k > 0.9 && focus && blow(time)) mood.world.sound?.('gust', { x: focus.x + (Math.random() - 0.5) * 160, y: focus.y + 15, z: focus.z + (Math.random() - 0.5) * 160, vol: 0.8, pitch: 0.8 + Math.random() * 0.5 });
       mood.update(dt);
       W.k = mood.k;
       wall.visible = W.on && z > TO;
@@ -186,10 +189,11 @@ function sandstorm({ scene, track, hazards, tower, density, rand }) {
 // shells going up one after another from `at` (list of [x, y, z, height]), worked out on the GPU
 export function fireworks(at, rand) {
   const per = 150, N = at.length * per, pos = new Float32Array(N * 3), dir = new Float32Array(N * 4), col = new Float32Array(N * 3), tm = new Float32Array(N * 2);
-  const HUES = [0xffc24a, 0xff5a6a, 0x5ad8ff, 0xffe8b0, 0xb07aff, 0x6affb0], c = new THREE.Color(), v = new THREE.Vector3();
+  const HUES = [0xffc24a, 0xff5a6a, 0x5ad8ff, 0xffe8b0, 0xb07aff, 0x6affb0], c = new THREE.Color(), v = new THREE.Vector3(), bursts = []; // where and when each opens, for the bang
   at.forEach(([x, y, z, h], b) => {
     c.set(HUES[b % HUES.length]);
     const R = 65 + rand() * 50, late = b * 0.5 + rand() * 0.4;
+    bursts.push({ x, y: y + h, z, t: late + 1 });
     for (let i = 0; i < per; i++) {
       const n = b * per + i;
       v.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize().multiplyScalar(R * (i % 3 ? 1 : 0.6));
@@ -230,7 +234,7 @@ export function fireworks(at, rand) {
   });
   const pts = new THREE.Points(g, mat);
   pts.frustumCulled = false; pts.visible = false; pts.renderOrder = 3;
-  return { pts, mat, length: at.length * 0.5 + 4 };
+  return { pts, mat, bursts, length: at.length * 0.5 + 4 };
 }
 
 function whirlwind(n, map, rand) {
@@ -331,7 +335,7 @@ export function mirageLife({ scene, track, index, rand, density, coast, desert, 
   scene.add(works.pts);
 
   let last = 0;
-  const near = {};
+  const near = {}, noise = (name, o) => { if (storm.mood.world?.sound) storm.mood.world.sound(name, o); };
   return {
     obstacles: hazards.list,
     storm,
@@ -386,7 +390,7 @@ export function mirageLife({ scene, track, index, rand, density, coast, desert, 
       }
       // the speedboats pull out as the race turns on to the corniche, trade places, then peel off to sea
       racers.forEach((r, i) => {
-        if (!r.on && s > 820 && s < 1500 && F.x < 100) { r.on = true; r.x = Math.max(-420, F.x - 40 - i * 25); r.v = 45; }
+        if (!r.on && s > 820 && s < 1500 && F.x < 100) { r.on = true; r.x = Math.max(-420, F.x - 40 - i * 25); r.v = 45; if (!i) noise('horn', { follow: cruisers[0].g.position, vol: 0.8, pitch: 1.5 }); } // (a yacht hoots at them)
         r.g.visible = r.on; r.g.scale.setScalar(1.7);
         if (!r.on) return;
         const target = F.x + 38 + Math.sin(time * 0.6 + i * 2.4) * 26, out = Math.max(0, r.x - 330);
@@ -423,7 +427,8 @@ export function mirageLife({ scene, track, index, rand, density, coast, desert, 
         const on = smooth(0, 0.8, cross.t) * smooth(7, 5, cross.t);
         cross.w.pts.visible = on > 0;
         cross.w.mat.opacity = 0.62 * on;
-        cross.w.set(P.x, P.y - 0.5, P.z, time, 34, 8);
+        cross.w.set(P.x, P.y - 0.5, P.z, time, 34, 8); cross.w.x = P.x; cross.w.y = P.y; cross.w.z = P.z;
+        if (cross.t <= dt) noise('gust', { follow: cross.w, vol: 0.9, pitch: 1.4 });
         if (!cross.dropped && lat * cross.side < 3) {
           // drifts in two of the three lanes, staggered: there is always a way through
           cross.dropped = true;
@@ -436,7 +441,7 @@ export function mirageLife({ scene, track, index, rand, density, coast, desert, 
       // fireworks as the race comes up to the golden frame
       const toFrame = track.deltaS(s, frameS);
       if (focus && time > 20 && W.t < 0 && toFrame > 0 && toFrame < 130) W.t = 0;
-      if (W.t >= 0) { W.t += dt; if (W.t > works.length) W.t = -1; }
+      if (W.t >= 0) { const was = W.t; W.t += dt; for (const b of works.bursts) if (was < b.t && W.t >= b.t) noise('firework', b); if (W.t > works.length) W.t = -1; }
       works.pts.visible = W.t >= 0;
       works.mat.uniforms.uT.value = W.t;
       works.mat.uniforms.uPx.value = innerHeight * 0.9;

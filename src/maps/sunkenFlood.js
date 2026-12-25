@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { merge, instanced, colored } from '../scenery.js';
 import { textTexture, radialTexture } from '../textures.js';
 import { SEA, glow, glassMaterial, sweep, tubeSection, TUBE, TROUGH, A0, A1, archGeo, floodRibbon, jets, lie } from './sunkenSea.js';
+import { every } from '../mapSounds.js';
 
 const AQUA = new THREE.Color(0x7affea).multiplyScalar(1.5), AMBER = new THREE.Color(0xffa21a).multiplyScalar(2.4), RED = new THREE.Color(0xff0a06).multiplyScalar(2.7);
 
@@ -127,20 +128,22 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
     service.material.uniforms.uBreak.value.set(u0 + (u1 - u0) * 0.42, 24);
     service.renderOrder = 4;
     scene.add(service, instanced(new THREE.TorusGeometry(r + 0.2, 0.26, 6, 28, 3.66).rotateZ(-0.26).translate(0, 2, 0), mats.steel, rings), instanced(new THREE.TorusGeometry(r - 0.2, 0.1, 5, 26, 3.66).rotateZ(-0.26).translate(0, 2, 0), alarm, rings.filter((_, i) => i % 2), { cast: false }));
-    gate = { door, open: 0 };
+    gate = { door, open: 0, at: p };
   }
 
-  const S = { phase: 1, wet: 0, t: -1, dropped: false, idx: -1 }, near = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), tint = new THREE.Color();
+  const split = every(4.1), blare = every(3.2), noise = (name, s, o) => { if (S.world?.sound && late) { const p = track.pointAt(track.wrapS(s), 0); S.world.sound(name, { x: p.x, y: p.y + TUBE.up, z: p.z, ...o }); } };
+  const S = { phase: 1, wet: 0, t: -1, dropped: false, idx: -1, world: null }, near = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), tint = new THREE.Color();
   const settle = () => { for (const s of slabs) { s.g.position.set(s.x, s.y, s.z); s.g.rotation.set(0, 0, 0); s.g.visible = true; } shards.visible = false; S.t = -1; };
   return {
     zones, exit,
     onLap({ lap, final, reset, world }) {
-      S.phase = final ? 3 : lap >= 2 ? 2 : 1;
+      S.phase = final ? 3 : lap >= 2 ? 2 : 1; S.world = world;
       if (exit) world.setShortcut(exit, S.phase === 3);
       zones.forEach((z) => { z.on = S.phase === 3; });
       water.material.uniforms.uLap.value = S.phase;
       if (reset) { S.wet = S.phase === 3 ? 1 : 0; if (gate) gate.open = S.wet; S.dropped = false; settle(); }
       if (reset) return null;
+      if (S.phase === 3 && gate) world.sound?.('creak', { x: gate.at.x, y: gate.at.y + 4, z: gate.at.z, vol: 1.5 });
       if (S.phase === 3) return { title: 'THE GLASS IS GOING', sub: 'FLOODGATE OPEN, SOUTH TUBE GONE' };
       return lap === 2 ? { title: 'CRACKS IN THE GLASS', sub: 'PROBABLY NOTHING' } : null;
     },
@@ -162,7 +165,9 @@ export function sunkenFlood({ scene, track, tunnels, late, cuts, mats, alarm, ra
       if (glasses[1] && late) glasses[1].uniforms.uBreak.value.set(late.sLip + late.gap / 2, S.dropped ? late.gap / 2 + 9 : 0);
       if (gate) { gate.open += ((S.phase === 3 ? 1 : 0) - gate.open) * Math.min(1, dt * 2.4); gate.door.rotation.y = gate.open * 1.75; }
       // the road goes as the race comes up to it
-      if (late && S.dropped && S.t < 0) { const d = track.deltaS(near.s, late.sLip); if (d > -60 && d < 330) { S.t = 0; shards.visible = true; } }
+      if (late && S.dropped && S.t < 0) { const d = track.deltaS(near.s, late.sLip); if (d > -60 && d < 330) { S.t = 0; shards.visible = true; noise('crack', late.sLip, { vol: 1.5, pitch: 0.7 }); noise('burst', late.sLip + late.gap / 2, { vol: 1.2 }); } }
+      if (S.phase > 1 && split(time)) noise('crack', south.a + Math.random() * (south.b - south.a), { vol: 0.9, pitch: 0.8 + Math.random() * 0.6 }); // (the glass goes on splitting)
+      if (S.phase === 3 && blare(time)) noise('alarm', south.a, { vol: 0.9 });
       if (S.t >= 0 && S.t < 9) {
         S.t += dt;
         for (const s of slabs) {

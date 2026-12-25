@@ -8,6 +8,7 @@ import { colored, merge, instanced } from '../scenery.js';
 import { radialTexture, textTexture } from '../textures.js';
 import { Train } from '../train.js';
 import * as T from './toyroomProps.js';
+import { every } from '../mapSounds.js';
 
 const { COL, part, rbox, ball, rod, limb } = T;
 const HUES = [COL.red, COL.yellow, COL.blue, COL.green, COL.orange, COL.purple];
@@ -231,6 +232,7 @@ export function toyroomLife(env) {
   function startStrike(s, lat) {
     track.pointAt(s, lat, P); Object.assign(strike, { on: true, t: 0, s: track.wrapS(s), lat, x: P.x, y: P.y, z: P.z });
     Object.assign(pawRock, { s: strike.s, lat, x: P.x, y: P.y, z: P.z, active: false }); obstacles.push(pawRock);
+    slammed = false; noise('hiss', face);
   }
   function endStrike() { strike.on = false; strike.rest = 0.5 + rand() * 0.7; strike.off = rand() * 70; pawRock.active = false; obstacles.length = 0; park(warn, ring, curtain, dust); }
   for (let k = 0; k < DUST; k++) put(dust, k, 0, 0, 0); park(dust);
@@ -265,6 +267,8 @@ export function toyroomLife(env) {
     for (const s of spots) s.intensity = 170 * k;
   }
 
+  const dings = every(2.3), noise = (name, o) => { if (world?.sound) world.sound(name, o); }, tooting = [], face = { x: CAT.x, y: 55, z: CAT.z + 40 };
+  let rolling = false, seen = false, slammed = false;
   const tailP = new THREE.Vector3(); let speed = 0, lastS = 0, lastT = 0, gaze = 0, gazeP = 0;
   const life = {
     landmark: { s: [1935], range: 75 }, trains: trainsAt, obstacles,
@@ -288,7 +292,7 @@ export function toyroomLife(env) {
       return { title: 'LIGHTS OUT', sub: 'The cat is awake. There is a gap in the wall.' };
     },
     update(dt, time, camera, focus) {
-      if (offAt >= 0 && offAt < 9) { offAt += dt; const t = offAt; night = t < 0.08 ? t / 0.08 : t < 0.34 ? 1 : t < 0.42 ? 0.3 : 1; } // click ... click
+      if (offAt >= 0 && offAt < 9) { const was = offAt; offAt += dt; const t = offAt; if (focus) for (const c of [0, 0.34]) if (was <= c && t > c) noise('clap', { x: focus.x, y: focus.y + 12, z: focus.z, pitch: 0.8 }); if (was < 1.3 && t >= 1.3) noise('meow', { ...face, vol: 1.5 }); night = t < 0.08 ? t / 0.08 : t < 0.34 ? 1 : t < 0.42 ? 0.3 : 1; } // click ... click
       setNight(night);
       // under the bed it is dark, even at noon
       const B2 = camera.position, in1 = smooth((B2.x - bed.x0) / 30) * smooth((bed.x1 - B2.x) / 40) * smooth((B2.z - bed.z0 + 6) / 40) * smooth((bed.z1 - B2.z + 6) / 40) * (B2.y < bed.y ? 1 : 0);
@@ -306,9 +310,12 @@ export function toyroomLife(env) {
         put(lamps, k, L0.x, 6.2 + env.crossY(L0.x, L0.z) * 0.3, L0.z, 1, 0, Math.atan2(L0.dx, L0.dz));
         t.units.forEach((u, i) => { t.at(d - u.len / 2, P); const m = trainMeshes[k][i]; m.position.set(P.x, 0.62 + env.crossY(P.x, P.z) * 0.33 + (i ? 0 : Math.abs(Math.sin(time * 9)) * 0.12), P.z); m.rotation.set(0, Math.atan2(P.dx, P.dz), Math.sin(time * 7 + i) * 0.012); d -= u.len + t.gap; });
         const near2 = trainsAt[k] && trainsAt[k].train.crossing(trainsAt[k].tc, trainsAt[k].w, life.tmpC, 5).tIn < 4.5; if (near2) soon = true;
+        if (near2 && !tooting[k]) noise('whistle', { follow: trainMeshes[k][0].position, pitch: 1.5 });
+        tooting[k] = near2;
         for (let i = 0; i < PUFFS; i++) { const a = ((time * 0.62 + i / PUFFS) % 1) * 2; t.at(t.c + t.length / 2 - 3 - a * t.speed * 0.8, P); const g = (0.8 + a * 1.7) * (a > 1.5 ? (2 - a) * 2 : 1) * (near2 ? 1.5 : 1); put(puffs, k * PUFFS + i, P.x + Math.sin(i * 7 + time) * a, 13.4 + a * 5.5, P.z, g); }
       });
       lamps.instanceMatrix.needsUpdate = puffs.instanceMatrix.needsUpdate = true;
+      if (soon && dings(time)) noise('crossing', { ...track.pointAt(cross.s, 0), pitch: 1.25 });
       for (const g of signals) { g.down += ((soon ? 1 : 0) - g.down) * Math.min(1, dt * 4); g.arm.rotation.z = (1 - g.down) * 1.25 * g.sd * -1; const on = soon && Math.sin(time * 9) > 0; g.mats[0].color.setRGB(on ? 5 : 0.2, 0.05, 0.03); g.mats[1].color.setRGB(soon && !on ? 5 : 0.2, 0.05, 0.03); }
 
       // the robot: forward and, when its spring says so, back again
@@ -320,7 +327,7 @@ export function toyroomLife(env) {
       { const beat = time * (nearTo(2250, 420, 60) ? 15 : 7.5) * (1 + 0.2 * night); drummers.forEach((d, k) => { d.g.position.y = Math.abs(Math.sin(beat * 0.5 + k)) * 1.1; d.arms.forEach((a, i) => { a.rotation.x = -0.42 + Math.max(0, Math.sin(beat + (i + k) * Math.PI)) * -0.75; }); }); }
       { const w = 0.1 + 0.05 * Math.sin(time * 0.23); top.position.set(132 + Math.cos(time * 0.21) * 13, 0.35, 28 + Math.sin(time * 0.17) * 20); top.rotation.set(Math.cos(time * 1.9) * w, 0, Math.sin(time * 1.9) * w); topM.rotation.y = time * 7; }
       { // the ball rolls along with whoever leads past the window, and slowly back again
-        const along = s > 430 && s < 940; const want = along ? clamp(F.x - 24, -392, -46) : -60, v = clamp((want - B.x) * 1.4, along ? -62 : -9, along ? 62 : 9); B.v += (v - B.v) * Math.min(1, dt * 2.5); B.x += B.v * dt; beach.position.x = B.x; beach.rotation.z = -B.x / 21; }
+        const along = s > 430 && s < 940; if (along && !rolling) noise('thud', { follow: beach.position, vol: 0.8, pitch: 2 }); rolling = along; const want = along ? clamp(F.x - 24, -392, -46) : -60, v = clamp((want - B.x) * 1.4, along ? -62 : -9, along ? 62 : 9); B.v += (v - B.v) * Math.min(1, dt * 2.5); B.x += B.v * dt; beach.position.x = B.x; beach.rotation.z = -B.x / 21; }
       for (let k = 0; k < MARBLES; k++) { const f = ((time * 0.085 + k / MARBLES) % 1) ** 1.25 * (run.length - 1.01), i = Math.floor(f), a = run[i], b = run[i + 1], u = f - i; put(marbles, k, MR.x + a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + 2.4, MR.z + a[2] + (b[2] - a[2]) * u, 1, f * 0.8); }
       marbles.instanceMatrix.needsUpdate = true;
 
@@ -335,12 +342,13 @@ export function toyroomLife(env) {
 
       // the wall gives way as the race comes round
       if (wall.open && wall.mesh) {
-        if (wall.t < 0) { wall.wait -= dt; const d = track.deltaS(s, wallSc.a); if (wall.wait <= 0 || (d > 0 && d < 330)) wall.t = 0; }
+        if (wall.t < 0) { wall.wait -= dt; const d = track.deltaS(s, wallSc.a); if (wall.wait <= 0 || (d > 0 && d < 330)) { wall.t = 0; for (const n of ['clatter', 'thud']) noise(n, { ...wallSc.path.pointAt(wall.u, 0), vol: 1.4 }); } }
         else if (wall.t < 3) { wall.t += dt; poseWall(wall.t); }
       }
 
       // the cat's eyes, head and tail
       const hx = CAT.x, hz = CAT.z + 30, dx = F.x - hx, dz = F.z - hz, look = clamp(Math.atan2(dx, dz), -1.25, 1.25), far = Math.hypot(dx, dz);
+      { const by = !!focus && far < 170; if (by && !seen && !hunting) noise('meow', { ...face, pitch: 1.1 }); seen = by; } // (it says hello, as long as the light is on)
       gaze += (look - gaze) * Math.min(1, dt * (hunting ? 7 : 3)); gazeP += (clamp(Math.atan2(50, far), 0.04, 0.5) - gazeP) * Math.min(1, dt * 3);
       head.rotation.set(gazeP - 0.06 + Math.sin(time * 0.9) * 0.012, gaze, Math.sin(time * 0.37) * 0.05 + (hunting ? Math.sin(time * 5) * 0.012 : 0)); head.position.y = (hunting ? 47 : 52) + Math.sin(time * 1.1) * 0.5;
       const blink = Math.sin(time * 0.8) > 0.985 ? 1 : 0, shut = hunting ? 0.12 : 0.42 + 0.1 * Math.sin(time * 0.3); for (const e of eyes) { e.e.rotation.y = clamp((look - gaze) * 0.8, -0.3, 0.3); e.lid.rotation.x = -0.55 + (blink ? 1.7 : shut * 1.5); }
@@ -361,6 +369,7 @@ export function toyroomLife(env) {
         else if (t < A + S1 + D) pawAt.set(strike.x, strike.y + 7, strike.z);
         else if (t < A + S1 + D + U) { const f = smooth((t - A - S1 - D) / U); pawAt.lerpVectors(d3.set(strike.x, strike.y + 7, strike.z), REST, f); pawAt.y += Math.sin(f * Math.PI) * 26; flatK = 1 - Math.sin(f * Math.PI); }
         pawRock.active = t >= A + S1 * 0.7 && t < A + S1 + D + 0.08;
+        if (pawRock.active && !slammed) { slammed = true; noise('thud', { x: strike.x, y: strike.y, z: strike.z, vol: 1.4 }); }
         const w = clamp(t / A), on = t < A + S1; if (!on) park(ring, curtain); if (t < A + S1 + D) { warn.position.set(strike.x, strike.y + 0.05, strike.z); warn.scale.setScalar(30 - 9 * w); } else park(warn); warnMat.opacity = 0.35 + 0.65 * w; if (on) { ring.position.set(strike.x, strike.y + 0.06, strike.z); ring.scale.setScalar(6.2 + (1 - w) * 5 + Math.sin(time * 16) * 0.5); ringMat.opacity = 0.55 + 0.45 * Math.sin(time * 16);
         curtain.position.copy(ring.position); curtain.scale.set(ring.scale.x, 3.4, ring.scale.x); curtain.material.uniforms.uK.value = 0.35 + 0.3 * Math.sin(time * 16); }
         const b = t - A - S1; if (b > 0 && b < 0.9) { dust.position.set(0, 0, 0); dust.scale.setScalar(1); for (let k = 0; k < DUST; k++) { const a = k * 0.5236, r = 7 + b * 13; put(dust, k, strike.x + Math.cos(a) * r, strike.y + 0.8 + b * 2.4, strike.z + Math.sin(a) * r, (1.3 + b * 2) * (1 - b / 0.9)); } dust.instanceMatrix.needsUpdate = true; } else park(dust);

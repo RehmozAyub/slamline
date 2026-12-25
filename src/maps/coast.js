@@ -10,6 +10,7 @@ import { rng, colored, merge, instanced, scatter } from '../scenery.js';
 import { waterMaterial, shoreMap } from '../water.js';
 import { radialTexture } from '../textures.js';
 import { Mood, Puffs, ease } from './moodShift.js';
+import { every } from '../mapSounds.js';
 
 const SEA = -1.2;
 const SURGE = 1.6; // where the sea stands in the storm: over the road where that runs lowest
@@ -486,6 +487,8 @@ export default {
     const breakers = (time) => {
       bursts.forEach((b, i) => {
         const t = (time + b.ph * 2) % 5.2; // one every five seconds at each spot, now here, now there
+        if (t < b.was) mood.world.sound?.('splash', b);
+        b.was = t;
         for (let k = 0; k < PER; k++) {
           const n = i * PER + k, [a, u, w] = drops[n], up = b.up * (0.45 + 0.55 * u), age = t - w * 0.25;
           const y = up * age - 9 * age * age;
@@ -497,7 +500,7 @@ export default {
       spray.done();
     };
 
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3();
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(), foghorn = every(9);
     return {
       landmark,
       zones: [flood],
@@ -517,7 +520,9 @@ export default {
         if (mood.on || level > SEA) {
           level += ((mood.on ? SURGE : SEA) - level) * Math.min(1, dt * 0.28);
           if (mood.on && mood.world.weather.amount < 1) mood.world.setWeather(ease(0.25, 0.8, mood.k));
+          if (!flood.on && level > lowY + 0.2) mood.world.sound?.('burst', { ...track.pointAt(lowest, 0), vol: 1.5, pitch: 1.2 });
           flood.on = level > lowY + 0.2;
+          if (mood.k > 0.5 && foghorn(time)) mood.world.sound?.('horn', { x: lp.x, y: 25, z: lp.z, vol: 0.8 }); // (the lighthouse)
           spray.visible = mood.k > 0.4;
           if (spray.visible) breakers(time);
         }

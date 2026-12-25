@@ -10,6 +10,7 @@ import { rng, colored, instanced, scatter } from '../scenery.js';
 import { lavaMaterial } from '../lava.js';
 import { radialTexture } from '../textures.js';
 import { RoadHazards } from '../hazards.js';
+import { every } from '../mapSounds.js';
 import { Mood, SmokeColumn, roadRibbon, spouts } from '../finale.js';
 
 const LAKE = { x: VOLCANO.lake.x * LAYOUT_SCALE, z: VOLCANO.lake.z * LAYOUT_SCALE, rx: VOLCANO.lake.rx * LAYOUT_SCALE, rz: VOLCANO.lake.rz * LAYOUT_SCALE };
@@ -246,6 +247,8 @@ export default {
     const plume = new SmokeColumn(scene, { x: LAKE.x, y: LAVA_Y + 60, z: LAKE.z, h: 560, w: 260, lean: [140, 50], color: 0x1a1210, glow: 0xa03a14, n: 18 });
     // lava bombs: where one is going to land glows first; it falls from over the lake
     const hazards = new RoadHazards(scene, track);
+    const belch = every(8.5), up = { x: LAKE.x, y: LAVA_Y, z: LAKE.z };
+    hazards.onLand = (h) => X.world?.sound?.('explosion', { x: h.x, y: h.y, z: h.z, vol: 0.75, pitch: 1.2 });
     hazards.rockMat.color.set(0x4a3a34); hazards.rockMat.emissive.set(0x7a1c04);
     const ringMap = radialTexture('rgba(255,230,170,0.95)', 'rgba(255,90,0,0)', 128), marks = [];
     for (let k = 0; k < 4; k++) {
@@ -318,6 +321,7 @@ export default {
           for (const m of marks) { m.t = -1; m.h = null; m.g.visible = m.trail.visible = false; }
         }
         plume.set(X.on, reset);
+        if (X.on) for (const n of ['explosion', 'burst']) world.sound?.(n, { ...up, vol: 1.5, pitch: 0.55 });
         return X.on ? { title: 'NOW IT ERUPTS', sub: 'ONE SHORTCUT IS LAVA. ANOTHER JUST OPENED.' } : null;
       },
       landmark: loop ? { s: [track.wrapS(loop.sB + 25)], range: 55 } : null, // coming out of the loop
@@ -325,6 +329,7 @@ export default {
         mood.update(dt);
         if (X.on) {
           X.t += dt;
+          if (belch(time) && X.t > 5) X.world.sound?.('burst', { ...up, vol: 0.8, pitch: 0.7 }); // (another fountain)
           if ((X.strike -= dt) < 0) { // lightning in the ash, or the mountain clearing its throat
             const v = 0.4 + Math.random() * 0.6, wx = X.world && X.world.weather;
             mood.flash = v; X.strike = 2.5 + Math.random() * 4;
