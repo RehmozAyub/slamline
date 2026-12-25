@@ -478,7 +478,7 @@ export default {
       raft.frustumCulled = false; raft.visible = false;
       scene.add(raft);
       animated.push(mat);
-      flood = { a, b, mat, stream, cascade, bits, raft, zone: { a, b, grip: 0.68, drag: 0.055, spray: [0.5, 0.46, 0.34], on: false }, k: 0 };
+      flood = { a, b, mat, stream, cascade, bits, raft, zone: { a, b, grip: 0.68, drag: 0.085, spray: [0.5, 0.46, 0.34], on: false }, k: 0 };
     }
     // the idols awake: red light in their eyes
     const halos = [], m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tmpP = {};
