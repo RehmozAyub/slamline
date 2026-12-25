@@ -26,7 +26,7 @@ export default {
     features: [
       { type: 'loop', from: [JOG.x, JOG.z], to: [jogTo.x, jogTo.z] },
       { type: 'tunnel', from: [165, -285], to: [250, -180], style: 'spook' },
-      { type: 'jump', at: [250, 385], gap: 54, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, sign: 'RINGS OF FIRE' },
+      { type: 'jump', at: [250, 385], gap: 54, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, cheer: true, sign: 'RINGS OF FIRE' },
       { type: 'corkscrew', from: [12, 371], to: [-46, 315], radius: 11 },
     ],
   },  signatures: {

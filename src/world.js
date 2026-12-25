@@ -149,6 +149,7 @@ export async function buildWorld(def, glRenderer, quality, { asphalt, step = asy
     // before rendering a view: sky around its camera, shadows around its car
     prepareView(focus, camera) {
       sky.position.copy(camera.position);
+      if (scenery.prepareView) scenery.prepareView(focus, camera); // (a map may leave out what this camera cannot make out)
       const fx = Math.round(focus.x / snap) * snap, fz = Math.round(focus.z / snap) * snap;
       sun.position.set(fx + sunDir.x * 350, focus.y + sunDir.y * 350, fz + sunDir.z * 350);
       if (world.studio) {

@@ -11,9 +11,9 @@ import { waterMaterial } from '../water.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
 import { screamline, nuggetRun, flumeRun } from './coasterPath.js';
 import { CoasterRide, buildFlume } from './coasterRide.js';
-import { shared, paintMaterial, lampMaterial, bulbMaterial, Bulbs, beamMaterial, crowd, spray, flames, fireworks, glowMat, smooth, box, cyl, ball, bar } from './coasterKit.js';
-import { giantWheel, carousel, swingRide, dropTower, pirateShip, octopus, bumperCars, helterSkelter, bigTop, clownGate, stalls } from './coasterRides.js';
-import { G, WATER, inLagoon, paintGround, buildGround, buildLagoon, spookTexture, hauntedHouse, coasterStation, goldGulch, grandstands } from './coasterLands.js';
+import { shared, paintMaterial, lampMaterial, bulbMaterial, Bulbs, beamMaterial, crowd, spray, flames, fireworks, glowMat, smooth, stripes, box, cyl, ball, bar } from './coasterKit.js';
+import { pendulum, teacups, rainbowSlide, giantWheel, carousel, swingRide, dropTower, pirateShip, octopus, bumperCars, helterSkelter, bigTop, clownGate, stalls } from './coasterRides.js';
+import { G, WATER, inLagoon, parkPaths, paintGround, buildGround, buildLagoon, spookTexture, hauntedHouse, coasterStation, goldGulch, grandstands, rideSigns, candyLane, giantDuck } from './coasterLands.js';
 
 // the haunted house: the road runs through its hall (tunnel.js builds the walls, this map the house on top)
 const SPOOK_TOP = 14;
@@ -24,7 +24,7 @@ const TRAINS = { usual: 8, last: 14 };
 // where the road meets the coaster: [road s, the coaster's tag or metres along]: trains are timed to be there with the race
 const MEETS = [[489, 'over'], [852, 'loop'], [1153, 1742], [2118, 2388], [2272, 2549], [2872, 'splash']];
 const FLOOD = [2566, 2722], SPLASH = [2752, 2806]; // the burst flume's water, the wet patch under its splash
-const DUSK = { top: 0x1c1a5c, horizon: 0xff7f86, bottom: 0x3a2c4a, fog: 0x9a6486, hemi: 0x9a8cff, sun: 0xff9a78, stars: 0.35 };
+const DUSK = { top: 0x0e1c74, horizon: 0xffa06a, bottom: 0x3a2c4a, fog: 0x7a5c96, hemi: 0xb0a8ff, sun: 0xffa878, stars: 0.35 };
 const NIGHT = { top: 0x050824, horizon: 0x4a2a7a, bottom: 0x14102a, fog: 0x33245a, hemi: 0x6a6cff, sun: 0xb48cff, stars: 1 };
 
 export default {
@@ -36,11 +36,11 @@ export default {
   exposure: 1.02,
   envIntensity: 0.95,
   bloom: { strength: 0.32, radius: 0.45, threshold: 1.05 },
-  fog: { color: DUSK.fog, density: 0.00062 },
+  fog: { color: DUSK.fog, density: 0.0005 },
   sky: {
     top: DUSK.top, horizon: DUSK.horizon, bottom: DUSK.bottom,
     sunDir: new THREE.Vector3(-0.8, 0.13, -0.42), sunColor: 0xff8a5a, sunSize: 0.0014, sunIntensity: 3, glow: 0.55,
-    stars: DUSK.stars, clouds: 0.34, cloudColor: 0xff6f8e, horizonSharp: 0.36, rays: 0.1,
+    stars: DUSK.stars, clouds: 0.3, cloudColor: 0xc8509a, horizonSharp: 0.3, rays: 0.1,
   },
   sun: { color: DUSK.sun, intensity: 2.0 },
   hemi: { sky: DUSK.hemi, ground: 0x8a5a68, intensity: 1.45 },
@@ -48,10 +48,10 @@ export default {
   underglow: true,
   headlights: true,
   trackStyle: {
-    road: { base: '#35323c', line: '#fff0d0', edge: '#ffd24a', lanes: 3, roughness: 0.72, cracks: 0.35, patches: 1, wear: 0.8, seed: 233 },
+    road: { base: '#423f49', line: '#fff0d0', edge: '#ffd24a', lanes: 3, roughness: 0.72, cracks: 0, patches: 1, wear: 0.8, seed: 233 },
     kerb: ['#e0203a', '#fff2dc'],
     barrier: { type: 'wall', color: 0xf2e6d8, height: 1.0, glow: [0xffb03a, 0xff5fa8], glowIntensity: 2.0 },
-    embankment: 0x4a5a3c,
+    embankment: 0x8a4a34,
     shoulder: 0x8a7268,
     shortcut: { color: 0x9a5a4a, guide: 0xffd23f, sign: 'STAFF ONLY ›' },
     rail: { glow: 0xffc23a, glowIntensity: 2.6, steel: 0xe8263e, under: 0x2a2434 },
@@ -59,10 +59,10 @@ export default {
   },
 
   build({ scene, track, index, density, envScene, sunDir, shortcut, jumps = [], rails = [], tunnels = [] }) {
-    const rand = rng(4711), hw = track.halfWidth, P = {}, U = shared(), thin = 0.45 + 0.55 * Math.min(1, density);
+    const before = new Set(scene.children), rand = rng(4711), hw = track.halfWidth, P = {}, U = shared(), thin = 0.45 + 0.55 * Math.min(1, density);
     const jump = jumps[0], loop = rails.find((r) => r.kind === 'loop'), twist = rails.find((r) => r.kind === 'corkscrew'), spook = tunnels[0];
     const K = { scene, paint: paintMaterial(0.24), lamp: lampMaterial(1.9), lamp2: lampMaterial(1.35), bulbMat: bulbMaterial(U), thin, rand, density };
-    U.uFog.value = 0.00062;
+    U.uFog.value = 0.0005;
     const free = (x, z, r) => index.nearest(x, z, 2).dist > hw + r;
     const gap = (s, side) => shortcut && shortcut.isGap(s, side);
     const within = (a, b, s, m = 0) => track.deltaS(a - m, s) >= 0 && track.deltaS(s, b + m) >= 0;
@@ -77,8 +77,9 @@ export default {
 
     // --- where the rides stand: [x, z, radius of the plaza, its colour] ---
     const SPOTS = { wheel: [-285, -50, 30, '#c83a5a'], carousel: [-578, 418, 18, '#e8283c'], swing: [-410, -272, 13, '#7a4cd0'], drop: [-30, -316, 11, '#2a5ac0'], ship: [76, -328, 15, '#a03a2a'], octopus: [668, 74, 17, '#2a6ac0'],
-      bump: [-302, -348, 14, '#3a5ac8'], skelter: [-410, 66, 12, '#3a4a8a'], top: [572, -224, 24, '#c8323c'], skelter2: [318, -28, 12, '#3a4a8a'], carousel2: [70, 268, 17, '#e8283c'], swing2: [-120, 120, 13, '#7a4cd0'] };
-    const lamps = [], plazas = Object.values(SPOTS).map(([x, z, r, hue]) => ({ x, z, r, hue }));
+      bump: [-302, -348, 14, '#3a5ac8'], skelter: [-410, 66, 12, '#3a4a8a'], top: [572, -224, 24, '#c8323c'], skelter2: [318, -28, 12, '#3a4a8a'], carousel2: [70, 268, 17, '#e8283c'], swing2: [-120, 120, 13, '#7a4cd0'],
+      pendulum: [706, -204, 18, '#1f8a8a'], cups: [702, 296, 17, '#c85a9a'], slide: [498, -312, 19, '#4a6ac8'], daisy: [446, -138, 13, '#c83a5a'] };
+    const lamps = [], plazas = Object.values(SPOTS).map(([x, z, r, hue]) => ({ x, z, r, hue, path: Math.abs(x) < 480 && z < 330 && z > -360 && !(z < -240 && x < -100) })), paths = parkPaths(plazas);
     const open = (x, z, r) => free(x, z, r) && !inLagoon(x, z) && !plazas.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + r) && offLines(x, z, r + 2);
 
     // --- lamp posts along the road, their light on the ground ---
@@ -92,8 +93,20 @@ export default {
       lamps.push({ x: P.x - P.rx * side * 2, z: P.z - P.rz * side * 2, hue: HUE[k % 3], r: 15 });
     }
 
+    // --- along the park's paths: lamps, little tents ---
+    const tents = [];
+    for (const [x0, z0, xm, zm, x1, z1, w] of paths) {
+      const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 13);
+      for (let k = 1; k < n; k++) {
+        const f = k / n, g = 1 - f, x = g * g * x0 + 2 * g * f * xm + f * f * x1, z = g * g * z0 + 2 * g * f * zm + f * f * z1, dx = g * (xm - x0) + f * (x1 - xm), dz = g * (zm - z0) + f * (z1 - zm), l = Math.hypot(dx, dz) || 1, sd = k % 2 ? 1 : -1;
+        const px = x - (dz / l) * sd * (w / 2 + 1.4), pz = z + (dx / l) * sd * (w / 2 + 1.4), tx = x + (dz / l) * sd * (w / 2 + 6.5), tz = z - (dx / l) * sd * (w / 2 + 6.5);
+        if (open(px, pz, 2)) { poles.push({ x: px, y: G - 0.1, z: pz, ry: Math.atan2(dx, dz), k }); lamps.push({ x: px, z: pz, hue: HUE[k % 3], r: 14 }); }
+        if (open(tx, tz, 7) && !tents.some((t) => Math.hypot(t.x - tx, t.z - tz) < 13)) { tents.push({ x: tx, y: G, z: tz, ry: k, s: 0.9 + rand() * 0.35 }); lamps.push({ x: tx, z: tz, hue: HUE[(k + 1) % 3], r: 16, k: 0.4 }); }
+      }
+    }
+
     // --- the ground, the water -------------------------------------------------------------------------------
-    const ground = buildGround({ scene, index, hw, material: paintGround(track, plazas, lamps, rand) });
+    const ground = buildGround({ scene, index, hw, material: paintGround(track, plazas, paths, lamps, rand) });
     const sea = { sunDir, deep: 0x0a2a5c, shallow: 0x1fa0b0, skyTop: 0x2a2470, skyHorizon: 0xff7f9a, sunColor: 0xffa080, spec: 6, ripple: 0.6 };
     const water = waterMaterial(sea), stream = waterMaterial({ ...sea, deep: 0x1a6a9a, shallow: 0x5fd8e8, ripple: 1.2 });
     buildLagoon({ scene, water, K });
@@ -111,11 +124,14 @@ export default {
     // --- the rides ----------------------------------------------------------------------------------------------
     const at = (k) => { const [x, z] = SPOTS[k]; return [K, x, ground(x, z), z]; };
     const rides = [giantWheel(...at('wheel'), -Math.PI / 4), carousel(...at('carousel')), swingRide(...at('swing')), dropTower(...at('drop')), pirateShip(...at('ship'), 0), octopus(...at('octopus')),
-      bumperCars(...at('bump'), Math.PI), helterSkelter(...at('skelter')), bigTop(...at('top')), helterSkelter(...at('skelter2'), 34), carousel(...at('carousel2'), 1.35), swingRide(...at('swing2'), 30)];
+      bumperCars(...at('bump'), Math.PI), helterSkelter(...at('skelter')), bigTop(...at('top')), helterSkelter(...at('skelter2'), 34), carousel(...at('carousel2'), 1.35), swingRide(...at('swing2'), 30),
+      pendulum(...at('pendulum'), 0.5), teacups(...at('cups')), rainbowSlide(...at('slide'), 0.9), giantWheel(...at('daisy'), 0.5, 17)];
     const clown = clownGate(K, track.pointAt(CLOWN, 0));
     const house = hauntedHouse({ scene, track, tunnel: spook, K, top: SPOOK_TOP + 0.05, free, U });
     const station = coasterStation({ scene, sc: way, K, ground });
     const gulch = goldGulch({ scene, track, K, ground, free: (x, z, r) => free(x, z, r) && !inLagoon(x, z), rides: lines });
+    rides.push(giantDuck(K, 340, 536));
+    rideSigns({ scene, track, K, free, list: [[372, -1, 'SCREAMLINE', '#7a0f2a', 0xffe9a8], [905, -1, 'THE BLACK PUDDING', '#2a1a4a', 0xffc23a], [1556, -1, 'CANDY LANE', '#b02a78', 0xffffff], [1990, -1, 'OCTOPANIC', '#1a3a8a', 0xff9ac0], [2392, -1, 'SPLASH BAY', '#0a5a8a', 0xffffff], [3690, -1, 'WAY OUT (NOT YET)', '#1a6a3a', 0xffffff]] });
     const flume = buildFlume({ scene, path: run, paint: K.paint, water: stream, free, ground });
 
     // --- stalls, stands and the people ------------------------------------------------------------------------------
@@ -136,6 +152,14 @@ export default {
     for (const p of people) { const k = Math.floor(p.x / 200) + ',' + Math.floor(p.z / 200); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(p); }
     for (const list of cells.values()) scene.add(crowd(list, U, rand));
 
+    // giant sweets along CANDY LANE and on the way down to the bay
+    const sweets = [];
+    for (const [s0, s1, side] of [[1580, 1690, -1], [1850, 1980, -1], [1930, 2020, 1], [2240, 2380, -1], [2250, 2290, 1], [2410, 2440, -1]]) for (let s = s0, k = 0; s < s1; s += 11, k++) {
+      track.pointAt(s, side * (hw + 6.5 + (k % 2) * 4), P);
+      if (!gap(s, side) && open(P.x, P.z, 3.4)) sweets.push({ x: P.x, y: P.y - 0.3, z: P.z, ry: P.heading, k: rand() * 40 | 0, s: 0.95 + rand() * 0.5 });
+    }
+    candyLane({ K, spots: sweets });
+
     // --- lamp posts, strings of bulbs over the road, trees, balloons ----------------------------------------------
     scene.add(instanced(merge([cyl(0.13, 0.24, 7.4, 0, 3.7, 0, 0x2a2a48, 8), box(2.6, 0.14, 0.14, 0, 7.1, 0, 0x2a2a48), cyl(0.5, 0.6, 0.7, 0, 0.35, 0, 0x2a2a48, 8), ball(0.2, 0, 7.6, 0, 0xffc040, 6)]), K.paint, poles));
     for (let h = 0; h < 3; h++) scene.add(instanced(merge([-1.2, 1.2].map((x) => colored(new THREE.SphereGeometry(0.46, 10, 8).translate(x, 6.75, 0), 0xffffff))), glowMat(HUE[h], 2.2), poles.filter((p) => p.k % 3 === h), { cast: false }));
@@ -148,8 +172,17 @@ export default {
       fb.line([a.x, a.y + 10.4, a.z], [c.x, c.y + 10.4, c.z], 24, HUES, { sag: 1.7, ph: k * 0.3, wave: 8, size: 0.44 });
     }
     scene.add(instanced(cyl(0.14, 0.2, 10.8, 0, 5.2, 0, 0xf0e8f8, 7), K.paint, masts));
-    const treeSpots = scatter(Math.round(330 * density), rand, [-740, 800, -600, 640], (x, z) => (open(x, z, 7) && free(x, z, 10) && z < 330 + (x > 190 ? 400 : 0) && !stands.some((t) => Math.hypot(t.x - x, t.z - z) < 7) && !people.some((p) => Math.abs(p.x - x) < 3 && Math.abs(p.z - z) < 3) && !(x < -645 && Math.abs(z) < 270) ? { x, y: G - 0.2, z, ry: rand() * 6.28, s: 0.8 + rand() * 0.7 } : null));
-    scene.add(instanced(merge([cyl(0.3, 0.45, 3, 0, 1.5, 0, 0x5a3a2a, 6), ball(2.5, 0, 4.9, 0, 0x2f6a44, 9), ball(1.9, 0.5, 7.2, 0.2, 0x3a7a4a, 8), ball(1.2, -0.1, 9, 0, 0x4a8a50, 7)]), K.paint, treeSpots));
+    // little striped tents along the paths
+    [[0xe8283c, 0xfff0d4], [0x2a6cff, 0xffffff], [0x8a4cff, 0xffc23a]].forEach(([a, c], k) => {
+      const mine = tents.filter((_, i) => i % 3 === k);
+      scene.add(instanced(merge([stripes(12, 4, 0, 4, 3, [a, c]), stripes(12, 4.8, 3, 0.2, 7.4, [a, c]), cyl(0.06, 0.06, 2, 0, 8, 0, 0xffffff, 4), box(1.3, 0.7, 0.06, 0.65, 8.6, 0, a), box(2, 2.4, 0.1, 0, 1.2, 4, 0xffe0a0)]), K.paint, mine));
+      for (const t of mine) for (let j = 0; j < 20; j++) { const an = j * 0.3142; fb.add(t.x + Math.cos(an) * 4.9 * t.s, G + 3.1 * t.s, t.z + Math.sin(an) * 4.9 * t.s, j % 2 ? 0xffd070 : 0xffffff, { ph: j / 6, size: 0.36 }); }
+    });
+    // trees: a belt round the park, more of them inside
+    const treeOk = (x, z) => (open(x, z, 7) && free(x, z, 10) && z < 330 + (x > 190 ? 400 : 0) && !tents.some((t) => Math.hypot(t.x - x, t.z - z) < 8) && !sweets.some((t) => Math.hypot(t.x - x, t.z - z) < 6) && !stands.some((t) => Math.hypot(t.x - x, t.z - z) < 7) && !people.some((p) => Math.abs(p.x - x) < 3 && Math.abs(p.z - z) < 3) && !(x < -645 && Math.abs(z) < 270) ? { x, y: G - 0.2, z, ry: rand() * 6.28, s: 0.8 + rand() * 0.7 } : null);
+    const treeSpots = scatter(Math.round(240 * density), rand, [-560, 560, -300, 300], treeOk);
+    for (let s = 0; s < track.length; s += 7.5 / Math.max(0.3, density)) { track.pointAt(s, -(38 + rand() * 48), P); const t = treeOk(P.x, P.z); if (t) treeSpots.push({ ...t, s: t.s * 1.15 }); }
+    scene.add(instanced(merge([cyl(0.3, 0.45, 3, 0, 1.5, 0, 0x5a3a2a, 5, true), ball(2.5, 0, 4.9, 0, 0x2f6a44, 7), ball(1.9, 0.5, 7.2, 0.2, 0x3a7a4a, 6), ball(1.2, -0.1, 9, 0, 0x4a8a50, 6)]), K.paint, treeSpots));
     treeSpots.forEach((t, i) => { if (i % 2) return; for (let k = 0; k < 14; k++) { const a = k * 1.25, f = k / 14, r = (2.7 - f * 1.9) * t.s; fb.add(t.x + Math.cos(a) * r, G + (3.4 + f * 5.8) * t.s, t.z + Math.sin(a) * r, i % 4 ? 0xffd890 : HUES[i % 5], { ph: rand(), rate: 0.3 + rand() * 0.4, size: 0.36 }); } });
     fb.mesh(scene, thin);
 
@@ -177,7 +210,7 @@ export default {
       vertexShader: 'varying vec2 vUv; varying vec3 vW; void main() { vUv = uv; vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
       fragmentShader: `uniform float uTime, uOn; uniform vec3 uCol; varying vec2 vUv; varying vec3 vW;
         float n(vec2 p) { return sin(p.x * 1.3 + uTime * 2.1) * sin(p.y * 1.1 - uTime * 1.7) + 0.6 * sin(p.x * 2.9 - p.y * 2.3 + uTime * 3.3) + 0.4 * sin(p.y * 5.1 + p.x * 3.7 - uTime * 4.0); }
-        void main() { float h = n(vW.xz * ${k}), foam = smoothstep(1.0, 1.5, h + 0.5 * n(vW.zx * ${k} * 2.3)); vec3 v = normalize(cameraPosition - vW); float f = pow(1.0 - max(0.0, v.y), 3.0);
+        void main() { float h = n(vW.xz * ${k}), foam = smoothstep(0.9, 2.2, h + 0.8 * n(vW.zx * ${k} * 4.3 + h)) * 0.8; vec3 v = normalize(cameraPosition - vW); float f = pow(1.0 - max(0.0, v.y), 3.0);
           float edge = smoothstep(0.0, 0.14, vUv.x + h * 0.03) * smoothstep(1.0, 0.86, vUv.x + h * 0.03);
           gl_FragColor = vec4(uCol * (0.55 + 0.25 * h) + vec3(0.9, 0.55, 0.62) * f * 0.55 + foam * 0.55, uOn * edge * (0.62 + 0.3 * f + 0.2 * foam)); }` });
     const wetMat = puddleMat(0x2a6a8a, '0.5'), floodMat = puddleMat(0x1f7fa6, '0.42');
@@ -233,12 +266,32 @@ export default {
       if (!world) return;
       const u = world.sky.material.uniforms;
       blend(u.uTop.value, DUSK.top, NIGHT.top, k); blend(u.uHorizon.value, DUSK.horizon, NIGHT.horizon, k); blend(u.uBottom.value, DUSK.bottom, NIGHT.bottom, k);
-      u.uStars.value = DUSK.stars + (NIGHT.stars - DUSK.stars) * k; u.uClouds.value = 0.34 * (1 - 0.55 * k); u.uSunIntensity.value = 3 * (1 - k); u.uGlow.value = 0.55 * (1 - 0.75 * k);
+      u.uStars.value = DUSK.stars + (NIGHT.stars - DUSK.stars) * k; u.uClouds.value = 0.3 * (1 - 0.55 * k); u.uSunIntensity.value = 3 * (1 - k); u.uGlow.value = 0.55 * (1 - 0.75 * k);
       blend(scene.fog.color, DUSK.fog, NIGHT.fog, k); if (scene.background && scene.background.isColor) scene.background.copy(scene.fog.color);
       blend(world.hemi.color, DUSK.hemi, NIGHT.hemi, k); blend(world.sun.color, DUSK.sun, NIGHT.sun, k);
     };
 
+    const own = new Set();
+    for (const o of scene.children) if (!before.has(o)) o.traverse((m) => { if (m.material && (!m.material.isShaderMaterial || m.material === K.bulbMat)) own.add(m.material); });
+    let parts = null; // everything standing about, with how far off it can still be made out
+    const c3 = new THREE.Vector3();
+    const listParts = () => {
+      parts = [];
+      scene.traverse((o) => {
+        if (!own.has(o.material) || o.frustumCulled === false || !o.geometry || !o.geometry.attributes.position) return;
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        const r = o.geometry.boundingSphere.radius, all = (o.isInstancedMesh && o.boundingSphere) || o.geometry.boundingSphere;
+        if (o.isPoints ? r > 90 : r > 14) return;
+        parts.push({ o, c: all.center.clone(), r: all.radius, far: o.isPoints ? 800 : Math.max(240, 150 * r) });
+      });
+    };
+
     return {
+      // small things far away are left out of the picture
+      prepareView(focus, camera) {
+        if (!parts) listParts();
+        for (const p of parts) { c3.copy(p.c).applyMatrix4(p.o.matrixWorld); p.o.visible = c3.distanceTo(camera.position) - p.r < p.far; }
+      },
       landmark: { s: [CLOWN], range: 45 }, // in the clown's mouth
       zones: [wet, flood],
       // what a car can be seen doing here: under a train, round the loop with one, through the station
@@ -286,8 +339,8 @@ export default {
         }
         S.rate += (want - S.rate) * Math.min(1, dt * 2.2);
         S.clock += dt * S.rate; S.slow += dt * (1 + S.wild * 0.5);
-        star.update(S.clock); nugget.update(S.slow); flume.update(S.slow);
-        for (const r of rides) r.update(dt, time, S.wild);
+        star.update(S.clock, camera.position); nugget.update(S.slow, camera.position); flume.update(S.slow);
+        for (const r of rides) r.update(dt, time, S.wild, F);
         clown.update(dt, time, S.wild, F);
         house.update(dt, time, s); gulch.update(dt, time);
         water.uniforms.uTime.value = time; stream.uniforms.uTime.value = time * 3;

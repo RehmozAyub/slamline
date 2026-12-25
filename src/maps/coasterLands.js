@@ -13,6 +13,7 @@ import { Bulbs, box, cyl, ball, bar, stripes, glowMat, smooth } from './coasterK
 
 export const G = 0.05; // the flat ground (the road lies at 0.3)
 export const WATER = -0.9;
+const GOLD = 0xffc040;
 const B = { x0: -780, z0: -640, w: 1640, d: 1360 }; // the painted part of the ground (world)
 const GULCH = [-486, 189, 282, 900]; // x0 x1 z0 z1: where the ground is hilly
 // the lagoon: under the jump, round the coaster's splashdown (north) and the log flume's (south)
@@ -23,13 +24,22 @@ export const inLagoon = (x, z) => {
   return inside;
 };
 
+// the paths of the park: from each ride to the nearest of four crossings, and from crossing to crossing.
+// Bent lines [x0, z0, xm, zm, x1, z1, width]
+const HUBS = [[-250, 130], [40, -120], [330, 60], [-20, 190]];
+export function parkPaths(rides) {
+  const link = (x0, z0, x1, z1, w) => [x0, z0, (x0 + x1) / 2 + (z1 - z0) * 0.16, (z0 + z1) / 2 - (x1 - x0) * 0.16, x1, z1, w], out = HUBS.map((h, k) => link(...h, ...HUBS[(k + 1) % 4], 12));
+  for (const r of rides) if (r.path) { const h = [...HUBS].sort((p, q) => Math.hypot(p[0] - r.x, p[1] - r.z) - Math.hypot(q[0] - r.x, q[1] - r.z))[0]; out.push(link(h[0], h[1], r.x, r.z, 8)); }
+  return out;
+}
+
 // --- the ground, painted: one picture for the whole park and one for the light lying on it ---------------------
-// rides: [{ x, z, r, hue }]; lamps: [{ x, z, hue, r }]
-export function paintGround(track, rides, lamps, rand) {
+// rides: [{ x, z, r, hue }]; paths: parkPaths; lamps: [{ x, z, hue, r }]
+export function paintGround(track, rides, paths, lamps, rand) {
   const W = 2048, H = Math.round((W * B.d) / B.w), mk = (k) => { const c = document.createElement('canvas'); c.width = W / k; c.height = H / k; const g = c.getContext('2d'); g.scale(W / k / B.w, H / k / B.d); g.translate(-B.x0, -B.z0); g.lineCap = g.lineJoin = 'round'; return [c, g]; };
   const [a, g] = mk(1), [e, l] = mk(2);
-  g.fillStyle = '#2f4a30'; g.fillRect(B.x0, B.z0, B.w, B.d);
-  for (let k = 0; k < 900; k++) { g.fillStyle = rand() < 0.5 ? 'rgba(70,104,58,0.16)' : 'rgba(26,44,34,0.18)'; g.beginPath(); g.ellipse(B.x0 + 40 + rand() * (B.w - 80), B.z0 + 40 + rand() * (B.d - 80), 10 + rand() * 34, 8 + rand() * 24, rand() * 3, 0, 6.29); g.fill(); }
+  g.fillStyle = '#4c7a48'; g.fillRect(B.x0, B.z0, B.w, B.d);
+  for (let k = 0; k < 900; k++) { g.fillStyle = rand() < 0.5 ? 'rgba(116,160,84,0.16)' : 'rgba(40,74,52,0.2)'; g.beginPath(); g.ellipse(B.x0 + 40 + rand() * (B.w - 80), B.z0 + 40 + rand() * (B.d - 80), 10 + rand() * 34, 8 + rand() * 24, rand() * 3, 0, 6.29); g.fill(); }
   l.fillStyle = '#000'; l.fillRect(B.x0, B.z0, B.w, B.d);
   const P = {}, along = (c, s0, s1, lat = 0) => { c.beginPath(); for (let s = s0; s <= s1; s += 6) { track.pointAt(s, lat, P); if (s === s0) c.moveTo(P.x, P.z); else c.lineTo(P.x, P.z); } };
   const stroke = (c, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
@@ -37,10 +47,9 @@ export function paintGround(track, rides, lamps, rand) {
   g.fillStyle = '#3a3a42'; g.fillRect(-770, -260, 118, 520);
   g.fillStyle = '#c8c0a8'; for (let z = -250; z < 250; z += 3) for (const x of [-760, -736, -712, -688]) if (Math.round(z + 250) % 6 === 0) g.fillRect(x, z, 11, 0.4);
   // paths from ride to ride, round plazas under each
-  const hub = [[-250, 130], [40, -120], [330, 60], [-20, 190]], paver = '#a5897c', edge = '#d8c0a4';
-  const link = (x0, z0, x1, z1, w) => { const mx = (x0 + x1) / 2 + (z1 - z0) * 0.16, mz = (z0 + z1) / 2 - (x1 - x0) * 0.16; for (const [col, ww] of [[edge, w + 1.6], [paver, w]]) { g.beginPath(); g.moveTo(x0, z0); g.quadraticCurveTo(mx, mz, x1, z1); stroke(g, col, ww); } l.beginPath(); l.moveTo(x0, z0); l.quadraticCurveTo(mx, mz, x1, z1); stroke(l, 'rgba(255,190,120,0.10)', w + 4); };
-  hub.forEach(([x, z], k) => link(x, z, ...hub[(k + 1) % 4], 12));
-  for (const r of rides) { const h = [...hub].sort((p, q) => Math.hypot(p[0] - r.x, p[1] - r.z) - Math.hypot(q[0] - r.x, q[1] - r.z))[0]; if (Math.abs(r.x) < 480 && r.z < 330) link(h[0], h[1], r.x, r.z, 8); }
+  const paver = '#a5897c', edge = '#d8c0a4';
+  const link = (x0, z0, mx, mz, x1, z1, w) => { for (const [col, ww] of [[edge, w + 1.6], [paver, w]]) { g.beginPath(); g.moveTo(x0, z0); g.quadraticCurveTo(mx, mz, x1, z1); stroke(g, col, ww); } l.beginPath(); l.moveTo(x0, z0); l.quadraticCurveTo(mx, mz, x1, z1); stroke(l, 'rgba(255,190,120,0.16)', w + 4); };
+  for (const p of paths) link(...p);
   // the paved band along the road, land by land
   const band = (s0, s1, col, w, line) => { along(g, s0, s1); stroke(g, line, w + 2.4); along(g, s0, s1); stroke(g, col, w); };
   band(0, 1190, paver, 62, edge); band(1430, 2300, '#9a8a92', 58, edge); band(2300, 2990, '#6f8f96', 58, '#cfe0d8'); band(3650, track.length, paver, 62, edge);
@@ -105,7 +114,7 @@ export function buildLagoon({ scene, water, K }) {
 // --- the haunted house: its walls stand round the tunnel's slab ----------------------------------------------
 export function spookTexture() { // u: up the wall (8 m), v: along the road (8 m)
   const S = 512, mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return [c, c.getContext('2d')]; }, [a, g] = mk(), [e, l] = mk();
-  for (let y = 0; y < S; y += 32) { g.fillStyle = (y / 32) % 2 ? '#3c2a58' : '#2b2044'; g.fillRect(0, y, S, 32); }
+  for (let y = 0; y < S; y += 32) { g.fillStyle = (y / 32) % 2 ? '#6a489c' : '#4a3478'; g.fillRect(0, y, S, 32); }
   g.fillStyle = '#4a2c1c'; g.fillRect(0, 0, 150, S); g.fillStyle = '#6a4428'; g.fillRect(146, 0, 12, S);
   for (let y = 0; y < S; y += 64) { g.strokeStyle = '#2c1810'; g.lineWidth = 5; g.strokeRect(86, y + 8, 52, 48); }
   l.fillStyle = '#000'; l.fillRect(0, 0, S, S);
@@ -138,7 +147,6 @@ export function hauntedHouse({ scene, track, tunnel, K, top, free, U }) {
       const x = sd * (W + 3.5), h = sd * dir > 0 ? 34 : 27;
       f.push(cyl(5.2, 6, h, x, h / 2 - 1, 0, WALL, 10), cyl(6.4, 5.4, 1.6, x, h - 1, 0, TRIM, 10), colored(new THREE.ConeGeometry(6.8, 15, 10).translate(x, h + 7, 0), ROOF), bar([x, h + 14, 0], [x, h + 18, 0], 0.14, TRIM), box(2.2, 1, 0.12, x + 1.1, h + 17.2, 0, 0x8dff4a));
       for (const [y, hue] of [[8, 0x8dff4a], [16, 0xffa03a], [h - 6, 0x8dff4a]]) lit.push(at(s, x, y, merge([box(1.9, 3, 0.2, 0, 0, dir * 6.0, hue), box(0.2, 3, 1.9, 6.0, 0, 0, hue), box(0.2, 3, 1.9, -6.0, 0, 0, hue)])));
-      b.ring(0, 0, 0, 0, 0, []);
     }
     const gable = new THREE.Shape([[-W, top - 0.4], [-W * 0.5, top + 12], [0, top + 21], [W * 0.5, top + 12], [W, top - 0.4]].map(([x, y]) => new THREE.Vector2(x, y)));
     f.push(colored(new THREE.ExtrudeGeometry(gable, { depth: 3, bevelEnabled: false }).translate(0, 0, -1.5), WALL, 0x54467c), box(W * 2 + 1, 1.6, 4.6, 0, top + 0.2, 0, TRIM));
@@ -173,11 +181,21 @@ export function hauntedHouse({ scene, track, tunnel, K, top, free, U }) {
   const bone = 0xf4f0dc, sk = [ball(0.42, 0, 2.7, 0, bone, 9, 1, 1.1, 1), box(0.42, 0.2, 0.3, 0, 2.32, 0.12, bone), bar([0, 1, 0], [0, 2.3, 0], 0.08, bone, 5), box(0.7, 0.2, 0.3, 0, 1.0, 0, bone)];
   for (let k = 0; k < 4; k++) sk.push(box(0.95 - k * 0.12, 0.09, 0.42, 0, 2.05 - k * 0.24, 0, bone));
   for (const sd of [-1, 1]) sk.push(bar([sd * 0.45, 2.1, 0], [sd * 1.05, 2.5, 0.3], 0.07, bone, 4), bar([sd * 1.05, 2.5, 0.3], [sd * 0.95, 3.2, 0.5], 0.07, bone, 4), bar([sd * 0.25, 1, 0], [sd * 0.3, 0, 0], 0.08, bone, 4), ball(0.12, sd * 0.16, 2.75, 0.36, 0x101010, 5));
+  // lanterns under the ceiling, green and violet by turns, and what else hangs there: spiders on threads
+  const hang = [], webs = [], S8 = [ball(0.75, 0, 0, -0.5, 0x2a1c3c, 10, 1, 0.8, 1.2), ball(0.42, 0, 0, 0.55, 0x3a2850, 8), cyl(0.03, 0.03, 9, 0, 4.9, 0, 0xd8d8f0, 3)];
+  for (const sd of [-1, 1]) { S8.push(ball(0.13, sd * 0.17, 0.12, 0.92, 0x9dff5a, 5)); for (let k = 0; k < 4; k++) { const z = 0.7 - k * 0.42; S8.push(bar([sd * 0.4, 0, z * 0.4], [sd * 1.3, 0.8, z * 1.5], 0.06, 0x2a1c3c, 4), bar([sd * 1.3, 0.8, z * 1.5], [sd * 1.9, -0.7, z * 2.2], 0.05, 0x2a1c3c, 4)); } }
+  for (let s = a + 8, k = 0; s < z1 - 4; s += 9, k++) { track.pointAt(s, k % 2 ? 5.5 : -5.5, P); hang.push({ x: P.x, y: P.y + 8.6, z: P.z, ry: P.heading, color: k % 2 ? 0x8dff4a : 0xb070ff }); if (k % 3 === 1) webs.push({ x: P.x - P.rx * (k % 2 ? 5.5 : -5.5), y: P.y + 6.4, z: P.z - P.rz * (k % 2 ? 5.5 : -5.5), ry: P.heading + Math.PI }); }
+  scene.add(instanced(merge([cyl(0.5, 0.36, 1.1, 0, 0, 0, 0xffffff, 8), ball(0.3, 0, -0.75, 0, 0xffffff, 6)]), K.lamp, hang, { cast: false }), instanced(merge([cyl(0.62, 0.62, 0.16, 0, 0.6, 0, 0x1a1428, 8), cyl(0.05, 0.05, 1.6, 0, 1.3, 0, 0x1a1428, 4)]), K.paint, hang, { cast: false }));
+  const glare = new THREE.Mesh(merge(hang.flatMap((h) => { const c = new THREE.PlaneGeometry(15, 15).rotateX(-Math.PI / 2); return [colored(c.clone().translate(h.x, h.y - 8.2, h.z), h.color), colored(c.translate(h.x, h.y + 0.9, h.z), h.color)]; })), new THREE.MeshBasicMaterial({ vertexColors: true, map: softTexture(true), transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  glare.renderOrder = 2;
+  const spiders = new THREE.InstancedMesh(merge(S8), K.paint, webs.length);
+  spiders.frustumCulled = false;
+  scene.add(glare, spiders);
   const spots = [];
   for (let s = a + 14, k = 0; s < z1 - 8; s += 13, k++) spots.push({ s, sd: k % 2 ? 1 : -1, up: 0 });
   const skel = new THREE.InstancedMesh(merge(sk), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: 0x8dff6a, emissiveIntensity: 0.55 }), spots.length);
   const ghostGeo = merge([colored(new THREE.SphereGeometry(0.8, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2), 0xffffff), cyl(0.8, 1.1, 1.6, 0, -0.8, 0, 0xffffff, 12, true), ball(0.14, -0.28, 0.2, 0.74, 0x101018, 5), ball(0.14, 0.28, 0.2, 0.74, 0x101018, 5), ball(0.16, 0, -0.2, 0.86, 0x101018, 5, 1, 1.6)]);
-  const ghosts = new THREE.InstancedMesh(ghostGeo, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0.75, 1.15, 0.95), transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide }), 14);
+  const ghosts = new THREE.InstancedMesh(ghostGeo, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(0.5, 1.0, 0.75), transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }), 14);
   // bats round the towers
   const bat = new THREE.BufferGeometry(); bat.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.5, 0, 0, -0.5, 1.7, 0, -0.2, 0, 0, -0.5, 0, 0, 0.5, -1.7, 0, -0.2], 3));
   const bats = new THREE.InstancedMesh(bat, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTime: U.uTime }, vertexShader: 'uniform float uTime; void main() { vec3 p = position; float i = float(gl_InstanceID); p.y += abs(p.x) * sin(uTime * 14.0 + i * 1.7) * 0.75; float a = uTime * (0.7 + fract(i * 0.37) * 0.5) + i * 2.4, r = 14.0 + fract(i * 0.61) * 22.0; vec3 q = vec3(p.x * cos(a) + p.z * sin(a), p.y, -p.x * sin(a) + p.z * cos(a)); q += vec3(cos(a) * r, sin(uTime * 0.9 + i) * 4.0 + fract(i * 0.29) * 16.0, -sin(a) * r); gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.012, 0.008, 0.02, 1.0); }' }), 26);
@@ -192,8 +210,10 @@ export function hauntedHouse({ scene, track, tunnel, K, top, free, U }) {
       const d = track.deltaS(s, k.s), on = d > -8 && d < 46;
       k.up += ((on ? 1 : 0) - k.up) * Math.min(1, dt * (on ? 9 : 2.5));
       track.pointAt(k.s, k.sd * (hw + 1.9 - k.up * 0.5), P);
-      skel.setMatrixAt(i, m4.compose(v.set(P.x, P.y - 3.4 + k.up * (3.3 + 0.35 * Math.abs(Math.sin(time * 9 + i))), P.z), q.setFromAxisAngle(Y, P.heading + (k.sd > 0 ? -1 : 1) * (Math.PI / 2) + Math.PI * (k.sd > 0 ? 0 : 0) + Math.sin(time * 11 + i) * 0.25), one.setScalar(1.15)));
+      skel.setMatrixAt(i, m4.compose(v.set(P.x, P.y - 3.6 + k.up * (4.5 + 0.35 * Math.abs(Math.sin(time * 9 + i))), P.z), q.setFromAxisAngle(Y, P.heading + (k.sd > 0 ? -1 : 1) * (Math.PI / 2) + Math.sin(time * 11 + i) * 0.25), one.setScalar(1.5)));
     });
+    webs.forEach((h, i) => spiders.setMatrixAt(i, m4.compose(v.set(h.x, h.y + Math.sin(time * 1.4 + i * 1.9) * 0.9, h.z), q.setFromAxisAngle(Y, h.ry + Math.sin(time * 0.7 + i) * 0.7), one.setScalar(1))));
+    spiders.instanceMatrix.needsUpdate = true;
     one.setScalar(1);
     for (let i = 0; i < 14; i++) {
       const f = (time * 0.05 * (1 + (i % 3) * 0.4) + i / 14) % 1;
@@ -205,11 +225,11 @@ export function hauntedHouse({ scene, track, tunnel, K, top, free, U }) {
   } };
 }
 const inHull = (track, t, x, z, w) => { const p = track.project(x, z); return Math.abs(p.lateral) < w && track.deltaS(t.a - 10, p.s) > 0 && track.deltaS(p.s, t.b + 10) > 0; };
-function softTexture() {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+function softTexture(round = false) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = round ? 128 : 64;
   const g = c.getContext('2d'), r = g.createRadialGradient(64, 32, 2, 64, 32, 62);
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.setTransform(1, 0, 0, 0.5, 0, 16); g.fillStyle = r; g.fillRect(0, -32, 128, 128);
+  if (round) g.translate(0, 32); else g.setTransform(1, 0, 0, 0.5, 0, 16); g.fillStyle = r; g.fillRect(0, -32, 128, 128);
   return new THREE.CanvasTexture(c);
 }
 
@@ -234,9 +254,8 @@ export function coasterStation({ scene, sc, K, ground }) {
   }
   // a front at each end, with the name over the way through
   for (const [u, dir] of [[u0, -1], [u1, 1]]) {
-    const arch = new THREE.Shape(), hole = new THREE.Path();
+    const arch = new THREE.Shape();
     arch.moveTo(-R - 1, base - 1.4); for (let j = 0; j <= 12; j++) { const a = Math.PI * (1 - j / 12); arch.lineTo(Math.cos(a) * (R + 1.2), base + Math.sin(a) * (H + 2.6)); } arch.lineTo(R + 1, base - 1.4); arch.lineTo(-R - 1, base - 1.4);
-    void hole;
     p.push(at(u + dir * 0.6, MID, 0, colored(new THREE.ExtrudeGeometry(arch, { depth: 0.8, bevelEnabled: false }).translate(0, 0, -0.4), RED)));
     path.pointAt(u + dir * 1.4, MID, P);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(25, 5), new THREE.MeshBasicMaterial({ map: textTexture('SCREAMLINE', { bg: '#7a0f2a', fg: '#ffe9a8', accent: '#ffc040' }) }));
@@ -327,4 +346,47 @@ export function grandstands({ scene, track, K, places }) {
   scene.add(m);
   b.mesh(scene, K.thin);
   return people;
+}
+
+// --- along the road: the rides' big signs, and giant sweets instead of trees --------------------------------------
+// list: [s, side, name, background, letters]; a board on two poles, turned to those who come up the road
+export function rideSigns({ scene, track, K, list, free }) {
+  const b = new Bulbs(K.bulbMat), parts = [], P = {}, W = 17, H = 5;
+  for (const [s, side, name, bg, fg] of list) {
+    track.pointAt(s, side * (track.halfWidth + 12.5), P);
+    if (!free(P.x, P.z, 9)) continue;
+    const y = P.y + 9.5, ry = P.heading + Math.PI + side * 0.3, c = Math.cos(ry), n = Math.sin(ry), at = (x, h, z) => [P.x + c * x + n * z, y + h, P.z - n * x + c * z]; // (local +z: toward the traffic)
+    parts.push(merge([box(W + 1.2, H + 1.2, 0.6, 0, 0, -0.4, fg), box(0.7, 13, 0.7, -W / 2 + 1.5, -6.2, -0.8, 0xf4f0ff), box(0.7, 13, 0.7, W / 2 - 1.5, -6.2, -0.8, 0xf4f0ff), colored(new THREE.ConeGeometry(2.1, 3.6, 3).rotateZ(Math.PI / 2 * -side).translate(-side * (W / 2 + 2.6), 0, -0.2), fg), ball(0.9, -W / 2, H / 2 + 1.3, -0.4, GOLD, 8), ball(0.9, W / 2, H / 2 + 1.3, -0.4, GOLD, 8)]).rotateY(ry).translate(P.x, y, P.z));
+    const ink = '#' + fg.toString(16).padStart(6, '0'), board = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: textTexture(name, { bg, fg: ink, accent: ink, font: `italic 900 ${name.length > 10 ? 104 : 140}px Bahnschrift, "Segoe UI", sans-serif` }) }));
+    board.position.set(P.x, y, P.z); board.rotation.y = ry;
+    scene.add(board);
+    for (const h of [-1, 1]) b.line(at(-W / 2 - 0.3, h * (H / 2 + 0.3), 0.3), at(W / 2 + 0.3, h * (H / 2 + 0.3), 0.3), 16, [0xffd070, 0xffffff], { wave: 5, size: 0.36 });
+    for (const x of [-1, 1]) b.line(at(x * (W / 2 + 0.3), -H / 2, 0.3), at(x * (W / 2 + 0.3), H / 2, 0.3), 5, [0xffd070, 0xffffff], { wave: 5, size: 0.36 });
+  }
+  const m = new THREE.Mesh(merge(parts), K.paint);
+  m.castShadow = true;
+  scene.add(m);
+  b.mesh(scene, K.thin);
+}
+// spots: [{ x, y, z, ry, k }]: lollipops and candy canes as tall as houses
+export function candyLane({ K, spots }) {
+  const pop = (a, c) => { const q = [cyl(0.24, 0.24, 7.5, 0, 3.7, 0, 0xfff6ec, 7)], n = 40, pos = [[], []]; // a disc with a spiral on it
+    for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) { const r0 = (j / 6) * 2.7, r1 = ((j + 1) / 6) * 2.7, a0 = (i / n) * 6.2832 + j * 0.55, a1 = ((i + 1) / n) * 6.2832 + j * 0.55, t = pos[Math.floor(i / 5) % 2]; for (const z of [0.36, -0.36]) { const p = (r, an) => [Math.cos(an) * r, 9.6 + Math.sin(an) * r, z * (1 - (r / 2.7) ** 4 * 0.4)]; t.push(...p(r0, a0), ...p(r1, a0 + 0.55), ...p(r1, a1 + 0.55), ...p(r0, a0), ...p(r1, a1 + 0.55), ...p(r0, a1)); } }
+    pos.forEach((t, i) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(t, 3)); g.computeVertexNormals(); q.push(colored(g, i ? a : c)); });
+    q.push(colored(new THREE.TorusGeometry(2.66, 0.3, 6, 26).translate(0, 9.6, 0), a)); return merge(q); };
+  const cane = () => { const q = []; for (let i = 0; i < 18; i++) { const p = (f) => (f < 11 ? [0, f * 0.75, 0] : [1.7 - Math.cos((f - 11) / 7 * 3.4) * 1.7, 8.25 + Math.sin((f - 11) / 7 * 3.4) * 1.7, 0]); q.push(bar(p(i), p(i + 1.04), 0.46, i % 2 ? 0xff2f4a : 0xfff6ec, 8)); } return merge(q); };
+  [pop(0xff4f9a, 0xfff2fa), pop(0x2ac0e8, 0xfff6d8), pop(0xffa020, 0xfff4e0), cane()].forEach((g, k) => K.scene.add(instanced(g, K.paint, spots.filter((t) => t.k % 4 === k))));
+}
+// a rubber duck the size of a house, afloat on the lagoon, watching the race
+export function giantDuck(K, x, z, s = 3.4) {
+  const g = new THREE.Group(), Y = 0xffd21f;
+  const m = new THREE.Mesh(merge([ball(2, 0, 0.9, 0, Y, 18, 1, 0.72, 1.35), colored(new THREE.ConeGeometry(1, 1.7, 10).rotateX(-0.9).translate(0, 1.9, -2.3), Y), ball(1.25, 0, 3.0, 1.3, Y, 16), colored(new THREE.SphereGeometry(0.62, 12, 8).scale(1.1, 0.36, 1.1).translate(0, 2.8, 2.55), 0xff7a1a), ball(0.26, -0.55, 3.4, 2.3, 0x111118, 8), ball(0.26, 0.55, 3.4, 2.3, 0x111118, 8), ball(0.1, -0.5, 3.5, 2.52, 0xffffff, 6), ball(0.1, 0.6, 3.5, 2.52, 0xffffff, 6), ball(1, -1.75, 1.1, -0.2, 0xffc010, 10, 0.4, 0.7, 1.2), ball(1, 1.75, 1.1, -0.2, 0xffc010, 10, 0.4, 0.7, 1.2), cyl(0.6, 0.6, 1.0, 0, 4.6, 1.2, 0x2a3ac0, 14), cyl(1.05, 1.05, 0.12, 0, 4.12, 1.2, 0x2a3ac0, 16)]), K.paint);
+  m.castShadow = true;
+  g.scale.setScalar(s); g.position.set(x, WATER - 0.5, z); g.add(m); K.scene.add(g);
+  let turn = 0;
+  return { r: 6 * s, update(dt, time, wild, focus) {
+    const want = focus ? Math.atan2(focus.x - x, focus.z - z) : 0, d = Math.atan2(Math.sin(want - turn), Math.cos(want - turn));
+    turn += d * Math.min(1, dt * 0.8);
+    g.rotation.set(Math.sin(time * 0.9) * 0.05, turn, Math.sin(time * 1.2) * 0.07); g.position.y = WATER - 0.9 + Math.sin(time * 1.1) * 0.35;
+  } };
 }
