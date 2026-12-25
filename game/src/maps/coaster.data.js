@@ -36,7 +36,7 @@ export default {
     line: { name: 'RIDE CLOSED', line: 'Out of order until further notice.' },
   },
   objectives: [
-    { id: 'thunder', name: 'UNDER THE THUNDER', desc: 'Drive under a coaster train 5 times in one race', deed: 'map:train', need: 5 },
+    { id: 'thunder', name: 'UNDER THE THUNDER', desc: 'Drive under a coaster train 8 times in one race', deed: 'map:train', need: 8 },
     { id: 'twins', name: 'LOOP TWINS', desc: 'Loop the loop next to a looping train twice in one race', deed: 'map:twins', need: 2 },
     { id: 'station', name: 'MIND THE GAP', desc: 'Race through the coaster station on the last lap', deed: 'map:station', need: 1 },
   ],
