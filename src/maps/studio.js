@@ -13,6 +13,7 @@ import { windowTextures, radialTexture, markText } from '../textures.js';
 import { TUNNEL_STYLES, buildTunnels } from '../tunnel.js';
 import { palmGeometry } from './coast.js';
 import * as SET from './studioSets.js';
+import * as PROP from './studioProps.js';
 import { studioLife } from './studioLife.js';
 
 const { smooth, glowMat, box, cyl, ball, bar, loft, PLY, TIMBER, STEEL, CREAM } = SET;
@@ -34,7 +35,7 @@ function lotPaint(roads, rand) {
   const line = (r, w, col, dash = []) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash); g.beginPath(); r.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke(); };
   g.lineJoin = 'round';
   for (const r of roads) line(r, 15, '#fff8ea');
-  for (const r of roads) line(r, 13, '#8c8884');
+  for (const r of roads) line(r, 13, '#7c746c');
   for (const r of roads) line(r, 0.6, '#f8e4a0', [5, 5]);
   g.setLineDash([]);
   return { map: SET.tex(c, false), g, line, flush() { this.map.needsUpdate = true; } };
@@ -64,17 +65,17 @@ export default {
   tagline: 'Five films, one lap, no second takes',
   weatherLabel: 'GOLDEN HOUR',
   layout: LAYOUTS.studio,
-  exposure: 1.0,
+  exposure: 1.08,
   envIntensity: 0.95,
   bloom: { strength: 0.24, radius: 0.4, threshold: 1.1 },
-  fog: { color: 0xe8c8a0, density: 0.00055 },
+  fog: { color: 0xf0cc96, density: 0.00042 },
   sky: {
-    top: 0x2f7cc8, horizon: 0xffd9a0, bottom: 0xb09070,
-    sunDir: new THREE.Vector3(-0.8, 0.4, 0.45), sunColor: 0xffd08a, sunSize: 0.0012, sunIntensity: 7, glow: 0.55,
-    stars: 0.001, clouds: 0.42, cloudColor: 0xffecd0, horizonSharp: 0.5, rays: 0.05,
+    top: 0x0f86d8, horizon: 0xffdc98, bottom: 0xb09070,
+    sunDir: new THREE.Vector3(-0.78, 0.44, 0.5), sunColor: 0xffd08a, sunSize: 0.0012, sunIntensity: 7, glow: 0.55,
+    stars: 0.001, clouds: 0.2, cloudColor: 0xfff0d4, horizonSharp: 0.62, rays: 0.05,
   },
-  sun: { color: 0xffd9a2, intensity: 3.5 },
-  hemi: { sky: 0xa8ccff, ground: 0xb8875a, intensity: 1.15 },
+  sun: { color: 0xffd494, intensity: 4.2 },
+  hemi: { sky: 0xb4d0f4, ground: 0xc89058, intensity: 1.15 },
   smoke: [0.86, 0.76, 0.62],
   trackStyle: {
     road: { base: '#4a4644', line: '#fff4d8', edge: '#ffd24a', lanes: 3, roughness: 0.86, cracks: 0.6, patches: 4, wear: 0.9, seed: 212 },
@@ -87,9 +88,9 @@ export default {
     accent: '#ffb02e',
   },
 
-  build({ scene, track, index, density, envScene, sunDir, shortcut, jumps = [], banks = [], tunnels = [], crossings = [] }) {
+  build({ scene, track, index, density, envScene, sunDir, shortcut, rails = [], jumps = [], banks = [], tunnels = [], crossings = [] }) {
     const rand = rng(1927), hw = track.halfWidth, L = track.length;
-    const jump = jumps[0] || null, bank = banks[0] || null, moon = tunnels[0] || null, cross = crossings[0] || null;
+    const cork = rails[0] || null, jump = jumps[0] || null, bank = banks[0] || null, moon = tunnels[0] || null, cross = crossings[0] || null;
     const scs = shortcut ? shortcut.list : [];
     const scene12 = scs.find((q) => q.a > 1100 && q.a < 1500) || null; // the way through stage 12
     if (scene12) scene12.fence = false; // (a painted wall stands in the way instead)
@@ -114,10 +115,12 @@ export default {
     const paint = lotPaint(roads, rand);
     const bays = (x, z, n, ry) => { const { g } = paint; g.save(); g.translate(x, z); g.rotate(ry); g.strokeStyle = '#fff6e0'; g.lineWidth = 0.35; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * 3, 0); g.lineTo(i * 3, 6); g.stroke(); } g.restore(); };
     for (const b of [[-300, 104, 30, 0], [-150, 104, 36, 0], [40, 104, 40, 0], [-300, -47, 60, 0], [40, -47, 40, 0], [-390, 380, 34, 0], [340, 380, 28, 0], [420, 130, 40, Math.PI / 2]]) bays(...b);
-    const tarmac = new THREE.Color(0xb9ab96), dirt = new THREE.Color(0xc8935a), moss = new THREE.Color(0x54803a), arena = new THREE.Color(0xc07c48), straw = new THREE.Color(0xd4b064), scrub = new THREE.Color(0x7f8c48), wet = new THREE.Color(0x6e7a7a);
+    const tarmac = new THREE.Color(0xd8b888), dirt = new THREE.Color(0xc8935a), moss = new THREE.Color(0x5c9038), arena = new THREE.Color(0xc07c48), straw = new THREE.Color(0xd4b064), scrub = new THREE.Color(0x7f8c48), wet = new THREE.Color(0x6e7a7a);
     const inBox = (x, z, x0, x1, z0, z1, m = 14) => smooth(-m, m, Math.min(x - x0, x1 - x, z - z0, z1 - z));
     const ground = buildTerrain({
-      size: [2560, 1800], res: [190, 134], center: [-20, -25], heightAt: groundY,
+      size: [2560, 1800], res: [190, 134], center: [-20, -25],
+      // (the moon has a floor of its own, with a pit under the corkscrew)
+      heightAt: (x, z) => { if (moon) { const n = index.nearest(x, z, 3), q = n.dist < 26 ? track.project(x, z) : null; if (q && q.s > moon.a + 14 && q.s < moon.b - 14) return -6; } return groundY(x, z); },
       colorAt: (c, x, y, z, ny) => {
         const n = fbm(x * 0.02, z * 0.02, 3);
         c.copy(tarmac).multiplyScalar(0.9 + n * 0.22);
@@ -146,7 +149,7 @@ export default {
       black: new THREE.MeshBasicMaterial({ color: 0x050507 }),
     };
     const night = { mats: [[M.lamp, 0.9, 5], [M.bulb, 1.7, 3.4]], pools: null, emissive: [] };
-    const yard = new SET.Yard(scene), signs = new SET.Signs();
+    const yard = new SET.Yard(scene, 240), signs = new SET.Signs();
     const people = [], cowboys = [], CLOTHES = [0xc2542e, 0x2f6a7a, 0xf0e2c4, 0xe0a83a, 0x7a3a5a, 0x4a7a4a, 0x26343c, 0xd8d0c0];
     const crowd = (list, x, y, z, ry, wave = 1) => list.push({ x, y, z, ry, s: 0.94 + rand() * 0.12, wave, color: CLOTHES[Math.floor(rand() * 8)] });
     const lampPools = [];
@@ -240,7 +243,7 @@ export default {
       const W = hw + 24, H = 33, a = moon.a, b = moon.b, mid = at((a + b) / 2, 0), D = b - a, h = mid.heading;
       const cloth = starCloth(); cloth.repeat.set(1, 1);
       const inside = new THREE.Mesh(new THREE.BoxGeometry(W * 2, H, D - 0.6), new THREE.MeshBasicMaterial({ map: cloth, side: THREE.BackSide, color: 0xffffff }));
-      { const uv = inside.geometry.attributes.uv, n = [[D, H], [D, H], [W * 2, D], [W * 2, D], [W * 2, H], [W * 2, H]]; for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) uv.setXY(f * 4 + i, uv.getX(f * 4 + i) * n[f][0] / 46, uv.getY(f * 4 + i) * n[f][1] / 46); inside.geometry.setIndex([...inside.geometry.index.array].filter((_, i) => i < 24)); } // (no end walls: they have doors)
+      { const uv = inside.geometry.attributes.uv, n = [[D, H], [D, H], [W * 2, D], [W * 2, D], [W * 2, H], [W * 2, H]]; for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) uv.setXY(f * 4 + i, uv.getX(f * 4 + i) * n[f][0] / 46, uv.getY(f * 4 + i) * n[f][1] / 46); inside.geometry.setIndex([...inside.geometry.index.array].filter((_, i) => i < 18)); } // (no end walls, they have doors; no floor)
       inside.position.set(mid.x, H / 2 - 0.5, mid.z); inside.rotation.y = h;
       scene.add(inside);
       const shell = SET.stageGeo(W * 2 + 3, H + 2, D, 0xf6e6c8), door = 16, dh = 19;
@@ -268,7 +271,8 @@ export default {
         const x = fp.getX(i), z = fp.getZ(i), side = smooth(hw + 2, hw + 8, Math.abs(x));
         let y = -0.12 + side * (fbm(x * 0.12 + 40, z * 0.12, 3) - 0.3) * 2.6;
         for (const [cx, cz, r] of craters) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.5) y += (d < 1 ? -0.9 * (1 - d * d) + 0.7 * d ** 4 : 0.7 * (1.5 - d) * 2) * r * 0.24 * side; }
-        fp.setY(i, y - (side < 0.02 ? 0.12 : 0));
+        const s = (a + b) / 2 + z, pit = cork ? smooth(cork.s0 - 1, cork.s0 + 6, s) * (1 - smooth(cork.s1 - 6, cork.s1 + 1, s)) * (1 - smooth(hw + 5, hw + 10, Math.abs(x))) : 0;
+        fp.setY(i, (y - (side < 0.02 ? 0.12 : 0)) * (1 - pit) - 4.6 * pit);
       }
       fl.computeVertexNormals();
       const dust = new THREE.Mesh(fl, addWorldDetail(new THREE.MeshStandardMaterial({ color: 0xaab0bc, emissive: 0x4a5670, emissiveIntensity: 0.75, roughness: 1 }), { fine: [0.7, 0.6], macro: [0.05, 0.5], rough: 0 }));
@@ -379,20 +383,28 @@ export default {
     }
 
     // --- the jungle: thick, green, and lit from behind by lamps on stands ---------------------------------------------
-    const rexAt = { s: 2452, lat: hw + 13 };
+    const rexAt = { s: 2452, lat: hw + 11.5 };
     const jungle = { a: 2075, b: 2850 };
     {
-      const trees = [[], [], []], ferns = [[], []], keep = (x, z, r) => index.nearest(x, z, 4).dist > hw + r;
-      const rp = at(rexAt.s, rexAt.lat), nearRex = (x, z) => { const s = track.project(x, z).s, d = track.deltaS(rexAt.s, s), lat = track.project(x, z).lateral; return d > -26 && d < 250 && lat > hw && lat < hw + 34; }; // (his clearing, and the way he walks)
+      const trees = [[], [], []], far = [[], [], []], ferns = [[], []], keep = (x, z, r) => index.nearest(x, z, 4).dist > hw + r;
+      const rp = at(rexAt.s, rexAt.lat), nearRex = (x, z) => { const s = track.project(x, z).s, d = track.deltaS(rexAt.s, s), lat = track.project(x, z).lateral; return d > -26 && d < 215 && lat > hw && lat < hw + 34; }; // (his clearing, and the way he walks)
       const open = (x, z, r) => keep(x, z, r) && !nearRex(x, z) && !solid.some(([a, b, q]) => Math.hypot(a - x, b - z) < q + 5);
-      for (let s = jungle.a; s < jungle.b; s += 6.5) for (const side of [-1, 1]) for (const [lat, gapTo] of [[hw + 8, 7.5], [hw + 17, 7.5], [hw + 29, 8]]) {
+      for (let s = jungle.a; s < jungle.b; s += 6.5) for (const side of [-1, 1]) for (const lat of [hw + 8, hw + 17, hw + 29]) {
         const p = at(s + rand() * 5, side * (lat + rand() * 6)), y = groundY(p.x, p.z);
         if (gap(s, side, 6) || !open(p.x, p.z, 5.5)) continue;
-        if (rand() < (lat < hw + 10 ? 0.42 : 0.72) * (0.45 + 0.55 * density)) trees[Math.floor(rand() * 3)].push({ x: p.x, y: y - 0.4, z: p.z, ry: rand() * 6.28, s: 0.72 + rand() * 0.55 });
+        if (rand() < (lat < hw + 10 ? 0.42 : 0.5) * (0.45 + 0.55 * density)) trees[Math.floor(rand() * 3)].push({ x: p.x, y: y - 0.4, z: p.z, ry: rand() * 6.28, s: 0.72 + rand() * 0.55 });
         for (let k = 0; k < 3; k++) { const a = rand() * 6.28, r = rand() * 5, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (keep(x, z, 3.2) && rand() < density) ferns[k % 2].push({ x, y: groundY(x, z) - 0.15, z, ry: a, s: 0.7 + rand() * 0.9 }); }
       }
-      for (let k = 0; k < 420 * density; k++) { const x = -540 + rand() * 600, z = -620 + rand() * 470; if (lotY(x, z) < 0.25 && z > -425) continue; if (open(x, z, 12)) trees[k % 3].push({ x, y: groundY(x, z) - 0.4, z, ry: rand() * 6, s: 0.8 + rand() * 0.6 }); }
-      trees.forEach((l, k) => scene.add(instanced(SET.jungleTree(k), M.leaf, l)));
+      for (let k = 0; k < 190 * density; k++) { const x = -540 + rand() * 600, z = -620 + rand() * 470; if (lotY(x, z) < 0.25 && z > -425) continue; if (open(x, z, 12)) far[k % 3].push({ x, y: groundY(x, z) - 0.4, z, ry: rand() * 6, s: 0.8 + rand() * 0.6 }); }
+      trees.forEach((l, k) => { const g = SET.jungleTree(k); scene.add(instanced(g, M.leaf, l), instanced(g, M.leaf, far[k], { cast: false })); });
+      // along the way through the trees
+      const way = scs.find((q) => q.a > 2000 && q.a < 2300);
+      if (way) for (let u = 40; u < way.path.length - 40; u += 5) for (const sd of [-1, 1]) for (const lat of [9, 13, 19]) {
+        const p = way.path.pointAt(u + rand() * 4, sd * (lat + rand() * 3)), y = groundY(p.x, p.z);
+        if (!open(p.x, p.z, 5) || Math.abs(way.path.project(p.x, p.z).lateral) < 8.5) continue;
+        if (lat > 9 && rand() < 0.3 * density) trees[Math.floor(rand() * 3)].push({ x: p.x, y: y - 0.4, z: p.z, ry: rand() * 6.28, s: 0.7 + rand() * 0.5 });
+        else if (rand() < 0.75 * density) ferns[u % 2].push({ x: p.x, y: y - 0.15, z: p.z, ry: rand() * 6, s: 0.8 + rand() * 0.9 });
+      }
       ferns.forEach((l, k) => scene.add(instanced(SET.fern(k), M.leaf, l, { cast: false, receive: true })));
       // the way in: a timber gate; the volcano, finished on one side only
       const g0 = at(2068, 0), logs = [];
@@ -432,7 +444,7 @@ export default {
       // the sky behind it, bent round the far side
       const H = 46, pts = line(l1 + 5, (p) => p), pos = [], uv = [], idx = [];
       let run = 0; const lens = pts.map((p, i) => (run += i ? Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z) : 0));
-      pts.forEach((p, i) => { pos.push(p.x, -0.3, p.z, p.x, H, p.z); uv.push(lens[i] / run, 0, lens[i] / run, 1); if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); } });
+      pts.forEach((p, i) => { pos.push(p.x, -0.3, p.z, p.x, H, p.z); uv.push(lens[i] / run, 0, lens[i] / run, 1); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
       const sky = new THREE.BufferGeometry(); sky.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sky.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sky.setIndex(idx); sky.computeVertexNormals();
       const cloth = new THREE.Mesh(sky, mat); cloth.castShadow = true; scene.add(cloth);
       const plyBack = sky.clone(); { const i2 = [...idx]; for (let i = 0; i < i2.length; i += 3) [i2[i + 1], i2[i + 2]] = [i2[i + 2], i2[i + 1]]; plyBack.setIndex(i2); const u2 = plyBack.attributes.uv; for (let i = 0; i < u2.count; i++) u2.setXY(i, u2.getX(i) * run / 4.8, u2.getY(i) * H / 4.8); plyBack.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(1), 3)); plyBack.computeVertexNormals(); }
@@ -452,28 +464,54 @@ export default {
       const day = ['#d8b8a0', '#a8bcc4', '#e0d0a8', '#c08a78'].map((w, i) => { const t = windowTextures({ cols: 6, rows: 8, wall: w, frame: '#5a5048', lit: ['#ffe0a0', '#ffd080', '#fff4d0'], litChance: 0.5, seedValue: 7 + i * 9 }); return new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissive, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.75 }); });
       night.emissive.push(...day.map((m) => [m, 0.12, 1.3]));
       const tower2 = (w, h, d, st) => { const g = [], add = (W, H, D, y) => { const b = new THREE.BoxGeometry(W, H, D), uv = b.attributes.uv; for (let i = 0; i < 24; i++) { const f = i >> 2; uv.setXY(i, f === 2 || f === 3 ? 0.02 : uv.getX(i) * Math.round((f < 2 ? D : W) / 1) / 6, f === 2 || f === 3 ? 0.02 : uv.getY(i) * Math.round(H / 1.1) / 8); } g.push(b.translate(0, y + H / 2, 0)); }; add(w, h * (st ? 0.62 : 1), d, 0); if (st) add(w * 0.7, h * 0.38, d * 0.7, h * 0.62); return merge(g); };
-      const protos = [tower2(5, 9, 5, 0), tower2(4, 13, 4, 1), tower2(7, 6, 5, 0), tower2(4.4, 17, 4.4, 1), tower2(8, 4, 6, 0)], lists = protos.map(() => day.map(() => [])), roofs = [], cars = [], crushed = [];
+      const protos = [tower2(5, 9, 5, 0), tower2(4, 13, 4, 1), tower2(7, 6, 5, 0), tower2(4.4, 17, 4.4, 1), tower2(8, 4, 6, 0)], roofs = [], cars = [], crushed = [];
       const path = scs.find((q) => q.a > 3200), P = {};
       const trail = (x, z) => Math.hypot(x - city.x, z - city.z) < 27;
-      for (let gx = -1; gx < 40; gx++) for (let gz = -1; gz < 32; gz++) {
+      for (let gx = -1; gx < 40; gx++) for (let gz = -15; gz < 32; gz++) {
         const x = -770 + gx * 11.5, z = 34 + gz * 11.5;
-        if (x > -375 || z > 330 || (x > -430 && z < 40)) continue;
+        if (x > -375 || z > 330 || (x > -430 && z < 40) || (z < 20 && (x > -455 || lotY(x, z) > 0.02))) continue;
         const d = index.nearest(x, z, 4).dist, wide = Math.floor(gx / 3) !== Math.floor((gx - 1) / 3) || Math.floor(gz / 3) !== Math.floor((gz - 1) / 3); // (every third row is a street)
         if (d < hw + 6.4 || solid.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + 5)) continue;
         if (z > 290 && x < -460) continue;
         if (wide) { if (rand() < 0.5) cars.push({ x, y: -0.12, z, ry: Math.floor(rand() * 4) * 1.571, color: CLOTHES[Math.floor(rand() * 8)] }); continue; }
         if (trail(x, z) || rand() < 0.07) { crushed.push({ x, y: -0.3, z, ry: rand() * 6, s: 0.8 + rand() * 0.5 }); continue; }
-        const near = smooth(95, 30, Math.hypot(x - city.x, z - city.z)), k = rand() < 0.3 + near * 0.45 ? 1 + 2 * Math.floor(rand() * 2) : [0, 2, 4][Math.floor(rand() * 3)], sy = (0.75 + rand() * 0.6) * (d < hw + 12 ? 0.75 : 1);
-        lists[k][Math.floor(rand() * 4)].push({ x: x + rand() - 0.5, y: -0.3, z: z + rand() - 0.5, ry: Math.floor(rand() * 4) * 1.571, sx: 1, sy, sz: 1 });
+        const near = smooth(95, 30, Math.hypot(x - city.x, z - city.z)), view = z < city.z + 10 && Math.abs(x - city.x) < 75, k = !view && rand() < 0.3 + near * 0.45 ? 1 + 2 * Math.floor(rand() * 2) : [0, 2, 4][Math.floor(rand() * 3)], sy = (0.75 + rand() * 0.6) * (d < hw + 12 ? 0.75 : 1);
+        yard.add(day[Math.floor(rand() * 4)], protos[k], x + rand() - 0.5, -0.3, z + rand() - 0.5, Math.floor(rand() * 4) * 1.571, [1, sy, 1]);
         if (rand() < 0.5) roofs.push({ x, y: -0.3 + [9, 13, 6, 17, 4][k] * sy, z, s: 0.7 + rand() * 0.6 });
       }
-      protos.forEach((g, k) => day.forEach((m, j) => { if (lists[k][j].length) scene.add(instanced(g, m, lists[k][j], { receive: true })); }));
       scene.add(instanced(merge([cyl(0.7, 0.7, 1.2, 0, 1, 0, 0x8a5a3a, 8), colored(new THREE.ConeGeometry(0.8, 0.6, 8).translate(0, 1.9, 0), 0x5a3a2a), box(1.6, 0.8, 1.2, 1.2, 0.4, 0.6, 0x9aa0a4)]), M.paint, roofs));
       scene.add(instanced(merge([box(0.5, 0.25, 1.1, 0, 0.22, 0, 0xffffff), box(0.44, 0.2, 0.55, 0, 0.42, -0.05, 0xd8e4ea)]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 }), cars));
       scene.add(instanced(merge([...Array.from({ length: 9 }, () => box(1 + rand() * 3, 0.4 + rand() * 1.6, 0.4 + rand() * 2, (rand() - 0.5) * 7, 0.5 + rand() * 0.6, (rand() - 0.5) * 7, [0xb8a898, 0x9a8a80, 0xd0c0a0][Math.floor(rand() * 3)], rand() * 3)), box(6, 0.3, 5, 0, 0.2, 0, 0x7a706a)]), M.paint, crushed));
       const t = at(3352, -(hw + 9)), ry = face(t, -1) + 0.5; signs.add('RUBBER TERROR\nCITY SCALE 1:12. TERROR SCALE 1:1', 15, 5, t.x, 6, t.z, ry, { bg: '#4a1a6a', fg: '#d8f050', px: 900, rim: '#d8f050' });
       yard.add(M.paint, merge([box(0.4, 8, 0.4, -6, 4, -0.3, STEEL), box(0.4, 8, 0.4, 6, 4, -0.3, STEEL), box(15.4, 5.4, 0.2, 0, 6.3, -0.15, 0x2a1040)]), t.x, -0.3, t.z, ry);
       for (const [s, lat] of [[3440, -17], [3560, -17], [3660, -18], [3790, -17], [3900, -17]]) { const p = at(s, lat); if (clear(p.x, p.z, 5)) { lampTower(p.x, p.z, face(p, Math.sign(lat)), 14); crowd(people, p.x + 3, -0.2, p.z, face(p, Math.sign(lat))); crowd(people, p.x - 2, -0.2, p.z + 1, face(p, Math.sign(lat))); } }
+    }
+
+    // --- films nobody finished, and what stands about between them ---------------------------------------------------------
+    {
+      const put = (mat, geo, s, lat, w, h, title, o) => {
+        const p = at(s, lat), ry = face(p, Math.sign(lat)), y = groundY(p.x, p.z) - 0.1, c = Math.cos(ry), n = Math.sin(ry);
+        yard.add(mat, geo, p.x, y, p.z, ry); solid.push([p.x, p.z, w / 2 + 2]);
+        if (h) { yard.add(M.ply, SET.plySheet(w, h, -0.55), p.x, y, p.z, ry); yard.add(M.paint, SET.flatBack(w, h), p.x - n * 0.5, y, p.z - c * 0.5, ry); }
+        const q = [p.x + c * (w / 2 + 5) + n * 5, y, p.z - n * (w / 2 + 5) + c * 5]; // the film's own board beside it
+        signs.add(title, 8, 3.2, q[0], y + 4, q[2], ry, { px: 520, ...o });
+        yard.add(M.paint, merge([box(0.3, 5, 0.3, -3, 2.4, -0.25, TIMBER), box(0.3, 5, 0.3, 3, 2.4, -0.25, TIMBER)]), ...q, ry);
+        for (let k = 0; k < 3; k++) crowd(people, p.x + n * (9 + k) + c * (k * 3 - 8), y, p.z + c * (9 + k) - n * (k * 3 - 8), ry);
+        return [p.x, y, p.z, ry];
+      };
+      put(M.ship, PROP.castle(rand), 1452, hw + 24, 46, 12, 'SIR LOIN AND THE\nHALF CASTLE', { bg: '#2f5a8a', fg: '#ffe6a0' });
+      put(M.paint, PROP.temple(), 1655, -(hw + 24), 34, 0, 'TOGAS: THE MUSICAL', { bg: '#f4ead4', fg: '#b04a28' });
+      const h = put(M.paint, PROP.crookedHouse(), 1160, -(hw + 26), 26, 9, 'THE HOUSE THAT\nMOANED', { bg: '#2c2438', fg: '#a8f070' });
+      yard.add(M.bulb, PROP.crookedLights(), ...h);
+      put(M.paint, PROP.northPole(rand), 2985, -(hw + 26), 44, 0, 'POLE POSITION.\nSNOW BY THE BUCKET', { bg: '#d8ecf8', fg: '#1c4a7a' });
+      const bits = PROP.clutter();
+      let k = 0;
+      for (const [a, b, sides] of [[470, 620, [-1, 1]], [930, 1800, [-1, 1]], [2850, 3240, [-1]], [3240, 3420, [1]], [3890, L - 6, [1, -1]]]) for (const side of sides) for (let s = a + (side > 0 ? 9 : 0); s < b; s += 19 + rand() * 13) {
+        const p = at(s, side * (hw + 9 + rand() * 5)), i = Math.floor(rand() * bits.length);
+        if (gap(s, side, 14) || !clear(p.x, p.z, 7) || (cross && Math.abs(track.deltaS(s, cross.s)) < 24) || (jump && jump.near(s, 20)) || solid.some(([x, z, r]) => Math.hypot(x - p.x, z - p.z) < r + 3)) continue;
+        yard.add(M.paint, bits[(i + k++) % bits.length], p.x, groundY(p.x, p.z), p.z, i < 3 ? p.heading + (rand() < 0.5 ? Math.PI : 0) : face(p, side) + rand() - 0.5);
+        solid.push([p.x, p.z, 3.4]);
+      }
     }
 
     // --- all along the lap: lamp towers by the road, crew, the fans before the line ----------------------------------------

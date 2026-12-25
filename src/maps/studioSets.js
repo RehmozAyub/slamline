@@ -469,7 +469,7 @@ export const filmCamera = (s = 1) => merge([box(0.5, 0.6, 1, 0, 0, 0, 0x202228),
 // people: feet at 0, facing +z. uv marks what the crowd's shader moves and dyes (x: 1 an arm, y: 1 the clothes that take the instance's colour)
 export function person(hat = null) {
   const mark = (g, arm, dye) => { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, arm, dye); return g; };
-  const p = [mark(box(0.34, 0.85, 0.24, 0, 0.42, 0, 0x3a4256), 0, 0), mark(box(0.48, 0.66, 0.28, 0, 1.16, 0, 0xffffff), 0, 1), mark(colored(new THREE.IcosahedronGeometry(0.17, 1).translate(0, 1.68, 0), 0xc89068), 0, 0), mark(box(0.3, 0.12, 0.32, 0, 1.8, -0.03, 0x3a2416), 0, 0)];
+  const p = [mark(box(0.34, 0.85, 0.24, 0, 0.42, 0, 0x3a4256), 0, 0), mark(box(0.48, 0.66, 0.28, 0, 1.16, 0, 0xffffff), 0, 1), mark(colored(new THREE.IcosahedronGeometry(0.18, 0).translate(0, 1.68, 0), 0xc89068), 0, 0), mark(box(0.3, 0.12, 0.32, 0, 1.8, -0.03, 0x3a2416), 0, 0)];
   for (const s of [-1, 1]) p.push(mark(box(0.13, 0.62, 0.15, s * 0.31, 1.16, 0, 0xffffff), s, 1), mark(box(0.12, 0.14, 0.14, s * 0.31, 0.8, 0, 0xc89068), s, 0));
   if (hat) p.push(mark(cyl(0.36, 0.36, 0.05, 0, 1.83, 0, hat, 10), 0, 0), mark(cyl(0.15, 0.19, 0.2, 0, 1.94, 0, hat, 8), 0, 0));
   return merge(p);
