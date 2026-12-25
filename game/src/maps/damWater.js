@@ -121,7 +121,7 @@ export function valleyWater({ bed, sunDir }) {
         col = mix(col, sky, fres * mix(1.0, 0.7, g3));
         col += uSunColor * pow(max(dot(r, uSunDir), 0.0), 220.0) * 5.0 * (1.0 - g3);
         // foam: streaks drawn out by the current, a boiling face on the wave, lace along the water's edge
-        float streak = vnoise(vec2(q.x * 0.07, vWorld.z * 0.34 + vnoise(q * 0.05) * 3.0)) * 0.62 + vnoise(vec2(q.x * 0.3, vWorld.z * 0.9)) * 0.38;
+        float streak = vnoise(vec2(q.x * 0.11, vWorld.z * 0.24 + vnoise(q * 0.05) * 3.0)) * 0.62 + vnoise(vec2(q.x * 0.4, vWorld.z * 0.75)) * 0.38;
         float churn = g2 * 0.45 * (0.35 + 0.65 * mid) + g3 * (0.2 + 0.4 * mid);
         float foam = smoothstep(0.93 - 0.36 * churn, 1.02 - 0.18 * churn, streak) * (0.35 + 0.65 * g2);
         float u = vFlow.z, face = u > 0.0 ? exp(-u / 34.0) * smoothstep(0.0, 6.0, u) : 0.0;
