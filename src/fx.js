@@ -221,7 +221,7 @@ export class Effects {
     const blue = Math.random() < 0.55;
     const sp = (7 + Math.random() * 5) * power;
     this.glow.spawn(x, y, z, vx + bx * sp + (Math.random() - 0.5), (Math.random() - 0.3) * 0.8, vz + bz * sp + (Math.random() - 0.5),
-      (0.08 + Math.random() * 0.08) * power, (0.35 + Math.random() * 0.25) * (0.7 + power * 0.3),
+      (0.08 + Math.random() * 0.08) * power, (0.35 + Math.random() * 0.25) / Math.sqrt(power),
       blue ? 1.2 : 6, blue ? 2.5 : 2.2, blue ? 9 : 0.4, { drag: 0.02 });
   }
 
