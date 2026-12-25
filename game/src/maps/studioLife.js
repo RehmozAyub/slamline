@@ -375,7 +375,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
   for (const [s, l] of [[150, 17], [182, -17], [500, 16], [540, -17], [575, 17], [1070, 17], [1120, -18], [1185, 18], [1330, 18], [1390, 19], [1440, 18], [1560, 20], [1640, -20], [1700, 20], [1795, -18], [2045, 18], [2130, -19], [2190, -18], [2300, 20], [2345, -18], [2570, -18], [2690, -19], [2835, -18], [2895, -18], [3190, -18], [3260, 19], [3300, 18], [3390, -18], [3475, 18], [3530, -18], [3610, -19], [3680, 18], [3760, -18], [3840, 18], [3930, -18], [4010, 17], [4060, -17], [4110, 17]]) spot(s, Math.sign(l) * (hw + Math.abs(l) - 8), 1);
   // small charges on every lap: squibs on the western roofs, shells round the rubber terror, jets of fire at the jump
   const squibs = []; for (let s = 676; s < 892; s += 27) squibs.push({ s, lat: (s % 2 ? 1 : -1) * (hw + 7.6), y: 9.5, next: 0 });
-  const wall = wall12 ? { ...wall12, a: 0, v: 0, on: false, open: false, wait: -1 } : null;
+  const wall = wall12 ? { ...wall12, y: wall12.g.position.y, a: 0, v: 0, on: false, open: false, wait: -1 } : null;
   const S = { world: null, final: false, laps: 3, k: 0, last: 0, lapS: 0, day: null, jet: 0, sinceFinal: 0 };
   const DUSK = { top: new THREE.Color(0x1a2250), horizon: new THREE.Color(0xe0603a), bottom: new THREE.Color(0x3a2a40), cloud: new THREE.Color(0xb0506a), fog: new THREE.Color(0x7a4a58), sun: new THREE.Color(0xff8a50), hemi: new THREE.Color(0x7a86d0) };
   const tmpC = new THREE.Color();
@@ -383,7 +383,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
   function setNight(k) {
     for (const [m, a, b] of night.mats) m.color.setScalar(a + (b - a) * k);
     for (const [m, a, b] of night.emissive) m.emissiveIntensity = a + (b - a) * k;
-    night.pools.material.opacity = k * 0.3; night.pools.visible = k > 0.01;
+    night.pools.material.opacity = k * 0.22; night.pools.visible = k > 0.01;
     beamMat.uniforms.uK.value = 0.05 + 0.3 * k; fx.mat.uniforms.uLight.value = 1 - k; if (storm) storm.mat.uniforms.uDay.value = 1 - k * 0.8;
     const w = S.world; if (!w) return;
     const u = w.sky.material.uniforms;
@@ -401,7 +401,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
     if (storm) { storm.next = 4; storm.flash = 0; }
     Object.assign(rex, { loose: false, run: false, lunge: 0, snap: 0, yaw: 0, ry: rex.home, s: rexAt.s, lat: rexAt.lat, v: 0, step: 0, roar: 0, hold: 0 });
     big.roar = 0;
-    if (wall) { Object.assign(wall, { a: 0, v: 0, on: false, open: false, wait: -1 }); wall.g.rotation.x = 0; wall.frame.scale.z = 1; }
+    if (wall) { Object.assign(wall, { a: 0, v: 0, on: false, open: false, wait: -1 }); wall.g.rotation.x = 0; wall.g.position.y = wall.y; wall.frame.scale.z = 1; }
     setNight(0);
   }
 
@@ -549,12 +549,12 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
       S.lapS = s;
 
       // the painted wall over the fork: a warning puff, then it comes down and there is a road behind it
-      if (wall && S.final && !wall.on) { wall.wait -= dt; const d = track.deltaS(s, scene12.a); if (wall.wait < 0 || (d > 0 && d < 250)) { wall.on = true; for (const l of [-9, 0, 9]) { const p = scene12.path.pointAt(wall.u + 2, l); fx.boom(p.x, 0.5, p.z, 0.55); } } }
+      if (wall && S.final && !wall.on) { wall.wait -= dt; const d = track.deltaS(s, scene12.a); if (wall.wait < 0 || (d > 0 && d < 125)) { wall.on = true; for (const l of [-9, 0, 9]) { const p = scene12.path.pointAt(wall.u + 2, l); fx.boom(p.x, 0.5, p.z, 0.55); } } }
       if (wall && wall.on && wall.a < Math.PI / 2) {
-        wall.v += (0.25 + Math.sin(wall.a) * 3.6) * dt; wall.a += wall.v * dt;
-        if (wall.a > 0.7 && !wall.open) { wall.open = true; if (w) w.setShortcut(scene12, true); }
+        wall.v += (0.7 + Math.sin(wall.a) * 4.4) * dt; wall.a += wall.v * dt;
+        if (wall.a > 0.45 && !wall.open) { wall.open = true; if (w) w.setShortcut(scene12, true); }
         if (wall.a >= Math.PI / 2 - 0.004) { wall.a = Math.PI / 2; for (let k = 0; k < 16; k++) { const p = scene12.path.pointAt(wall.u + 1 + (k % 4) * 4, -12 + k * 1.6); fx.burst(PUFF, p.x, 0.4, p.z, 3, 10, 3, 1.8, 4.6, 0xd0b080); } }
-        wall.g.rotation.x = Math.min(Math.PI / 2 - 0.004, wall.a); wall.frame.scale.z = Math.max(0.02, 1 - wall.a / 1.2);
+        wall.g.rotation.x = Math.min(Math.PI / 2 - 0.004, wall.a); wall.g.position.y = wall.y + 0.13 * Math.sin(wall.g.rotation.x); // (it comes to lie on the road) wall.frame.scale.z = Math.max(0.02, 1 - wall.a / 1.2);
       }
     },
   };
