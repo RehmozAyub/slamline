@@ -101,6 +101,7 @@ export function damHills(env) {
         fans.instanceMatrix.needsUpdate = shades.instanceMatrix.needsUpdate = true;
       }
       shades.visible = near && wet > 0;
+      chairs.visible = !focus || Math.hypot(focus.x - X.x, focus.z - X.z) < 480;
       // (once the storm is there the lift stands still, its chairs swinging)
       const span = L1 - L0, go = time * 3.2;
       for (let i = 0; i < CH; i++) { const u = (go + (i / CH) * span * 2) % (span * 2), up = u < span, q = rope(up ? L0 + u : L1 - (u - span), Q, up ? 1 : -1); put(chairs, i, q[0], q[1], q[2], Math.atan2(dir[0], dir[1]) + (up ? 0 : Math.PI), 0.05 * Math.sin(time * 1.4 + i), (0.04 + 0.2 * state.storm) * Math.sin(time * 1.1 + i * 2)); }

@@ -70,7 +70,7 @@ export function damLife(env) {
     let k = 1; while (k > 0 && !free(q.x + 14 * k, q.z + dz * k, 6)) k -= 0.25;
     herd.push({ ...q, bx: q.x + 14 * Math.max(0, k), bz: q.z + dz * Math.max(0, k), y: ground(q.x, q.z), by: ground(q.x + 14 * Math.max(0, k), q.z + dz * Math.max(0, k)), ry: rand() * 6.3, late: rand() * 9, ph: rand() * 6 });
   }
-  const cows = crowd(scene, cowGeo(), vc, herd.length);
+  const cows = crowd(scene, cowGeo(), vc, herd.length, false);
 
   // --- the tractor, round its field; to higher ground when the sirens go -------------------------------------
   const tractor = new THREE.Group(), wheels = [];
@@ -90,7 +90,7 @@ export function damLife(env) {
   // what the wave tears along: whole trees, sheds, boats, cars, tumbling in its face and behind it
   const tree = merge([tube(0.5, 0.3, 9, 0x5a4630, 0, 0, 0, 6), ...[[0, 5.4, 0, 2.6], [1.4, 4.2, 0.8, 1.9], [-1.4, 4.6, -0.7, 2]].map(([x, y, z, r]) => colored(new THREE.IcosahedronGeometry(r, 0).translate(x, y, z), 0x3c5a26, 0x6f8a3c)), ...[0, 1, 2].map((k) => box(0.24, 2.4, 0.24, 0x4a3826).rotateZ(1.1).rotateY(k * 2.1).translate(Math.cos(k * 2.1) * -1, -4.6, Math.sin(k * 2.1)))]).rotateX(Math.PI / 2);
   const shed = merge([box(4.4, 3.4, 5.4, 0x8a5a34, 0, 0, 0), ...[-1, 1].map((s) => colored(new THREE.BoxGeometry(3.2, 0.25, 6.2).rotateZ(-s * 0.6).translate(s * 1.3, 2.4, 0), 0x7a3a2a)), box(1.4, 2.4, 0.1, 0x4a2e18, 0, -0.4, 2.74)]);
-  const torn = [[tree, 24], [shed, 9], [rowboatGeo().scale(1.35, 1.35, 1.35), 9], [carGeo().scale(1.15, 1.15, 1.15), 12]].map(([g, n], k) => { const m = crowd(scene, g, vc, many(n), false); m.list = Array.from({ length: m.count }, (_, i) => ({ z: ((i + rand()) / m.count * 2 - 1) * 74, lag: rand() < 0.55 ? -3 + rand() * 9 : 10 + rand() * 90, ph: rand() * 6.3, v: 0.6 + rand() * 1.1 })); if (k === 3) m.list.forEach((_, i) => m.setColorAt(i, new THREE.Color([0xd8e0e8, 0xd84a3a, 0x3a6aa8, 0xe8c860][i % 4]))); return m; });
+  const torn = [[tree, 18], [shed, 9], [rowboatGeo().scale(1.35, 1.35, 1.35), 9], [carGeo().scale(1.15, 1.15, 1.15), 12]].map(([g, n], k) => { const m = crowd(scene, g, vc, many(n), false); m.list = Array.from({ length: m.count }, (_, i) => ({ z: ((i + rand()) / m.count * 2 - 1) * 74, lag: rand() < 0.55 ? -3 + rand() * 9 : 10 + rand() * 90, ph: rand() * 6.3, v: 0.6 + rand() * 1.1 })); if (k === 3) m.list.forEach((_, i) => m.setColorAt(i, new THREE.Color([0xd8e0e8, 0xd84a3a, 0x3a6aa8, 0xe8c860][i % 4]))); return m; });
   // (a camp site in the meadow by the south road)
   const vanGeo = merge([box(2.4, 2.2, 5.2, 0xf4f0e6, 0, 1.6, 0), box(2.46, 0.5, 5.26, 0xffffff, 0, 1.2, 0), box(2.5, 0.8, 1.6, 0x2c3a48, 0, 2, 0.8), box(0.14, 0.14, 1.6, 0x4a5258, 0, 0.7, 3.2), ...[-1, 1].map((s) => colored(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 10).rotateZ(Math.PI / 2).translate(s * 1.1, 0.4, -0.2), 0x1a1a1c))]);
   const RUN = 1500;
@@ -196,7 +196,7 @@ export function damLife(env) {
     update(dt, time, camera, focus, { flood, tb, state, light, lakeY, waves }) {
       const t2 = flood.t2, t3 = flood.t3, broke = state.tBreak, fx = waveX(t3), g3 = (x) => smooth(0, 26, fx - x);
       // people: cheering, then up to the roofs, waving for help
-      people.visible = !focus || (focus.y < 60 && focus.x < 330); // (too small to see from up the slopes)
+      people.visible = !focus || (focus.y < 60 && focus.x < 120 && focus.z < 90); // (too small to see from the slopes, the south bank and the far end)
       if (people.visible) folk.forEach((p, i) => {
         const u = Math.max(0, Math.min(1, ((p.early ? t2 : broke) - p.late * 0.6) / 4.6)), run = smooth(0, 0.62, u), climb = smooth(0.6, 1, u), x = lerp(p.a[0], p.b[0], run), z = lerp(p.a[2], p.b[2], run);
         const near = focus && Math.abs(p.a[0] - focus.x) < 60 && Math.abs(p.a[2] - focus.z) < 60, hop = (u > 0 && u < 1 ? 0.22 : near || u >= 1 ? 0.3 : 0.05) * Math.abs(Math.sin(time * (near ? 9 : 5) + p.ph));
