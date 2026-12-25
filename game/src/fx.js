@@ -187,12 +187,12 @@ class SkidMarks {
   }
 }
 
-// one spark of an exhaust flame; look: its colours (cosmetics.js, FLAMES)
-function flameSpark(pool, x, y, z, bx, bz, vx, vz, look = FLAMES[0], k = 1) {
-  const c = look.colors, sp = 7 + Math.random() * 5;
+// one spark of an exhaust flame; look: its colours (cosmetics.js, FLAMES), power: how long they reach
+function flameSpark(pool, x, y, z, bx, bz, vx, vz, look = FLAMES[0], k = 1, power = 1) {
+  const c = look.colors, sp = (7 + Math.random() * 5) * power;
   const q = look.roll ? c[(performance.now() / 110 | 0) % c.length] : c[Math.random() < 0.55 ? 0 : 1];
   pool.spawn(x, y, z, vx + bx * sp + (Math.random() - 0.5), (Math.random() - 0.3) * 0.8, vz + bz * sp + (Math.random() - 0.5),
-    0.08 + Math.random() * 0.08, 0.35 + Math.random() * 0.25, q[0] * k, q[1] * k, q[2] * k, { drag: 0.02 });
+    (0.08 + Math.random() * 0.08) * power, (0.35 + Math.random() * 0.25) / Math.sqrt(power), q[0] * k, q[1] * k, q[2] * k, { drag: 0.02 });
 }
 
 // just the flames, for the car on the car screen
@@ -250,7 +250,7 @@ export class Effects {
       1.1 + Math.random() * 0.9, 1.0 * amount, c[0], c[1], c[2], { drag: 0.3, grow: 3.5 });
   }
 
-  flame(x, y, z, bx, bz, vx, vz, look) { flameSpark(this.glow, x, y, z, bx, bz, vx, vz, look); }
+  flame(x, y, z, bx, bz, vx, vz, look, power = 1) { flameSpark(this.glow, x, y, z, bx, bz, vx, vz, look, 1, power); }
 
   explosion(x, y, z, vx, vz, color, ground) {
     this.sparks(x, y, z, vx, vz, 60, 2);

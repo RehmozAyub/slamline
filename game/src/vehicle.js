@@ -2,10 +2,15 @@
 // Also handles the tumbling "wreck" state used for crashes and takedowns.
 import { wrapAngle } from './trackMath.js';
 import { BOOST_SPEED, BOOST_ACCEL } from './config.js';
+import { PLAIN } from './abilities.js';
 
 export class Vehicle {
   constructor(spec) {
     this.spec = spec;
+    this.perk = spec.ability || PLAIN; // what this car can do (abilities.js)
+    this.rested = 99; // s since its last boost
+    this.kick = 0; // s left of the kick a boost begins with
+    this.flow = 0; // 0 - 1: how long it has kept off the walls
     this.mass = spec.mass;
     this.x = 0; this.y = 0; this.z = 0;
     this.heading = 0;
@@ -36,6 +41,9 @@ export class Vehicle {
   get fx() { return Math.sin(this.heading); }
   get fz() { return Math.cos(this.heading); }
 
+  // will the next boost begin with a kick?
+  get kickReady() { return this.perk.kick > 0 && !this.boosting && this.rested >= this.perk.kickRest; }
+
   placeOnTrack(track, s, lateral, speed = 0) {
     const p = track.pointAt(s, lateral);
     this.x = p.x; this.z = p.z; this.y = p.y;
@@ -45,6 +53,7 @@ export class Vehicle {
     this.yawRate = 0; this.steer = 0;
     this.drifting = false;
     this.wrecked = false;
+    this.flow = 0; this.kick = 0;
     this.onSC = false; // on a shortcut (see shortcut.js constrainOnRoads)
     this.sc = null;
     this.air = false; this.airG = 0; this.trick = null; this.trickYaw = 0; this.trickRoll = 0;
@@ -62,6 +71,8 @@ export class Vehicle {
     this.inSteer = c.steer;
     this.hbRecent = c.handbrake ? 0.5 : Math.max(0, (this.hbRecent || 0) - dt);
     if (c.handbrake && Math.abs(c.steer) > 0.3) this.driftDir = Math.sign(c.steer); // last drift direction
+    if (c.boost && this.kickReady) this.kick = this.perk.kickTime;
+    this.rested = c.boost ? 0 : this.rested + dt;
     if (this.air) {
       // flying off a ramp: no grip, no steering, momentum carries the car
       this.boosting = !!c.boost;
@@ -103,9 +114,11 @@ export class Vehicle {
     let vR = this.vx * rx + this.vz * rz;
     const oldMag = Math.hypot(vF, vR);
 
-    const top = sp.topSpeed * mul * (this.boosting ? BOOST_SPEED : 1) * (c.draft ? 1.05 : 1);
+    if (this.perk.flow && vF > 15) this.flow = Math.min(1, this.flow + dt / this.perk.flowTime);
+    const top = sp.topSpeed * mul * (1 + this.flow * this.perk.flow) * (this.boosting ? BOOST_SPEED : 1) * (c.draft ? 1.05 : 1);
     const acc = sp.accel * mul * (this.boosting ? BOOST_ACCEL : 1);
     this.braking = false;
+    if (this.kick > 0) { this.kick -= dt; if (this.boosting && c.throttle > 0) vF += this.perk.kick * dt; }
     if (c.throttle > 0) {
       // rolling back: gas brakes as hard as the brake pedal does going forward
       if (vF < -0.5) vF = Math.min(0, vF + 34 * c.throttle * dt);
@@ -122,11 +135,11 @@ export class Vehicle {
       const d = (1.5 + 0.004 * vF * vF) * dt;
       vF = Math.abs(vF) <= d ? 0 : vF - Math.sign(vF) * d;
     }
-    if (this.wade > 0) vF *= Math.max(0, 1 - this.wade * dt);
+    if (this.wade > 0) vF *= Math.max(0, 1 - this.wade * this.perk.rough * dt);
     if (c.handbrake) { vF -= Math.sign(vF) * Math.min(Math.abs(vF), 5 * dt); this.braking = true; }
 
     // lateral grip
-    const grip = (this.drifting ? sp.grip * 0.2 : c.handbrake ? sp.grip * 0.3 : sp.grip) * this.surface;
+    const grip = (this.drifting ? sp.grip * 0.2 : c.handbrake ? sp.grip * 0.3 : sp.grip) * (1 - (1 - this.surface) * this.perk.rough);
     vR *= Math.exp(-grip * dt);
     // arcade: keep most of the speed through corners instead of scrubbing it
     const keep = this.drifting ? 0.72 : 0.9;
@@ -186,6 +199,7 @@ export class Vehicle {
     const angle = Math.asin(Math.min(1, vn / Math.max(speed, 1e-3))) * 180 / Math.PI;
     // bounce off, always with a little push away so the car doesn't cling to the rail
     const soft = softSide && side === softSide;
+    if (!soft && vn > 2) this.flow = 0; // (a mere brush doesn't count)
     const out = soft ? vn + 0.5 : Math.max(vn * 1.3, vn + 1.5);
     this.vx += nx * out;
     this.vz += nz * out;
@@ -217,6 +231,7 @@ export class Vehicle {
   crash(pushX = 0, pushZ = 0, power = 1) {
     if (this.wrecked) return;
     this.wrecked = true;
+    this.flow = 0;
     const w = this.wreck;
     const speed = this.speed;
     w.t = 0;

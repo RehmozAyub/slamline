@@ -351,15 +351,96 @@ test('gas while reversing stops the car fast and drives it forward', () => {
   }
 });
 
-test('every car spends the points budget (within 10%), most exactly', () => {
-  let exact = 0;
+test('every car spends the points budget (a point weighed by what it is worth in a race, within 10%)', () => {
   for (const c of CARS) {
     assert.ok(Math.abs(c.total - CAR_BUDGET) <= CAR_BUDGET * 0.1, `${c.name} ${c.total}`);
     for (const v of Object.values(c.points)) assert.ok(v >= 1 && v <= 10);
-    if (c.total === CAR_BUDGET) exact++;
   }
-  assert.ok(exact > CARS.length / 2);
+  // ...and no two feel the same: the fastest, the quickest off the line, the sharpest and the heaviest stand well apart from the least
+  const spread = (k) => Math.max(...CARS.map((c) => c[k])) / Math.min(...CARS.map((c) => c[k]));
+  assert.ok(spread('topSpeed') > 1.13 && spread('accel') > 1.7 && spread('turn') > 1.2 && spread('mass') > 2);
 });
+
+// --- one ability per car (abilities.js) -------------------------------------------------------------
+import { PLAIN, flamePush } from '../game/src/abilities.js';
+import { isDrafting } from '../game/src/burnout.js';
+const carOf = (id) => CARS.find((c) => c.id === id), perkOf = (id) => carOf(id).ability;
+const GO = { throttle: 1, brake: 0, steer: 0, handbrake: false, boost: false };
+const straight = () => new TrackPath(circle(3000, 48), { width: 20 });
+const drive = (v, secs, c = {}) => { for (let k = 0; k < Math.round(secs * 120); k++) v.update(1 / 120, { ...GO, ...c }); return v.vF; };
+
+test('every car has an ability of its own, said in one short line', () => {
+  assert.equal(new Set(CARS.map((c) => c.ability.id)).size, CARS.length);
+  for (const { ability: a } of CARS) {
+    assert.ok(a.name && a.text && `${a.name}  ${a.text}`.length <= 54, `${a.name}: too long`);
+    assert.ok(Object.keys(a).every((k) => k in PLAIN), `${a.name}: a number nobody reads`);
+    assert.ok(Object.keys(PLAIN).some((k) => !['id', 'name', 'text'].includes(k) && a[k] !== PLAIN[k]), `${a.name} does nothing`);
+  }
+});
+
+test('VIPER: a rested boost begins with a kick; tapping the boost does not get more of them', () => {
+  const at = (ability) => { const v = new Vehicle({ ...carOf('viper'), ability }); v.vz = 60; const before = v.vz; return drive(v, 0.5, { boost: true }) - before; };
+  assert.ok(at(perkOf('viper')) > at(PLAIN) + 10, 'the kick is felt');
+  const v = new Vehicle(carOf('viper'));
+  v.vz = 60;
+  let kicks = 0, was = 0;
+  for (let k = 0; k < 120 * 6; k++) { v.update(1 / 120, { ...GO, boost: k % 60 < 12 }); if (v.kick > was) kicks++; was = v.kick; }
+  assert.equal(kicks, 1);
+  drive(v, perkOf('viper').kickRest + 0.1);
+  assert.ok(v.kickReady);
+});
+
+test('BOLT: slipstreams from further back and fills more boost', () => {
+  const far = { fwd: 28, lat: 0.5, speed: 60 };
+  assert.ok(!isDrafting(far) && isDrafting(far, perkOf('bolt')));
+  const gain = (perk) => { const b = new BoostSystem(RULES, perk); b.boost = 0; b.update(1, { drafting: true }); return b.boost; };
+  assert.ok(gain(perkOf('bolt')) >= gain(PLAIN) * 1.5);
+});
+
+test('TITAN: a bump with its flank wrecks a rival, a nudge with its nose does not', () => {
+  const bump = { closing: 6, playerShare: 0.8 }, titan = perkOf('titan');
+  assert.equal(classifyImpact({ ...bump, side: true }, RULES, titan), 'takedown');
+  assert.equal(classifyImpact({ ...bump, side: false }, RULES, titan), 'push');
+  assert.equal(classifyImpact({ ...bump, side: true }, RULES, PLAIN), 'push');
+  assert.equal(classifyImpact({ closing: 2, playerShare: 0.8, side: true }, RULES, titan), null, 'a brush is still a brush');
+  // driven by a rival: a player's car takes less of it, but not a mere bump
+  assert.equal(classifyImpact({ closing: 12, playerShare: 0.1, side: true }, RULES, titan), 'playerWrecked');
+  assert.equal(classifyImpact({ closing: 12, playerShare: 0.1, side: true }, RULES, PLAIN), null);
+  assert.equal(classifyImpact({ closing: 6, playerShare: 0.1, side: true }, RULES, titan), null);
+});
+
+test('PHANTOM: faster the longer it stays off the walls, up to a cap; a wall or a wreck takes it back', () => {
+  const v = new Vehicle(carOf('phantom')), P = v.perk, t = straight();
+  v.placeOnTrack(t, 0, 0, 80);
+  const early = drive(v, 3), late = drive(v, 40);
+  assert.ok(v.flow === 1 && late > early && late <= v.spec.topSpeed * (1 + P.flow) + 0.1, `${early.toFixed(1)} -> ${late.toFixed(1)}`);
+  v.placeOnTrack(t, 100, 0, 80);
+  drive(v, 1);
+  assert.ok(v.flow > 0);
+  const p = t.pointAt(100, 12);
+  v.x = p.x; v.z = p.z; v.vx = 60 * p.tx + 8 * p.rx; v.vz = 60 * p.tz + 8 * p.rz;
+  assert.ok(v.constrain(t) && v.flow === 0, 'the wall takes it back');
+  drive(v, 1); v.crash();
+  assert.equal(v.flow, 0);
+});
+
+test('ROGUE: drifts pay more; ice, sand and water barely touch it', () => {
+  const slide = (perk) => { const b = new BoostSystem(RULES, perk); b.boost = 0; b.update(1, { drifting: true }); return b.boost; };
+  assert.ok(slide(perkOf('rogue')) >= slide(PLAIN) * 1.5);
+  const wading = (ability) => { const v = new Vehicle({ ...carOf('rogue'), ability }); v.vz = 60; v.wade = 0.2; return drive(v, 3); };
+  assert.ok(wading(perkOf('rogue')) > wading(PLAIN) + 4);
+  const sliding = (ability) => { const v = new Vehicle({ ...carOf('rogue'), ability }); v.vz = 60; v.vx = 15; v.surface = 0.4; drive(v, 0.2); return Math.abs(v.vR); };
+  assert.ok(sliding(perkOf('rogue')) < sliding(PLAIN) * 0.7);
+});
+
+test('JETSTREAM: its flame reaches only a car close behind and in line', () => {
+  const P = perkOf('jetstream');
+  assert.ok(flamePush(5, 0.5, P) > flamePush(13, 0.5, P) && flamePush(13, 0.5, P) > 0);
+  for (const [back, lat] of [[30, 0], [-6, 0], [6, 5]]) assert.equal(flamePush(back, lat, P), 0);
+  assert.equal(flamePush(5, 0, PLAIN), 0);
+});
+
+test('RAPTOR: near misses pay double', () => assert.equal(perkOf('raptor').nearMiss, 2));
 
 import { findShortcuts, constrainOnRoads, ShortcutSet, SHORTCUT } from '../game/src/shortcut.js';
 import { layoutFeatures, gripAt, jumpAt } from '../game/src/features.js';
@@ -832,9 +913,9 @@ test('the frozen tarn on Whiteout Summit is slippery and only there', () => {
 });
 
 // --- set-piece jumps (features.js): safe at any speed, tricks land clean -----------------------
-const jumpRun = (t, F, j, { sp, lat = 0, boost = false, trick = 0 }) => {
+const jumpRun = (t, F, j, { sp, lat = 0, boost = false, trick = 0, car = CARS[1], air = null }) => {
   const set = new ShortcutSet(t, []);
-  const v = new Vehicle(CARS[1]);
+  const v = new Vehicle(car);
   v.placeOnTrack(t, t.wrapS(j.sRamp - 60), lat, sp);
   let slam = 0, crash = false, land = null;
   for (let k = 0; k < 120 * 6 && !land; k++) {
@@ -843,13 +924,13 @@ const jumpRun = (t, F, j, { sp, lat = 0, boost = false, trick = 0 }) => {
     const aim = t.pointAt(t.wrapS(q.s + 12 + v.speed * 0.35), lat * 0.5);
     let e = Math.atan2(aim.x - v.x, aim.z - v.z) - v.heading;
     e = Math.atan2(Math.sin(e), Math.cos(e));
-    v.update(1 / 120, { throttle: 1, boost, brake: 0, steer: hb ? trick : Math.max(-1, Math.min(1, -e * 2.4)), handbrake: hb }, 1.32);
+    v.update(1 / 120, { throttle: 1, boost, brake: 0, steer: hb ? trick : v.air && air !== null ? air : Math.max(-1, Math.min(1, -e * 2.4)), handbrake: hb }, 1.32);
     const h = constrainOnRoads(v, t, set, 1 / 120, {}, {}, F.jumps, F.banks);
     if (h && v.air) slam = Math.max(slam, h.vn || 0);
     if (h && !v.air && !(v.landCool > 0) && isWallCrash({ speed: h.speed, angleDeg: h.angle }, RULES)) crash = true;
     if (v.events) land = v.events.find((e) => e.type === 'land' && e.airTime > 0.3) || null;
   }
-  return { slam, crash, land };
+  return { slam, crash, land, lateral: v.lateral };
 };
 
 test('set-piece jumps: however fast a car arrives, it follows the road through the air', () => {
@@ -889,6 +970,21 @@ test('jumps that come or go on the final lap: Canal Quarter swaps its bridges, t
   const space = at('space'), hole = space.jumps.find((j) => j.fromLap === 'final');
   assert.equal(space.jumps.filter((j) => j.on).length, 1);
   assert.ok(!hole.on && hole.gap > 60, 'there until the final lap, then a long way across');
+});
+
+test('PULSAR: flies further off every set-piece jump, steers across the road up there and still lands on it', () => {
+  const pulsar = carOf('pulsar'), plain = { ...pulsar, ability: PLAIN };
+  for (const id of Object.keys(LAYOUTS)) {
+    const lay = LAYOUTS[id], t = new TrackPath(lay.points, { width: lay.width }), F = layoutFeatures(t, lay);
+    for (const j of F.jumps) for (const sp of [56, 80, 115]) {
+      j.on = true;
+      const go = (car, air) => jumpRun(t, F, j, { sp, car, air, boost: sp > 90 });
+      const l = go(pulsar, -1), r = go(pulsar, 1), usual = go(plain, 0);
+      for (const x of [l, r]) assert.ok(x.land && x.slam < 3 && !x.crash, `${id}: speed ${sp}: ${x.land ? `slam ${x.slam.toFixed(1)}${x.crash ? ', crash' : ''}` : 'no landing'}`);
+      assert.ok(l.land.airTime > usual.land.airTime * 1.05, `${id}: ${l.land.airTime.toFixed(2)} s vs ${usual.land.airTime.toFixed(2)} s`);
+      assert.ok(r.lateral - l.lateral > 3, `${id}: steers ${(r.lateral - l.lateral).toFixed(1)} m across`);
+    }
+  }
 });
 
 test('set-piece jumps: a drift into the lip spins the car round and lands it clean', () => {

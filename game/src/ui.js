@@ -258,7 +258,7 @@ export class UI {
   carInfo(car, i, count) {
     const bars = [['SPEED', car.stats.speed], ['ACCEL', car.stats.accel], ['HANDLING', car.stats.handling], ['STRENGTH', car.stats.strength]]
       .map(([k, v]) => `<div class="stat"><span>${k}</span><div class="sbar"><i style="width:${Math.round(v * 100)}%"></i></div></div>`).join('');
-    return `<div class="num">${String(i + 1).padStart(2, '0')} / ${String(count).padStart(2, '0')}</div><div class="name">${car.name}</div><div class="tag">${car.desc}</div><div class="stats">${bars}</div>`;
+    return `<div class="num">${String(i + 1).padStart(2, '0')} / ${String(count).padStart(2, '0')}</div><div class="name">${car.name}</div><div class="tag">${car.desc}</div><div class="perk"><b>${car.ability.name}</b>${car.ability.text}</div><div class="stats">${bars}</div>`;
   }
 
   // whose car is being picked (split screen)

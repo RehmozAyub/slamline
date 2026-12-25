@@ -1,35 +1,41 @@
 // Car specs, paint colours, quality presets.
+import { abilityOf } from './abilities.js';
 
-// Car balance: every car spends a points budget (1-10 per trait) on SPEED, ACCEL, HANDLING and
-// STRENGTH (weight in collisions). The physics numbers are derived from the points, so equal
-// points means an equally quick car. Most cars sit on the base budget; a couple have one point more.
-export const CAR_BUDGET = 24;
+// Car balance: every car gets points (1-10 per trait) for SPEED, ACCEL, HANDLING and STRENGTH (weight in
+// collisions), spread wide so that each drives like itself. The physics numbers are derived from the
+// points. A point is not worth the same everywhere: CAR_WORTH says how much shorter a lap one makes
+// (%, measured in races on all the tracks), and every car's points add up to about CAR_BUDGET of that.
+export const CAR_WORTH = { speed: 1.9, accel: 0.57, handling: 1.14, strength: 0.34 };
+export const CAR_BUDGET = 23.5;
 export function carPhysics({ speed, accel, handling, strength }) {
   return {
-    topSpeed: 72 + speed * 1.6, // m/s
-    accel: 7.4 + accel * 1.6,
-    grip: 4.8 + handling * 0.52,
-    turn: 1.52 + handling * 0.145,
-    mass: 0.62 + strength * 0.1,
+    topSpeed: 68.5 + speed * 2.5, // m/s
+    accel: 10 + accel * 1.9,
+    grip: 4.8 + handling * 0.6,
+    turn: 1.68 + handling * 0.14,
+    mass: 0.55 + strength * 0.12,
   };
 }
 
+// ability: see abilities.js. rival: how hard an AI drives this car (it gets more out of top speed than a
+// player does, and never drifts), so that no kind of car always leads the field.
 const CAR_DEFS = [
-  { id: 'viper', name: 'VIPER', desc: 'Folded-steel wedge. Explosive launch.', style: 'wedge', points: { speed: 6, accel: 9, handling: 6, strength: 3 } },
-  { id: 'bolt', name: 'BOLT', desc: 'Sixties grand tourer. Stable at speed.', style: 'gt', points: { speed: 8, accel: 5, handling: 6, strength: 5 } },
-  { id: 'raptor', name: 'RAPTOR', desc: 'Pocket-sized hot hatch. Razor handling.', style: 'hatch', points: { speed: 5, accel: 7, handling: 9, strength: 3 } },
-  { id: 'titan', name: 'TITAN', desc: 'Blown muscle brute. Wins every shoving match.', style: 'muscle', points: { speed: 7, accel: 6, handling: 5, strength: 7 } },
-  { id: 'phantom', name: 'PHANTOM', desc: 'Le Mans prototype. Blistering top end.', style: 'hyper', points: { speed: 9, accel: 7, handling: 6, strength: 3 } },
-  { id: 'rogue', name: 'ROGUE', desc: 'Desert race truck. Loves to slide.', style: 'rally', points: { speed: 6, accel: 7, handling: 7, strength: 4 } },
-  { id: 'jetstream', name: 'JETSTREAM', desc: 'Grounded fighter jet. Owns the long straights.', style: 'jet', points: { speed: 9, accel: 6, handling: 5, strength: 4 } },
-  { id: 'pulsar', name: 'PULSAR', desc: 'Twin-hull starfighter. Glides through fast bends.', style: 'star', points: { speed: 7, accel: 7, handling: 7, strength: 3 } },
+  { id: 'viper', rival: 1.015, name: 'VIPER', desc: 'Folded-steel wedge. Explosive launch.', style: 'wedge', ability: 'kick', points: { speed: 5, accel: 10, handling: 6, strength: 1 } },
+  { id: 'bolt', rival: 0.99, name: 'BOLT', desc: 'Sixties grand tourer. Stable at speed.', style: 'gt', ability: 'slip', points: { speed: 7, accel: 3, handling: 5, strength: 6 } },
+  { id: 'raptor', rival: 1.035, name: 'RAPTOR', desc: 'Pocket-sized hot hatch. Razor handling.', style: 'hatch', ability: 'daredevil', points: { speed: 4, accel: 6, handling: 9, strength: 2 } },
+  { id: 'titan', rival: 1.02, name: 'TITAN', desc: 'Blown muscle brute. Wins every shoving match.', style: 'muscle', ability: 'ram', points: { speed: 6, accel: 4, handling: 4, strength: 10 } },
+  { id: 'phantom', rival: 0.92, name: 'PHANTOM', desc: 'Le Mans prototype. Blistering top end.', style: 'hyper', ability: 'flow', points: { speed: 8, accel: 6, handling: 5, strength: 4 } },
+  { id: 'rogue', rival: 1.025, name: 'ROGUE', desc: 'Desert race truck. Loves to slide.', style: 'rally', ability: 'terrain', points: { speed: 5, accel: 6, handling: 6, strength: 5 } },
+  { id: 'jetstream', rival: 0.95, name: 'JETSTREAM', desc: 'Grounded fighter jet. Owns the long straights.', style: 'jet', ability: 'wash', points: { speed: 9, accel: 2, handling: 5, strength: 4 } },
+  { id: 'pulsar', rival: 0.99, name: 'PULSAR', desc: 'Twin-hull starfighter. Happiest off the ground.', style: 'star', ability: 'glide', points: { speed: 6, accel: 5, handling: 7, strength: 2 } },
 ];
 
 export const CARS = CAR_DEFS.map((d) => {
   const p = d.points;
   return {
     ...d, ...carPhysics(p),
-    total: p.speed + p.accel + p.handling + p.strength,
+    ability: abilityOf(d.ability), // what only this car can do (abilities.js)
+    total: Object.entries(CAR_WORTH).reduce((sum, [k, w]) => sum + p[k] * w, 0),
     stats: { speed: p.speed / 10, accel: p.accel / 10, handling: p.handling / 10, strength: p.strength / 10 },
   };
 });
