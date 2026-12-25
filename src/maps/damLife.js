@@ -4,7 +4,7 @@
 // covered bridge goes with the wave, a helicopter lifts people off the church.
 import * as THREE from 'three';
 import { colored, merge, scatter } from '../scenery.js';
-import { DAM, riverZ } from './dam.data.js';
+import { DAM, LEVEL, riverZ } from './dam.data.js';
 import { smooth, spray, waveX, WAVE_SPEED, FROM } from './damWater.js';
 import { box, tube, HOUSE_RIDGE, CHURCH, MILL, COVERED } from './damTown.js';
 
@@ -60,6 +60,7 @@ export function damLife(env) {
   }
   // (and a few on the wall of the crest and by the farm on the high meadows)
   for (let i = 0; i < many(16); i++) { const p = V(1900 + rand() * 500, (hw + 2.6) * (rand() < 0.5 ? 1 : -1)), a = [p.x, ground(p.x, p.z), p.z]; folk.push({ a, b: a, ry: p.heading + Math.PI, late: 0, ph: rand() * 6 }); }
+  for (const p of folk) p.early = p.b !== p.a && LEVEL[1](p.a[0]) > p.a[1] + 0.2; // (these get wet feet on lap 2 already)
   const people = crowd(scene, personGeo(), vc, folk.length), shirts = [0xf0f0f0, 0xe85a4a, 0x5aa0e8, 0xf4c84a, 0x6ac07a, 0xc88ae0, 0xf09a5a], c3 = new THREE.Color();
   folk.forEach((p, i) => people.setColorAt(i, c3.set(shirts[i % shirts.length])));
 
@@ -184,7 +185,7 @@ export function damLife(env) {
       const t2 = flood.t2, t3 = flood.t3, broke = state.tBreak, fx = waveX(t3), g3 = (x) => smooth(0, 26, fx - x);
       // people: cheering, then up to the roofs, waving for help
       folk.forEach((p, i) => {
-        const u = broke < 0 ? 0 : Math.max(0, Math.min(1, (broke - p.late * 0.6) / 4.6)), run = smooth(0, 0.62, u), climb = smooth(0.6, 1, u), x = lerp(p.a[0], p.b[0], run), z = lerp(p.a[2], p.b[2], run);
+        const u = Math.max(0, Math.min(1, ((p.early ? t2 : broke) - p.late * 0.6) / 4.6)), run = smooth(0, 0.62, u), climb = smooth(0.6, 1, u), x = lerp(p.a[0], p.b[0], run), z = lerp(p.a[2], p.b[2], run);
         const near = focus && Math.abs(p.a[0] - focus.x) < 60 && Math.abs(p.a[2] - focus.z) < 60, hop = (u > 0 && u < 1 ? 0.22 : near || u >= 1 ? 0.3 : 0.05) * Math.abs(Math.sin(time * (near ? 9 : 5) + p.ph));
         const y = u > 0 && u < 1 && p.b !== p.a ? lerp(Math.max(p.a[1], lerp(p.a[1], ground(x, z) ?? p.a[1], run)), p.b[1], climb) : u >= 1 ? p.b[1] : p.a[1];
         people.set(i, x, y + hop, z, u > 0 && u < 1 ? Math.atan2(p.b[0] - p.a[0], p.b[2] - p.a[2]) : p.ry, 0, Math.sin(time * 4 + p.ph) * 0.1);
