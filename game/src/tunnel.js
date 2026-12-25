@@ -11,6 +11,9 @@
 //   bazaar  - a covered bazaar: a sandstone vault, lit shops along both sides, star lattices above
 //   gallery - an avalanche gallery: a concrete roof against the mountain (spec.side: the mountain's
 //             side of the road, default -1), open to the valley between pillars, snow on top
+// A map can add a style of its own to TUNNEL_STYLES: with `textures()` ({ map, emissive }) in place of
+// one of the inner textures here, or with `shell: false` for a stretch the map covers itself (a road
+// under a bed), where only the light changes.
 // Each is a shell along the road: the inside, the outside (a rock hull or a street-level slab)
 // and a portal face at both ends. While the camera is inside, world.js dims the daylight
 // (tunnelShade).
@@ -321,8 +324,9 @@ export function buildTunnels(track, tunnels, overrides = {}) {
   for (const t of tunnels) {
     const st = { ...TUNNEL_STYLES[t.style] || TUNNEL_STYLES.lava, ...(overrides[t.style] || {}) };
     if (st.own) continue; // the map builds this one itself (it only wants the shade, and no shortcut near it)
+    if (st.shell === false) continue;
     if (!made[t.style]) {
-      const tx = st.inner === 'wormhole' ? null : innerTextures[st.inner](st);
+      const tx = st.inner === 'wormhole' ? null : (st.textures || innerTextures[st.inner])(st);
       const inner = st.inner === 'wormhole' ? wormholeMaterial() : new THREE.MeshStandardMaterial({ map: tx.map, emissiveMap: tx.emissive, emissive: new THREE.Color(st.glow ?? 0xffffff), emissiveIntensity: st.glowI ?? 1, roughness: st.inner === 'tiles' ? 0.35 : 0.85, side: THREE.DoubleSide });
       const outer = st.hull === 'slab'
         ? addWorldDetail(new THREE.MeshStandardMaterial({ color: st.slab, roughness: 0.9, side: THREE.DoubleSide }), { fine: [0.6, 0.4], macro: [0.03, 0.3], rough: 0.1, triplanar: true })

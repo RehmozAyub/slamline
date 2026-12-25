@@ -100,7 +100,7 @@ export default {
     line: { name: 'HIGH WATER MARK', line: 'Out of their depth by a bumper.' },
   },
   objectives: [
-    { id: 'riverbed', name: 'LOW WATER', desc: 'Drive through the dry riverbed before the river wants it back', deed: 'map:riverbed' },
+    { id: 'riverbed', name: 'LOW WATER', desc: 'Take the riverbed before the river wants it back', deed: 'map:riverbed' },
     { id: 'outrun', name: 'WAVE GOODBYE', desc: 'Overtake the flood wave on the final lap', deed: 'map:outrun' },
     { id: 'breachtrick', name: 'MIND THE GAP', desc: 'Spin or roll over the hole in the dam', deed: 'map:breachtrick' },
   ],
