@@ -283,7 +283,7 @@ export default {
         if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
         const r = o.geometry.boundingSphere.radius, all = (o.isInstancedMesh && o.boundingSphere) || o.geometry.boundingSphere;
         if (o.isPoints ? r > 90 : r > 14) return;
-        parts.push({ o, c: all.center.clone(), r: all.radius, far: o.isPoints ? 800 : Math.max(240, 130 * r) });
+        parts.push({ o, c: all.center.clone(), r: all.radius, far: o.isPoints ? 800 : Math.max(240, 118 * r) });
       });
     };
 
