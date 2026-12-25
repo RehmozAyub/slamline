@@ -34,10 +34,11 @@ export async function buildWorld(def, glRenderer, quality, { asphalt, step = asy
   const scene = new THREE.Scene();
   const track = new TrackPath(def.layout.points, { width: def.layout.width });
   // set pieces (features.js): rails (loops, corkscrews, helixes), jumps, wall-rides, tunnels
-  const { rails, jumps, banks, tunnels, crossings, bridges, ice, avoid } = layoutFeatures(track, def.layout);
+  const { rails, jumps, banks, tunnels, crossings, bridges, ice, dips, avoid } = layoutFeatures(track, def.layout);
   // (a jump's gap is no road: the terrain there is the map's own, a gorge or a cove)
   const mainIndex = new TrackIndex(track, 40, jumps.length ? (i) => !jumps.some((j) => j.inGap(i * track.step)) : null);
   const shortcuts = new ShortcutSet(track, shortcutsFor(def.id, track, mainIndex, avoid));
+  for (const d of dips) { const sc = shortcuts.nearestTo(d.at[0], d.at[1]); if (sc) sc.sink(d.depth); }
   // scenery and terrain keep clear of (and flatten along) every road
   const index = new CompositeIndex([mainIndex, ...shortcuts.list.map((sc) => new TrackIndex(sc.path, 30))]);
   scene.fog = new THREE.FogExp2(def.fog.color, def.fog.density);
