@@ -307,7 +307,7 @@ export function corals() {
   const table = [colored(new THREE.CylinderGeometry(0.08, 0.17, 0.5, 7).translate(0, 0.25, 0), 0xffffff)];
   for (const [r, y, x, z] of [[0.85, 0.52, 0, 0], [0.55, 0.78, 0.25, 0.12], [0.36, 0.98, -0.18, -0.14]]) table.push(colored(new THREE.CylinderGeometry(r, r * 0.55, 0.09, 13).translate(x, y, z), 0xffffff));
   const sponge = [[0, 0, 1], [0.27, 0.1, 0.7], [-0.24, 0.16, 0.82], [0.06, -0.28, 0.58], [-0.1, 0.33, 0.5]].map(([x, z, h]) => colored(new THREE.CylinderGeometry(0.16, 0.1, h, 8, 1, true).translate(x, h / 2, z), 0xffffff));
-  const brain = new THREE.IcosahedronGeometry(1, 3), q = brain.attributes.position;
+  const brain = new THREE.IcosahedronGeometry(1, 2), q = brain.attributes.position;
   for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), k = 1 + 0.06 * Math.sin(x * 17 + Math.sin(z * 11) * 2) + 0.05 * Math.sin(z * 15 + y * 9); q.setXYZ(i, x * k, Math.max(-0.1, y * k * 0.75), z * k); }
   brain.computeVertexNormals();
   return [

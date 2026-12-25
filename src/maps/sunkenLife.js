@@ -49,8 +49,8 @@ function turtleGeo() {
   return merge(p);
 }
 function jellyGeo() { // 1 m across, bell up, its colour from the instance
-  const bell = new THREE.SphereGeometry(0.5, 16, 7, 0, 6.2832, 0, 1.75).scale(1, 0.85, 1), p = [colored(bell, 0xffffff, 0x9a9a9a)];
-  for (let k = 0; k < 7; k++) { const a = k * 0.898, r = k % 2 ? 0.34 : 0.17, L = k % 2 ? 1.7 : 1.1, w = k % 2 ? 0.025 : 0.07; const g = new THREE.PlaneGeometry(w * 2, L, 1, 5).translate(0, -L / 2 + 0.05, 0).rotateY(a * 1.7).translate(Math.cos(a) * r, 0, Math.sin(a) * r); p.push(colored(g, 0x303030, 0xe0e0e0)); }
+  const bell = new THREE.SphereGeometry(0.5, 12, 6, 0, 6.2832, 0, 1.75).scale(1, 0.85, 1), p = [colored(bell, 0xffffff, 0x9a9a9a)];
+  for (let k = 0; k < 7; k++) { const a = k * 0.898, r = k % 2 ? 0.34 : 0.17, L = k % 2 ? 1.7 : 1.1, w = k % 2 ? 0.025 : 0.07; const g = new THREE.PlaneGeometry(w * 2, L, 1, 4).translate(0, -L / 2 + 0.05, 0).rotateY(a * 1.7).translate(Math.cos(a) * r, 0, Math.sin(a) * r); p.push(colored(g, 0x303030, 0xe0e0e0)); }
   return merge(p);
 }
 function crabGeo() {
@@ -83,7 +83,7 @@ const beamGeo = () => new THREE.ConeGeometry(1, 1, 28, 1, true).rotateX(-Math.PI
 // --- shoals: every fish on the GPU. spin: they circle their middle (rad/s), or 0: swim on together ---------
 const HUES = [[0xffd23a, 0xfff2b0], [0xff7a2a, 0xffffff], [0x5ad8ff, 0xe8ffff], [0xc8d8e0, 0xffffff], [0xff5a9a, 0xffd0e0]];
 function shoal(n, { r, h, size, hue, spin }, rand) {
-  const base = merge([colored(new THREE.SphereGeometry(0.5, 7, 5).scale(0.28, 0.56, 1).translate(0, 0, 0.1), HUES[hue][0], HUES[hue][1]), colored(new THREE.ConeGeometry(0.3, 0.42, 3).rotateX(Math.PI / 2).scale(0.22, 1.2, 1).translate(0, 0, -0.52), HUES[hue][0])]);
+  const base = merge([colored(new THREE.SphereGeometry(0.5, 5, 4).scale(0.28, 0.56, 1).translate(0, 0, 0.1), HUES[hue][0], HUES[hue][1]), colored(new THREE.ConeGeometry(0.3, 0.42, 3).rotateX(Math.PI / 2).scale(0.22, 1.2, 1).translate(0, 0, -0.52), HUES[hue][0])]);
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', base.attributes.position); g.setAttribute('normal', base.attributes.normal); g.setAttribute('color', base.attributes.color);
   const o = new Float32Array(n * 4), k = new Float32Array(n);
