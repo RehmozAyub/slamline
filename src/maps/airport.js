@@ -13,6 +13,7 @@ import { addWorldDetail } from '../detail.js';
 import { windowTextures, textTexture, radialTexture, markText } from '../textures.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
 import { Mood, SmokeColumn, roadRibbon, spouts } from '../finale.js';
+import { every } from '../mapSounds.js';
 
 const CONTAINER = [0xc83a2a, 0x2a6ab0, 0x3a8a4a, 0xe8a020, 0x8a8e94, 0x6a3a8a, 0xd86a20];
 
@@ -649,6 +650,7 @@ export default {
       top: 0x3e4458, horizon: 0xe8a874, bottom: 0x6a5648, cloudColor: 0x6e5c56, clouds: 0.85, sunIntensity: 5, fog: 0xc09a80, density: 0.0016,
       sun: 0xffc090, hemiSky: 0xc8a8a0, hemiGround: 0x5a5a40, sunK: 0.62, hemiK: 0.95, envK: 0.75,
     }, { secs: 8 });
+    const wail = every(4.4), noise = (name, o) => { if (mood.world?.sound) mood.world.sound(name, o); };
     const edgeDay = edgeMat.color.clone(), edgeRed = new THREE.Color(0xff2a14).multiplyScalar(3.2), edgeOff = edgeRed.clone().multiplyScalar(0.12);
     const quiet = () => { // all of it away again
       E.on = false; E.t = 0;
@@ -660,7 +662,10 @@ export default {
       jet.visible = true;
     };
     const emergency = (dt, time) => {
-      const t = E.t += dt, x = Math.max(0, touch.t - t) * touch.v; // x: how far to go to the touch-down
+      const was = E.t, t = E.t += dt, x = Math.max(0, touch.t - t) * touch.v; // x: how far to go to the touch-down
+      if (was < 3.6 && t >= 3.6) noise('jet', { follow: big.position, vol: 1.3, pitch: 0.85 });
+      if (was < touch.t && t >= touch.t) for (const [n, pitch] of [['thud', 0.8], ['crack', 0.6], ['explosion', 0.9]]) noise(n, { follow: big.position, vol: 1.3, pitch, far: 0.25 });
+      if (wail(time)) noise('siren', { follow: trucks[t < 12 ? 0 : 2].g.position });
       if (t < touch.t) { E.d = touch.d - x; E.v = touch.v; E.y = (0.19 * x * x) / (x + 30); } else { const u = Math.min(t - touch.t, touch.v / brake); E.v = touch.v - brake * u; E.d = touch.d + touch.v * u - (brake * u * u) / 2; E.y = 0; }
       const p = at(E.d, lane, big.userData), still = E.v < 1;
       const shake = still || E.y > 0 ? 0 : 1;
@@ -730,6 +735,7 @@ export default {
           const ds = track.deltaS(rwS0, tmpQ.s);
           if (ds > holdD - 60 && ds < holdD - 10 && Math.abs(tmpQ.lateral) < hw + 4) {
             J.state = 'roll'; J.v = 0; J.d = holdD; J.y = 0; J.t = 0;
+            noise('jet', { follow: jet.position, vol: 1.1 });
             Object.assign(LJ, { on: true, t: 0, d: rwLen + 900, v: 85 });
           }
         }
@@ -749,7 +755,9 @@ export default {
           // down the glide slope to the far end, then braking hard along the runway
           LJ.t += dt;
           if (LJ.d < touchD) LJ.v = Math.max(12, LJ.v - 5 * dt);
+          const was = LJ.d;
           LJ.d -= LJ.v * dt;
+          if (was > touchD + 250 && LJ.d <= touchD + 250) noise('jet', { follow: lander.position });
           const y = Math.max(0, (LJ.d - touchD) * 0.055);
           const lp = track.pointAt(track.wrapS(rwS0 + Math.max(0, Math.min(rwLen, LJ.d))), lane2), past = Math.max(0, LJ.d - rwLen);
           lander.position.set(lp.x + dirX * past, y, lp.z + dirZ * past);

@@ -294,9 +294,9 @@ export class AudioEngine {
   }
 
   // an old drawbridge's iron groan (two stick-slip saws), then a clank of chain
-  creak(vol = 1) {
+  creak(vol = 1, out = this.sfx, t = this.ctx && this.ctx.currentTime) {
     if (!this.ctx) return;
-    const ctx = this.ctx, t = ctx.currentTime;
+    const ctx = this.ctx;
     for (let k = 0; k < 2; k++) {
       const t0 = t + k * 0.55, base = 70 + k * 25;
       const o = ctx.createOscillator(); o.type = 'sawtooth';
@@ -304,14 +304,14 @@ export class AudioEngine {
       for (let i = 1; i <= 12; i++) o.frequency.setValueAtTime(base * (1 + i * 0.04) * (0.92 + Math.random() * 0.16), t0 + i * 0.05);
       const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 650 + k * 200; f.Q.value = 6;
       const g = ctx.createGain();
-      o.connect(f); f.connect(g); g.connect(this.sfx);
+      o.connect(f); f.connect(g); g.connect(out);
       this.env(g, t0, 0.08, 0.35 * vol, 0.55);
       o.start(t0); o.stop(t0 + 0.8);
     }
     for (const fr of [1150, 1720, 2430]) {
       const m = ctx.createOscillator(); m.type = 'triangle'; m.frequency.value = fr;
       const mg = ctx.createGain();
-      m.connect(mg); mg.connect(this.sfx);
+      m.connect(mg); mg.connect(out);
       this.env(mg, t + 1.15, 0.002, 0.05 * vol, 0.35);
       m.start(t + 1.15); m.stop(t + 1.6);
     }
@@ -319,13 +319,13 @@ export class AudioEngine {
 
   // a grandstand roaring as a car flies: three bands of noise for the mass of voices, swelling
   // and fading, with a few whoops sliding up through it
-  cheer(vol = 1, dur = 2.6) {
+  cheer(vol = 1, dur = 2.6, out = this.sfx, t = this.ctx && this.ctx.currentTime) {
     if (!this.ctx) return;
-    const ctx = this.ctx, t = ctx.currentTime;
+    const ctx = this.ctx;
     for (const [fr, q, peak] of [[700, 1.2, 0.22], [1400, 1.5, 0.16], [2600, 2, 0.08]]) {
       const n = this.noise(false), f = ctx.createBiquadFilter(), g = ctx.createGain();
       f.type = 'bandpass'; f.frequency.value = fr; f.Q.value = q;
-      n.connect(f); f.connect(g); g.connect(this.sfx);
+      n.connect(f); f.connect(g); g.connect(out);
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(peak * vol, t + 0.5);
       g.gain.setValueAtTime(peak * vol, t + dur * 0.5);
@@ -338,7 +338,7 @@ export class AudioEngine {
       o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f0 * 1.6, t0 + 0.3);
       const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.5;
       const g = ctx.createGain();
-      o.connect(f); f.connect(g); g.connect(this.sfx);
+      o.connect(f); f.connect(g); g.connect(out);
       this.env(g, t0, 0.04, 0.03 * vol, 0.35);
       o.start(t0); o.stop(t0 + 0.5);
     }

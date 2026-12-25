@@ -13,6 +13,7 @@ import { radialTexture } from '../textures.js';
 import { TUNNEL_STYLES } from '../tunnel.js';
 import { palmGeometry } from './coast.js';
 import { Mood, roadRibbon } from '../finale.js';
+import { every } from '../mapSounds.js';
 
 const WATER_Y = -2, FLOOD = 2.7; // the flood on the final lap: this much higher
 const riverZ = (x) => 260 * Math.sin(x * 0.0032 + 0.8) + 60 * Math.sin(x * 0.011);
@@ -478,7 +479,7 @@ export default {
       raft.frustumCulled = false; raft.visible = false;
       scene.add(raft);
       animated.push(mat);
-      flood = { a, b, mat, stream, cascade, bits, raft, zone: { a, b, grip: 0.68, drag: 0.085, spray: [0.5, 0.46, 0.34], on: false }, k: 0 };
+      flood = { from: track.pointAt(a + 14, sd * (hw + 4)), a, b, mat, stream, cascade, bits, raft, zone: { a, b, grip: 0.68, drag: 0.085, spray: [0.5, 0.46, 0.34], on: false }, k: 0 };
     }
     // the idols awake: red light in their eyes
     const halos = [], m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tmpP = {};
@@ -490,7 +491,7 @@ export default {
       halos.push(h);
     }
     const eyeGreen = new THREE.Color(0x3dff8a), eyeRed = new THREE.Color(0xff1808);
-    const W = { on: false, k: 0, world: null };
+    const W = { on: false, k: 0, world: null, near: false }, pour = every(1.3);
 
     // --- fireflies drifting by the road -----------------------------------------------------
     const nF = Math.round(420 * Math.max(0.5, density));
@@ -534,9 +535,10 @@ export default {
         mood.set(W.on, reset);
         if (flood) flood.zone.on = W.on;
         if (reset) W.k = 0;
+        if (W.on && flood) world.sound?.('burst', { ...flood.from, vol: 1.2, far: 0.25 });
         return W.on ? { title: 'RIVER ON THE ROAD', sub: 'THE SHORTCUT IS DRY. SO FAR.' } : null;
       },
-      update(dt, time) {
+      update(dt, time, camera, focus) {
         mood.update(dt);
         // the flood: the valley fills up over ten seconds or so, the torrent on the road is there first
         W.k = Math.max(0, Math.min(1, W.k + (W.on ? dt : -dt) / 11));
@@ -556,6 +558,12 @@ export default {
             });
             flood.raft.instanceMatrix.needsUpdate = true;
           }
+        }
+        if (W.on && flood && pour(time)) W.world.sound?.('splash', { ...flood.from, vol: 0.7, pitch: 0.7 + 0.3 * Math.random() });
+        if (W.on && eyes && focus) { // the idols growl at whoever comes up to their gate
+          const g = eyes.parent.position, near = Math.hypot(focus.x - g.x, focus.z - g.z) < 130;
+          if (near && !W.near) W.world.sound?.('roar', { x: g.x, y: g.y + 38, z: g.z, vol: 1.2, pitch: 0.55 });
+          W.near = near;
         }
         // lightning every few seconds
         const wx = W.world && W.world.weather;
