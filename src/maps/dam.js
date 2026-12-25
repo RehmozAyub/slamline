@@ -151,9 +151,9 @@ export default {
       const line = 250 + (fbm(x * 0.01, z * 0.01, 2) - 0.5) * 80;
       if (y > line) c.lerp(snow, Math.min(1, (y - line) / 30) * (ny > 0.6 ? 1 : 0.45));
     };
-    const cell = 12.5, terrain = buildTerrain({ size: [3000, 2400], res: [3000 / cell, 2400 / cell], center: [-300, 0], heightAt, colorAt });
+    const lean = density < 0.6, cell = lean ? 16 : 12.5, terrain = buildTerrain({ size: [3000, 2400], res: [Math.round(3000 / cell), 2400 / cell], center: [-300, 0], heightAt, colorAt });
     // the valley floor and the river's banks in finer detail, the coarse ground sunk below it
-    const patch = buildTerrain({ size: [900, 470], res: [214, 112], center: [-198, 50], heightAt, colorAt, material: terrain.material });
+    const patch = buildTerrain({ size: [900, 470], res: lean ? [168, 88] : [214, 112], center: [-198, 50], heightAt, colorAt, material: terrain.material });
     const coarse = terrainSampler(terrain), fine = terrainSampler(patch);
     const ground = (x, z) => fine(x, z) ?? coarse(x, z) ?? natural(x, z);
     {
@@ -274,7 +274,7 @@ export default {
     const clouds = {
       first: spray([{ x: foot[0], y: -3, z: foot[2], r: 9, up: 8, n: Math.round(50 * density) + 20, size: 3 }], rand),
       sluice: spray(SLUICES.map((u) => { const p = at(u, 88, 0); return { x: p[0], y: 3, z: p[2], r: 9, up: 13, out: [out[0] * 9, out[1] * 9], n: Math.round(70 * density) + 20, size: 4 }; }), rand),
-      breach: spray([{ x: base[0], y: 4, z: base[2], r: 26, up: 24, out: [out[0] * 9, out[1] * 9], n: Math.round(420 * density) + 80, size: 7 }], rand, 0xece6da),
+      breach: spray([{ x: base[0] - 8, y: 4, z: base[2], r: 20, up: 24, out: [out[0] * 3, out[1] * 3], n: Math.round(420 * density) + 80, size: 7 }], rand, 0xece6da),
       wave: spray([{ x: 0, y: 1, z: 0, r: 60, long: 0.2, up: 15, out: [14, 0], n: Math.round(520 * density) + 80, size: 6 }], rand, 0xf0eadd),
       blast: spray([{ x: at(0, 24, 0)[0], y: 62, z: at(0, 24, 0)[2], r: 26, up: 20, out: [out[0] * 26, out[1] * 26], n: Math.round(260 * density) + 60, size: 10 }], rand, 0xcfc8ba),
     };
@@ -310,7 +310,7 @@ export default {
     };
     const amount = { first: 0.55, sluice: 0, breach: 0, wave: 0, blast: 0 }, now = { flood, tb: -1, state, light: 1, lakeY: LAKE_Y }, view = { scene, sky, sun, hemi, water: water.u, lake: lakeMat.uniforms };
     const run = (m, time, front, light) => { const u = m.uniforms; u.uTime.value = time; u.uFront.value = front; u.uLight.value = light; };
-    let tick = 0, rainMeshes = null;
+    let tick = 0;
     return {
       landmark: { s: [sMid], range: 60 }, // on the crest
       zones,
@@ -370,8 +370,9 @@ export default {
         state.gloom += ((flood.t2 >= 0 ? 1 : 0) - state.gloom) * Math.min(1, dt * 0.35);
         state.storm += ((state.tBreak >= 0 ? 1 : 0) - state.storm) * Math.min(1, dt * 0.45);
         mood(state.gloom, state.storm, view);
-        if (!rainMeshes || rainMeshes.length === 0) rainMeshes = scene.children.filter((o) => o.isLineSegments && o.renderOrder === 4);
-        for (const r of rainMeshes) { r.visible = state.storm > 0.05; r.material.opacity = 0.26 * state.storm; }
+        // (one box of rain per player; it rains, with lightning, once the dam is going)
+        for (const r of scene.children) if (r.isLineSegments && r.renderOrder === 4) { r.visible = state.storm > 0.05; r.material.opacity = 0.26 * state.storm; }
+        if (state.world && state.world.weather) state.world.weather.cfg.lightning = state.storm > 0.7;
 
         if ((tick += dt) > 0.2) { tick = 0; wash(); }
         now.tb = tb; now.light = light; now.lakeY = lakeY;

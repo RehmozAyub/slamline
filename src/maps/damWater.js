@@ -40,10 +40,10 @@ const NOISE = /* glsl */ `
 // bed(x, z): the height of the ground (or the road) there; sampled into a texture for the shader
 export function valleyWater({ bed, sunDir }) {
   const xs = [], zs = [];
-  for (let x = -652; x < 330; x += 6) xs.push(x);
+  for (let x = -652; x < 330; x += 8) xs.push(x);
   for (let x = 330; x <= 1700; x += 45) xs.push(x);
   for (let z = -500; z < -180; z += 40) zs.push(z);
-  for (let z = -180; z < 300; z += 7.5) zs.push(z);
+  for (let z = -180; z < 300; z += 10) zs.push(z);
   for (let z = 300; z <= 500; z += 40) zs.push(z);
   const n = xs.length, m = zs.length, pos = new Float32Array(n * m * 3), lv = new Float32Array(n * m * 4), idx = [];
   xs.forEach((x, i) => zs.forEach((z, j) => {
@@ -132,7 +132,7 @@ export function valleyWater({ bed, sunDir }) {
         foam = max(foam, inside * smoothstep(0.32, 0.0, depth) * smoothstep(0.48, 0.72, lace) * mix(0.4, 0.75, g2));
         col = mix(col, mix(vec3(0.93, 0.97, 0.98), vec3(0.8, 0.74, 0.64), g3 * 0.75) * (0.3 + 0.75 * light), clamp(foam, 0.0, 1.0) * 0.92);
         // (shallow water lets the road and the gravel through)
-        gl_FragColor = vec4(col, mix(1.0, mix(0.4, 1.0, smoothstep(0.05, mix(2.4, 1.5, g3), depth)), inside * (1.0 - foam * 0.6)));
+        gl_FragColor = vec4(col, mix(1.0, mix(0.4, 1.0, smoothstep(0.05, mix(2.4, 1.5, g3), depth)), inside * (1.0 - foam * 0.6)) * mix(1.0, smoothstep(0.0, 0.12, depth), inside));
         #include <fog_fragment>
       }`,
   });
@@ -238,7 +238,7 @@ export function spray(jets, rand, color = 0xffffff) {
         vec4 mvPosition = viewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         gl_PointSize = clamp(uPx * aKind.x * (0.5 + 1.6 * t) / max(1.0, -mvPosition.z), 1.0, 170.0);
-        vA = uAmt * smoothstep(0.0, 0.12, t) * (1.0 - t) * smoothstep(3.0, 16.0, -mvPosition.z);
+        vA = uAmt * smoothstep(0.0, 0.12, t) * (1.0 - t) * smoothstep(8.0, 60.0, -mvPosition.z);
         if (uAmt < 0.01) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
         #include <fog_vertex>
       }`,
