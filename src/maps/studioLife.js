@@ -314,7 +314,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
 
   // --- the man in the rubber suit ------------------------------------------------------------------------------------------------------------
   const big = (() => {
-    const parts = SET.monsterParts(), S = 17, g = group(scene, city.x, -0.3, city.z), b = group(g, 0, 0.7 * S, 0); b.scale.setScalar(S);
+    const parts = SET.monsterParts(), S = 19, g = group(scene, city.x, -0.3, city.z), b = group(g, 0, 0.7 * S, 0); b.scale.setScalar(S);
     const torso = group(b); mesh(parts.torso, M.paint, torso);
     const tail = group(torso, 0, 0.16, -0.3); mesh(parts.tail, M.paint, tail);
     const head = group(torso, 0, 1.4, 0.04); mesh(parts.head, M.paint, head); const jaw = group(head, 0, -0.06, 0.04); mesh(parts.jaw, M.paint, jaw);
@@ -326,7 +326,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
   const tanks = [[-22, 30, 2.6], [8, 34, 3.3], [32, -4, -1.4], [-36, 4, 1.7]].map(([x, z, ry], i) => ({ x: city.x + x, z: city.z + z, ry, i, next: i }));
   { const g = merge([box(2.2, 0.8, 3.4, 0, 0.6, 0, 0x5a6a3a), box(1.4, 0.7, 1.6, 0, 1.3, -0.2, 0x66783f), bar([0, 1.4, 0.4], [0, 1.9, 2.8], 0.26, 0x4a5830), box(0.5, 0.9, 3.7, -1.1, 0.45, 0, 0x2a2c24), box(0.5, 0.9, 3.7, 1.1, 0.45, 0, 0x2a2c24)]); scene.add(instanced(g, M.paint, tanks.map((t) => ({ x: t.x, y: -0.3, z: t.z, ry: t.ry })))); }
   const planes = new THREE.InstancedMesh(merge([box(0.8, 0.8, 4.4, 0, 0, 0, 0xc83a24), box(6, 0.14, 1.1, 0, -0.3, 0.6, 0xf0e2c4), box(6, 0.14, 1.1, 0, 0.9, 0.7, 0xf0e2c4), box(2.2, 0.12, 0.8, 0, 0.1, -2, 0xf0e2c4), box(0.12, 1, 0.8, 0, 0.5, -2, 0xc83a24), box(1.8, 0.1, 0.1, 0, 0, 2.3, 0x201c18), box(0.04, 22, 0.04, 0, 11, 0, 0x18181a), ...[-1, 1].map((s) => box(0.1, 1.2, 0.1, s * 2.4, 0.3, 0.7, STEEL))]), M.paint, 4); planes.frustumCulled = false; scene.add(planes);
-  mesh(merge([bar([city.x - 26, 58, city.z], [city.x + 26, 58, city.z], 0.7, 0xd0a030), bar([city.x, 58, city.z - 26], [city.x, 58, city.z + 26], 0.7, 0xd0a030), bar([city.x + 30, 0, city.z - 40], [city.x + 30, 60, city.z - 40], 1.6, 0xd0a030), bar([city.x + 44, 62, city.z - 58], [city.x, 59, city.z], 1.2, 0xd0a030), box(4, 3, 4, city.x + 44, 60, city.z - 58, 0x33363e)]), M.paint);
+  mesh(merge([bar([city.x - 26, 58, city.z], [city.x + 26, 58, city.z], 0.7, 0xd0a030), bar([city.x, 58, city.z - 26], [city.x, 58, city.z + 26], 0.7, 0xd0a030), bar([city.x + 30, 0, city.z + 40], [city.x + 30, 60, city.z + 40], 1.6, 0xd0a030), bar([city.x + 44, 62, city.z + 58], [city.x, 59, city.z], 1.2, 0xd0a030), box(4, 3, 4, city.x + 44, 60, city.z + 58, 0x33363e)]), M.paint);
 
   // --- the long-necks in the trees, the pterosaurs on wires, the volcano ---------------------------------------------------------------------------
   const longs = [[2230, -30], [2590, -34], [2330, 50], [2742, -30]].map(([s, lat], i) => {
@@ -362,6 +362,13 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
     storm = { mat, ship, flag, sp, pl, plunge, flash: 0, next: 4, crash: 0 };
   }
 
+  // small things far away are not drawn: [object, x, z, how far off it still shows], looked at a few a frame
+  const small = [...cranes.map((c) => [c.g, c.p.x, c.p.z, 330]), ...longs.map((l) => [l.n.parent, l.n.parent.position.x, l.n.parent.position.z, 520]), ...lights.map((l) => [l.g.children[1], l.g.position.x, l.g.position.z, 260])];
+  if (luna) for (const o of [luna.g, luna.earth, ...luna.floaters.map((f) => f.o)]) small.push([o, luna.p.x, luna.p.z, 420]);
+  if (cross) for (const l of rails.lamps) small.push([l.l.parent, at(cross.s, 0).x, at(cross.s, 0).z, 400]);
+  for (const b of birds) small.push([b.g, -290, -330, 480]);
+  let look = 0;
+
   // --- the big scene ----------------------------------------------------------------------------------------------------------------------------------------
   const booms = [];
   const spot = (s, lat, size, lap = 9) => booms.push({ s, lat, size, lap, next: 0 });
@@ -382,7 +389,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
     const u = w.sky.material.uniforms;
     if (!S.day) S.day = { top: u.uTop.value.clone(), horizon: u.uHorizon.value.clone(), bottom: u.uBottom.value.clone(), cloud: u.uCloudColor.value.clone(), sunY: u.uSunDir.value.clone(), fog: w.scene.fog.color.clone(), sun: w.sun.color.clone(), hemi: w.hemi.color.clone() };
     const d = S.day;
-    u.uTop.value.lerpColors(d.top, DUSK.top, k); u.uHorizon.value.lerpColors(d.horizon, DUSK.horizon, k); u.uBottom.value.lerpColors(d.bottom, DUSK.bottom, k); u.uCloudColor.value.lerpColors(d.cloud, DUSK.cloud, k); u.uStars.value = 0.001 + k * 0.8; u.uHorizonSharp.value = 0.62 - k * 0.2;
+    u.uTop.value.lerpColors(d.top, DUSK.top, k); u.uHorizon.value.lerpColors(d.horizon, DUSK.horizon, k); u.uBottom.value.lerpColors(d.bottom, DUSK.bottom, k); u.uCloudColor.value.lerpColors(d.cloud, DUSK.cloud, k); u.uStars.value = 0.001 + k * 0.8; u.uHorizonSharp.value = 0.5 - k * 0.08;
     u.uSunDir.value.set(d.sunY.x, d.sunY.y - k * 0.42, d.sunY.z).normalize();
     w.scene.fog.color.lerpColors(d.fog, DUSK.fog, k); w.sun.color.lerpColors(d.sun, DUSK.sun, k); w.hemi.color.lerpColors(d.hemi, DUSK.hemi, k);
   }
@@ -462,7 +469,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
       const last = final && laps > 1;
       if (scene12 && (reset || !last)) world.setShortcut(scene12, false);
       if (!last) return reset ? null : { title: `TAKE ${lap}`, sub: 'FROM THE TOP, EVERYONE' };
-      S.final = true; S.sinceFinal = 0; rex.loose = true; if (wall) wall.wait = 9;
+      S.final = true; S.sinceFinal = 0; rex.loose = true; if (wall) wall.wait = 15;
       return { title: 'ACTION!', sub: 'THE BIG SCENE, AND ONLY ONE TAKE' };
     },
     update(dt, time, camera, focus) {
@@ -483,6 +490,7 @@ export function studioLife({ scene, track, index, rand, density, M, night, at, f
       clap.arm.rotation.z = 0.55 * Math.max(0, open) + (Math.sin(time * 0.7) > 0.96 ? 0.06 : 0);
       clap.mega.rotation.set(-0.1 + Math.sin(time * 5) * 0.06, Math.sin(time * 1.1) * 0.5, 0);
 
+      for (let k = 0; k < 6; k++) { const q = small[look = (look + 1) % small.length]; q[0].visible = Math.hypot(camera.position.x - q[1], camera.position.z - q[2]) < q[3]; }
       for (const c of cranes) { const dx = F.x - c.p.x, dz = F.z - c.p.z, d = Math.hypot(dx, dz), on = d < 170; c.arm.rotation.y = turnTo(c.arm.rotation.y, on ? Math.atan2(dx, dz) * 1 : c.home + Math.sin(time * 0.3 + c.i) * 0.7, Math.min(1, dt * (on ? 2.6 : 0.8))); // (never low over the road)
         c.arm.rotation.x += ((on ? -0.12 : -0.3 + Math.sin(time * 0.4 + c.i * 2) * 0.12) - 0.26 - c.arm.rotation.x) * Math.min(1, dt * 1.6); }
       { const c = cable, on = track.deltaS(c.a - 120, s) > 0 && track.deltaS(s, c.b) > 0, want = on ? Math.max(c.a, Math.min(c.b, s + 24)) : c.a + (Math.sin(time * 0.25) * 0.5 + 0.5) * (c.b - c.a); c.s += Math.max(-70 * dt, Math.min(95 * dt, want - c.s)); at(c.s, 0, P); c.g.position.set(P.x, 12.4 + Math.sin(time * 2) * 0.12, P.z); c.g.rotation.set(on ? 0.42 : 0.2, turnTo(c.g.rotation.y, on ? P.heading + Math.PI : time * 0.4, Math.min(1, dt * 4)), 0); }
