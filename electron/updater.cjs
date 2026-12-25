@@ -95,10 +95,12 @@ async function handOver(exe) {
   const flag = flagFile(process.pid);
   fs.writeFileSync(flag, '');
   // started the way this one was (same switches, so also the same profile folder)
-  const child = spawn(exe, process.argv.slice(1), { detached: true, stdio: 'ignore', cwd: path.dirname(exe), env: { ...process.env, SLAMLINE_UPDATE_FROM: String(process.pid) } });
-  let gone = false;
-  child.on('error', () => { gone = true; });
-  child.on('exit', () => { gone = true; });
+  let child, gone = false;
+  try {
+    child = spawn(exe, process.argv.slice(1), { detached: true, stdio: 'ignore', cwd: path.dirname(exe), env: { ...process.env, SLAMLINE_UPDATE_FROM: String(process.pid) } });
+    child.on('error', () => { gone = true; });
+    child.on('exit', () => { gone = true; });
+  } catch { gone = true; } // (Windows won't run it)
   for (const end = Date.now() + START_MS; Date.now() < end && !gone; await wait(150)) if (!fs.existsSync(flag)) { child.unref(); return; }
   rm(flag);
   if (!gone) child.kill();
@@ -176,7 +178,7 @@ function attach(win, gameDir) {
       }
       tell({ starting: true });
       session.defaultSession.flushStorageData();
-      await handOver(next);
+      try { await handOver(next); } catch (e) { rm(next); throw e; }
       app.quit();
       return { ok: true };
     } catch (e) {
@@ -197,4 +199,4 @@ function attach(win, gameDir) {
   if (exe) win.webContents.once('did-finish-load', () => finish(exe).then((name) => { if (name) tell({ stuck: name }); }));
 }
 
-module.exports = { begin, attach, newer, checkManifest, nextName, swapTarget, download, finish, RELEASES };
+module.exports = { begin, attach, newer, checkManifest, nextName, swapTarget, download, handOver, finish, RELEASES };

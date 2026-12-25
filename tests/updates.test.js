@@ -90,6 +90,13 @@ test('the new exe takes the old one\'s place, and the next start clears it away'
   assert.deepEqual(fs.readdirSync(dir).sort(), ['Slamline.exe', 'Slamline.new.exe']);
 });
 
+test('a new exe that Windows will not run is noticed, and nothing is left waiting for it', async (t) => {
+  const file = path.join(tmp(t), 'Slamline.new.exe');
+  fs.writeFileSync(file, 'not a program');
+  await assert.rejects(updater.handOver(file), { code: 'start' });
+  assert.equal(fs.existsSync(path.join(os.tmpdir(), `slamline-update-${process.pid}`)), false);
+});
+
 test('a release is only announced when its exe is on GitHub, whole', async (t) => {
   const file = path.join(tmp(t), 'Slamline.exe');
   fs.writeFileSync(file, 'the exe');
