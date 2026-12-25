@@ -639,8 +639,13 @@ export default {
     const roll = (t, time) => { // the cloud t seconds after it broke loose: down the slope, over the road, then hanging about
       for (let i = 0; i < powder.n; i++) {
         const [a, b, c] = flakes[i], run = ease(0.2 + b * 1.2, 5.5 + b * 1.6, t), s = slide.a + 10 + a * (slide.b - slide.a - 20);
-        const p = track.pointAt(s, upSide * (175 - run * (170 + c * 40)), v3), lift = ease(9.5, 5.5, t);
-        const y = t < 0.2 ? 0 : Math.max(p.y, groundAt(p.x, p.z));
+        const lift = ease(9.5, 5.5, t), f = flakes[i];
+        if (run < 1 || !f.rest) { // (once it has come to rest it stays where it is)
+          track.pointAt(s, upSide * (175 - run * (170 + c * 40)), f.p || (f.p = {}));
+          f.y = Math.max(f.p.y, groundAt(f.p.x, f.p.z));
+          f.rest = run === 1;
+        }
+        const p = f.p, y = f.y;
         powder.put(i, p.x + Math.sin(time * 0.6 + a * 40) * 2, y + 1.5 + c * (6 + 12 * run * (1 - run) * 4), p.z, 9 + 13 * c + run * 6, (0.035 + 0.5 * lift) * ease(0, 0.8, t), 0.82 + 0.18 * c);
       }
       powder.done();
