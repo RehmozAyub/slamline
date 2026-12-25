@@ -32,6 +32,7 @@ Arcade 3D takedown racing in the browser — Burnout-style boost, takedowns and 
 - Motion blur, speed lines, bloom, chromatic aberration, synthesized engine sounds and music
 - **Graphics:** LOW, MEDIUM, HIGH and **ULTRA** (multisampled edges, sharper shadows that reach further, light shafts round the sun, and on PCs supersampling when the GPU has room). Every level holds its frame rate by easing the render resolution down a little when the GPU falls behind, before it ever drops a level
 - **RECORD** in the pause menu films your race (picture, sound and a slim HUD) until the finish line or STOP RECORDING, and saves it on your device (Downloads, or Videos\SLAMLINE for the exe) to share or attach to a bug report
+- **Updates itself:** at the start the game looks for a newer version and offers it on the title screen, UPDATE NOW or LATER. The exe downloads, checks and replaces itself; the website reloads; the Android app opens its itch.io page
 - **FEEDBACK** on the title screen sends an anonymous bug report or idea; [GitHub Issues](https://github.com/RehmozAyub/slamline/issues) are there if you want an answer
 - Anonymous play stats (sessions, play time, countries, tracks; no IDs, no cookies), off with Settings → SHARE PLAY STATS. Details in [PRIVACY.md](PRIVACY.md)
 
@@ -58,7 +59,7 @@ The game is plain ES modules with a vendored copy of three.js — no bundler.
 
 ```bash
 py -3 tools/serve.py        # http://localhost:5173 (no-cache dev server)
-node --test tests/logic.test.js
+npm test
 node tools/build.mjs         # builds release/Slamline.exe with Electron
 node tools/build-apk.mjs     # builds release/Slamline.apk (set SLAMLINE_VERSION=2.5 for the version name)
 node tools/make-icon.mjs     # redraws every icon (exe, web app, Android launcher)
@@ -66,7 +67,9 @@ node tools/itch.mjs          # packs game/ into release/slamline-itch.zip for it
 npm run release              # ships the committed main everywhere (see below)
 ```
 
-`npm run release` checks that main is committed and up to date, runs the tests, builds the exe and the apk, then pushes main, publishes `game/` to the Pages site and creates the next GitHub release (v2.5 → v2.6) with the exe. The apk it builds stays in `release/` for your own phone. The itch.io page updates itself: every push to main that changes the game runs a GitHub Actions workflow that tests, builds the web zip, the exe and the apk, and pushes them with butler ([itch/README.md](itch/README.md) has the one-time setup, including the app's signing key). Nothing goes public unless both builds succeed. Options: `-- --notes "summary"` for the top of the release notes, `-- --line "what is new"` for the version's line in [CHANGELOG.md](CHANGELOG.md) (left out: the first sentence of the notes), `-- --version 3.0` to pick the version, `-- --dry-run` to only run the checks and tests and preview the notes.
+`npm run release` checks that main is committed and up to date, runs the tests, builds the exe and the apk, then pushes main, creates the next GitHub release (v2.5 → v2.6) with the exe, and publishes `game/` to the Pages site. The apk it builds stays in `release/` for your own phone. The itch.io page updates itself: every push to main that changes the game runs a GitHub Actions workflow that tests, builds the web zip, the exe and the apk, and pushes them with butler ([itch/README.md](itch/README.md) has the one-time setup, including the app's signing key). Nothing goes public unless both builds succeed. Options: `-- --notes "summary"` for the top of the release notes, `-- --line "what is new"` for the version's line in [CHANGELOG.md](CHANGELOG.md) (left out: the first sentence of the notes), `-- --version 3.0` to pick the version, `-- --dry-run` to only run the checks and tests and preview the notes.
+
+Every version looks for a newer one at the start (`game/src/updates.js`). The website compares itself with the `version.js` the same site serves. The exe (`electron/updater.cjs`) reads `version.json` from the Pages site: the version, its line, and the address, size and SHA-256 of `Slamline.exe` on the GitHub release; it accepts nothing but that release address over https. The release writes `game/version.json` last, after checking that the uploaded exe can be downloaded and is the one it built, so a release that stops half way is never offered to anyone; `node tools/release.mjs --finish` completes one that stopped after the GitHub release. The Android app asks itch.io which apk is up there, as that is the only place it is published. The check sends nothing about the player.
 
 The Android app (`android/`) is a full-screen WebView that serves the bundled `game/` folder offline. `build-apk.mjs` installs JDK 17, the Android SDK and Gradle into `S:\SlamlineAndroid` the first time it runs (set `SLAMLINE_ANDROID_HOME` to use another folder). It also creates the release signing key in `android/signing/`, which is gitignored. Keep that key: Android only installs an update over the app when it is signed with the same key.
 
