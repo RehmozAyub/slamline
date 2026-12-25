@@ -1,9 +1,9 @@
 {
-  "version": "2.27",
+  "version": "3.0",
   "line": "Five new tracks, final laps that change every track, an ability for each car, six stars per track with achievements, flames, wheels and horns to earn, and the game now updates itself",
   "exe": {
-    "url": "https://github.com/RehmozAyub/slamline/releases/download/v2.27/Slamline.exe",
-    "size": 111597383,
-    "sha256": "f220023b665309453828b1e2389f1274e3a47d98b06e35f6810c4843a2a9d030"
+    "url": "https://github.com/RehmozAyub/slamline/releases/download/v3.0/Slamline.exe",
+    "size": 111590085,
+    "sha256": "e23dfe1829f99684d1a8b8484a542678598c2bc909bfff7791a5871760cac030"
   }
 }
