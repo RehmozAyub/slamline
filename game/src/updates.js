@@ -83,8 +83,7 @@ export class Updates {
     const t = document.createElement('template');
     t.innerHTML = `<section id="s-update" class="screen dim">
       <h1 class="head"></h1>
-      <div class="up-text"><p class="up-line"></p><div class="loadbar"><i></i></div><p class="up-note"></p></div>
-      <div class="menu" id="m-update"></div>
+      <div class="up-text"><p class="up-line"></p><div class="loadbar"><i></i></div><p class="up-note"></p><div class="menu" id="m-update"></div></div>
     </section>`;
     this.screen = t.content.firstChild;
     game.ui.root.insertBefore(this.screen, game.ui.root.querySelector('#rotate'));
