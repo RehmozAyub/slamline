@@ -19,7 +19,7 @@ const { createHash } = require('crypto');
 const MANIFEST = 'https://rehmozayub.github.io/slamline/version.json';
 const RELEASES = 'https://github.com/RehmozAyub/slamline/releases/download/'; // the only place an exe may come from
 const CHANNEL = 'slamline-update';
-const CHECK_MS = 8000, STALL_MS = 30000, START_MS = 90000;
+const CHECK_MS = 8000, STALL_MS = 30000, START_MS = 240000; // (a slow PC takes over a minute to unpack the exe)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // version numbers part by part: 2.10 is newer than 2.9

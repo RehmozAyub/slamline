@@ -135,7 +135,7 @@ export class Updates {
   // the exe's download: { got, size } in bytes, { starting }, or { stuck: file } after a swap that failed
   progress({ got, size, starting, stuck }) {
     if (stuck) { this.stuck = stuck; if (this.game.state === 'title') this.offer(); }
-    else if (starting) this.say(`STARTING <b>VERSION ${this.found.version}</b>`, { bar: 1 });
+    else if (starting) this.say(`STARTING <b>VERSION ${this.found.version}</b>`, { bar: 1, note: 'It opens by itself. This can take a minute.' });
     else if (size) this.bar(got / size, `${Math.round(got / 1e6)} / ${Math.round(size / 1e6)} MB`);
   }
 
