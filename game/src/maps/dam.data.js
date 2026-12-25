@@ -82,15 +82,34 @@ export default {
   layout: {
     width: 20, points: layoutPoints(),
     // the bridge at the foot of the dam (torn away by the flood), the wall-ride along the dam's foot, the
-    // turbine hall, the crest (it bursts), the corkscrew round the penstock; the dry riverbed sinks
+    // turbine hall, the avalanche gallery high on the slope, the crest (it bursts), the corkscrew round the penstock; the dry riverbed sinks
     features: [
       { type: 'jump', at: d(DAM.footX, -DAM.gap / 2), gap: DAM.gap, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, bridge: 14, fromLap: 'final' },
       { type: 'bank', from: d(DAM.footX, 62), to: d(-474, 151.5), side: 1, angle: 1.35, look: { wall: 0xa8a69c, back: 0x8c8a82, glow: 0xffb030, strips: false } },
       { type: 'tunnel', from: d(-420, 151), to: d(-318, 148), style: 'turbines' },
+      { type: 'tunnel', from: d(-135, 341.5), to: d(-262, 324.5), style: 'gallery', side: -1 },
       { type: 'jump', at: d(-688.4, 26), gap: DAM.gap, ramp: 26, h: 3.6, launch: 11, minSpeed: 60, bridge: 330, fromLap: 'final' },
       { type: 'corkscrew', from: d(-440, -314), to: d(-330, -322), radius: 11 },
       { type: 'dip', at: d(-134, 165), depth: 5.4 },
     ],
   },
-  signatures: {}, objectives: [], song: null,
+  signatures: {
+    landmark: { name: 'DAM NATION', line: 'They took the quick way down.' },
+    shortcut: { name: 'UP THE CREEK', line: 'Paddle not included.' },
+    hairpin: { name: 'WASHED UP', line: 'Rinsed on the bend.' },
+    line: { name: 'HIGH WATER MARK', line: 'Out of their depth by a bumper.' },
+  },
+  objectives: [
+    { id: 'riverbed', name: 'LOW WATER', desc: 'Drive through the dry riverbed before the river wants it back', deed: 'map:riverbed' },
+    { id: 'outrun', name: 'WAVE GOODBYE', desc: 'Overtake the flood wave on the final lap', deed: 'map:outrun' },
+    { id: 'breachtrick', name: 'MIND THE GAP', desc: 'Spin or roll over the hole in the dam', deed: 'map:breachtrick' },
+  ],
+  // a mountain march that climbs like the water does
+  song: {
+    bpm: 132, root: 48, scale: DOR, gain: 1,
+    A: { ch: [0, 2, 3, 6], inst: 'bell', oct: 12, mel: '0 . 2 . 4 - - 2 | 4 . 5 . 6 - - . | 5 . 4 . 3 . 5 . | 6 - - 4 . 3 1 .' },
+    B: { ch: [0, 6, 3, 0, 2, 6, 3, 6], inst: 'guitar', double: 'saw', oct: 0, mel: '4 - - 7 - - 9 - | 8 - - 6 8 - 10 - | 9 - 10 9 7 - 5 - | 7 - - - - - 7 8 | 9 - - 11 - - 9 - | 10 - - 8 6 - 8 - | 12 - 11 10 9 - 7 - | 8 - - 10 - - 13 -' },
+    bass: 'r--r--r-r--r--f-', arp: '0.1.2.0.1.2.3.2.', arpInst: 'pluck',
+    drums: { kick: 'x..x..x.x.....x.', snare: '....x..o....x.oo', hat: 'x.o.x.o.x.o.x.o.', perc: 'o.....o...o.....' }, kit: { kick: 'deep', snare: 'gated', perc: 'tom' },
+  },
 };

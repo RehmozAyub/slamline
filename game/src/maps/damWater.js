@@ -14,8 +14,8 @@ const SURGE = 36, WAVE = 27;
 export const surgeX = (t2) => (t2 < 0 ? -1e4 : FROM + SURGE * t2);
 export const waveX = (t3) => (t3 < 0 ? -1e4 : FROM + WAVE * t3);
 export const WAVE_SPEED = WAVE;
-const WIDE = 90, STEEP = 26, CREST = 5.6; // the surge's length, the wave's face, its height mid-river
-const bump = (u) => (u < 0 ? 0 : (u / 18) * Math.exp(1 - u / 18));
+const WIDE = 90, STEEP = 26, CREST = 8.5; // the surge's length, the wave's face, its height mid-river
+const bump = (u) => (u < 0 ? 0 : (u / 22) * Math.exp(1 - u / 22));
 
 // flood: { t2, t3, wet } seconds since each front set off (-1: not yet), how much of lap 2's rise has come (0-1)
 export function level(flood, x, z) {
@@ -27,7 +27,7 @@ export function level(flood, x, z) {
   return y;
 }
 // how high the wave stands: tall down the middle of the valley, a ripple by the time it is at the road
-const crestAt = (x, z) => (CREST - (CREST - 0.25) * smooth(38, 92, Math.abs(z - riverZ(x)))) * (1 - 0.6 * smooth(250, 900, x));
+const crestAt = (x, z) => (CREST - (CREST - 0.25) * smooth(42, 98, Math.abs(z - riverZ(x)))) * (1 - 0.6 * smooth(250, 900, x));
 
 const NOISE = /* glsl */ `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -78,8 +78,8 @@ export function valleyWater({ bed, sunDir }) {
         vec3 p = position;
         float u = uF3 - p.x, dz = abs(p.z - aLevel.w);
         float g3 = smoothstep(0.0, ${STEEP.toFixed(1)}, u), g2 = max(g3, uWet * smoothstep(${(-WIDE).toFixed(1)}, ${WIDE.toFixed(1)}, uF2 - p.x));
-        float crest = (${CREST.toFixed(2)} - ${(CREST - 0.25).toFixed(2)} * smoothstep(38.0, 92.0, dz)) * (1.0 - 0.6 * smoothstep(250.0, 900.0, p.x));
-        p.y = mix(mix(aLevel.x, aLevel.y, g2), aLevel.z, g3) + (u > 0.0 ? u / 18.0 * exp(1.0 - u / 18.0) * crest : 0.0);
+        float crest = (${CREST.toFixed(2)} - ${(CREST - 0.25).toFixed(2)} * smoothstep(42.0, 98.0, dz)) * (1.0 - 0.6 * smoothstep(250.0, 900.0, p.x));
+        p.y = mix(mix(aLevel.x, aLevel.y, g2), aLevel.z, g3) + (u > 0.0 ? u / 22.0 * exp(1.0 - u / 22.0) * crest : 0.0);
         // a rough river: standing waves down the middle, none by the road
         float mid = 1.0 - smoothstep(30.0, 75.0, dz);
         p.y += mid * (0.12 * g2 + 0.42 * g3) * (sin(p.x * 0.31 - uTime * 2.2) * sin(p.z * 0.23 + uTime * 0.9) + 0.5 * sin(p.x * 0.13 + p.z * 0.3 - uTime * 3.1));
