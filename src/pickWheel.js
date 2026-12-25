@@ -314,7 +314,7 @@ export class PickWheel {
   describe(i) {
     this.el.info.innerHTML = this.info(i);
     // the names next to the picked one keep clear of its block of text (an angle on the wheel)
-    this.clear = this.size ? Math.asin(Math.min(0.8, (this.el.info.offsetHeight / this.size.vh / 2 + 3.4) / (R + 3))) : 0;
+    this.clear = this.size ? Math.asin(Math.min(0.8, (this.el.info.offsetHeight / this.size.vh / 2 + 4.4) / (R + 3))) : 0;
     if (this.shape) this.el.map.innerHTML = i < this.items.length ? this.shape(i) : '';
     for (const e of [this.el.info, this.el.map].filter(Boolean)) { e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); }
   }
