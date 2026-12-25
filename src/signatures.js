@@ -5,6 +5,8 @@
 //   shortcut - on the shortcut
 //   landmark - the map's landmark stretch (lighthouse, water tower, river crossing...)
 
+import { MAP_DATA } from './maps/layouts.js';
+
 export const SIGNATURES = {
   coast: {
     landmark: { name: 'LIGHTHOUSE KEEPER', line: 'Guiding ships home. Not drivers.' },
@@ -73,6 +75,7 @@ export const SIGNATURES = {
     line: { name: 'LAUNCH ABORT', line: 'Houston, they have a problem.' },
   },
 };
+for (const [id, d] of Object.entries(MAP_DATA)) if (d) SIGNATURES[id] = d.signatures;
 export const SIGNATURE_KINDS = ['landmark', 'shortcut', 'hairpin', 'line'];
 
 export const SIG_RULES = { lineRange: 60, hairpinRange: 45 };

@@ -24,6 +24,7 @@ export class Vehicle {
     this.bodyPitch = 0; this.bodyRoll = 0;
     this.wheelSpin = 0;
     this.scraping = 0;
+    this.wade = 0; // share of the speed lost per second to flood water, sand ... (a map's zones)
     this.surface = 1; // grip of the road under the tyres (less on ice: features.js)
     this.wrecked = false;
     this.ghost = 0; // seconds of no-collision after respawn
@@ -121,6 +122,7 @@ export class Vehicle {
       const d = (1.5 + 0.004 * vF * vF) * dt;
       vF = Math.abs(vF) <= d ? 0 : vF - Math.sign(vF) * d;
     }
+    if (this.wade > 0) vF *= Math.max(0, 1 - this.wade * dt);
     if (c.handbrake) { vF -= Math.sign(vF) * Math.min(Math.abs(vF), 5 * dt); this.braking = true; }
 
     // lateral grip

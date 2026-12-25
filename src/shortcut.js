@@ -327,6 +327,7 @@ export class Shortcut {
     while (last > 0 && (this.pathGap[0][last] || this.pathGap[1][last])) last--;
     this.overlapIn = first * path.step;
     this.overlapOut = path.length - last * path.step;
+    this.closed = false; // true: a barrier across the fork, nobody gets in (world.setShortcut)
     this.fenceU = this.overlapIn + 10; // where a fence blocks the way in (fenced shortcuts)
   }
 
@@ -529,7 +530,7 @@ export function constrainOnRoads(v, track, set, dt = 1 / 120, tmpP = {}, tmpQ = 
   if (Math.abs(p.lateral) > lim) {
     const side = Math.sign(p.lateral);
     for (const sc of list) {
-      if (!sc.isGap(p.s, side)) continue;
+      if (sc.closed || !sc.isGap(p.s, side)) continue;
       const q = sc.path.project(v.x, v.z, -1, tmpQ);
       if (q.beyond !== 0) continue;
       if (Math.abs(q.lateral) <= sc.path.halfWidth - 1.1) {

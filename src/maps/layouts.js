@@ -1,59 +1,14 @@
 // Track centreline control points for each map (pure data, no three.js).
+import { radial, filleted, startAt, LAYOUT_SCALE, LOOP_JOG } from './shape.js';
+import sunken from './sunken.data.js';
+import studio from './studio.data.js';
+import dam from './dam.data.js';
+import toyroom from './toyroom.data.js';
+import coaster from './coaster.data.js';
 
-// Star-shaped loop: radius varies with a few harmonics, so it can never self-intersect.
-function radial({ count, R, harmonics, sx = 1, sz = 1, elevation, rot = 0 }) {
-  const pts = [];
-  for (let i = 0; i < count; i++) {
-    const th = (i / count) * Math.PI * 2;
-    let r = 1;
-    for (const [k, amp, ph] of harmonics) r += amp * Math.sin(k * th + ph);
-    r *= R;
-    const a = th + rot;
-    pts.push([Math.cos(a) * r * sx, elevation(th), Math.sin(a) * r * sz]);
-  }
-  return pts;
-}
-
-// Polyline with every corner replaced by a circular fillet; straights get evenly spaced points.
-function filleted(corners, radius, y = () => 0, spacing = 45) {
-  const m = corners.length;
-  const arcs = [];
-  for (let i = 0; i < m; i++) {
-    const A = corners[(i - 1 + m) % m], P = corners[i], B = corners[(i + 1) % m];
-    let d1x = P[0] - A[0], d1z = P[1] - A[1];
-    let d2x = B[0] - P[0], d2z = B[1] - P[1];
-    const l1 = Math.hypot(d1x, d1z), l2 = Math.hypot(d2x, d2z);
-    d1x /= l1; d1z /= l1; d2x /= l2; d2z /= l2;
-    const turn = Math.atan2(d1x * d2z - d1z * d2x, d1x * d2x + d1z * d2z);
-    const r = Array.isArray(radius) ? radius[i] : radius;
-    const t = r * Math.tan(Math.abs(turn) / 2);
-    const S = [P[0] - d1x * t, P[1] - d1z * t];
-    // left normal of d1 is (-d1z, d1x); centre lies on the inside of the turn
-    const side = Math.sign(turn);
-    const C = [S[0] - d1z * r * side, S[1] + d1x * r * side];
-    const a0 = Math.atan2(S[1] - C[1], S[0] - C[0]);
-    const steps = Math.max(2, Math.ceil(Math.abs(turn) / (Math.PI / 10)));
-    const pts = [];
-    for (let k = 0; k <= steps; k++) {
-      const a = a0 + turn * (k / steps);
-      pts.push([C[0] + Math.cos(a) * r, C[1] + Math.sin(a) * r]);
-    }
-    arcs.push(pts);
-  }
-  const out = [];
-  for (let i = 0; i < m; i++) {
-    const arc = arcs[i];
-    for (const p of arc) out.push(p);
-    const end = arc[arc.length - 1], next = arcs[(i + 1) % m][0];
-    const len = Math.hypot(next[0] - end[0], next[1] - end[1]);
-    const k = Math.floor(len / spacing);
-    for (let j = 1; j < k; j++) {
-      const f = j / k;
-      out.push([end[0] + (next[0] - end[0]) * f, end[1] + (next[1] - end[1]) * f]);
-    }
-  }
-  return out.map(([x, z]) => [x, y(x, z), z]);
-}
+export { LAYOUT_SCALE, LOOP_JOG };
+// maps that keep layout, song, signature spots and objectives in a file of their own
+export const MAP_DATA = { sunken, studio, dam, toyroom, coaster };
 
 // Canals of CANAL QUARTER (design-size coordinates): lines z = const and x = const. The road
 // rises over a humpback bridge wherever it crosses one.
@@ -65,9 +20,6 @@ function canalHump(x, z) {
   const t = Math.max(0, 1 - d / CANALS.ramp);
   return 0.4 + CANALS.hump * t * t * (3 - 2 * t);
 }
-
-// Every layout is scaled up from its design size (longer laps, room for the shortcuts).
-export const LAYOUT_SCALE = 1.2;
 
 // NEON CITY's subway dive (design-size coordinates): along the west side (x = -420) the road
 // ramps down from z = top to the tunnel floor `depth` metres below the street, runs flat under
@@ -89,7 +41,6 @@ export const VOLCANO = {
   tunnels: [[[529, 225], [545, 20]], [[-563, -105], [-561, 65]]], // [from, to] along the road
   roadY: 8,
 };
-export const LOOP_JOG = { along: 74, offset: 24 }; // world metres between the jog's two corners
 const JOG = { x: 120, z: -330 }; // first corner of the jog (the road runs west here)
 const jogTo = { x: JOG.x - LOOP_JOG.along / LAYOUT_SCALE, z: JOG.z - LOOP_JOG.offset / LAYOUT_SCALE };
 function volcanoY(x, z) {
@@ -114,13 +65,6 @@ function mirageY(x, z) {
   t = t * t * (3 - 2 * t);
   return t * (4.2 + 2.6 * Math.sin(x * 0.0115 + 0.6) + 1.4 * Math.cos(z * 0.012));
 }
-// a closed loop of points starting from the one nearest (x, z) instead (that's the start line)
-function startAt(points, x, z) {
-  let k = 0;
-  points.forEach((p, i) => { if (Math.hypot(p[0] - x, p[2] - z) < Math.hypot(points[k][0] - x, points[k][2] - z)) k = i; });
-  return [...points.slice(k), ...points.slice(0, k)];
-}
-
 const LAYOUTS_BASE = {
   coast: {
     width: 20,
@@ -314,6 +258,8 @@ const LAYOUTS_BASE = {
     ],
   },
 };
+
+for (const [id, d] of Object.entries(MAP_DATA)) if (d) LAYOUTS_BASE[id] = d.layout;
 
 const scaleXZ = ([x, z]) => [x * LAYOUT_SCALE, z * LAYOUT_SCALE];
 // a set piece's positions (from / to / at) scaled like the points
