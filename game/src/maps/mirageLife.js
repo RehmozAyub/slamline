@@ -57,7 +57,7 @@ function beamMaterial() {
 }
 
 // shells going up one after another from `at` (list of [x, y, z, height]), worked out on the GPU
-function fireworks(at, rand) {
+export function fireworks(at, rand) {
   const per = 150, N = at.length * per, pos = new Float32Array(N * 3), dir = new Float32Array(N * 4), col = new Float32Array(N * 3), tm = new Float32Array(N * 2);
   const HUES = [0xffc24a, 0xff5a6a, 0x5ad8ff, 0xffe8b0, 0xb07aff, 0x6affb0], c = new THREE.Color(), v = new THREE.Vector3();
   at.forEach(([x, y, z, h], b) => {

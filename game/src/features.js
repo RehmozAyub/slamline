@@ -6,6 +6,7 @@
 //       gravity in the air off this jump, as a share of the usual (a floaty low-gravity jump)
 //       fromLap ('final' or a lap number): an ordinary stretch of road (a bridge the map builds) until
 //       the leader starts that lap: then it falls, and from there on it is a jump (world.dropJump)
+//       untilLap: the other way round: a jump until that lap, ordinary road from then on
 //   { type: 'bank', from: [x, z], to: [x, z], side, angle }
 //       a wall-ride: across the road toward `side` (+1 right, -1 left) the surface curls up
 //       into a half-pipe, `angle` (radians) steep at the wall. The physics stays flat track
@@ -34,7 +35,8 @@ export class Jump {
     this.pit = spec.pit ?? 60; // how far below the road the gap goes (physics)
     this.gravity = spec.lowG ?? 1; // share of the usual gravity while flying off it
     this.fromLap = spec.fromLap ?? null;
-    this.on = !this.fromLap; // false: still ordinary road (jumpAt skips it)
+    this.untilLap = spec.untilLap ?? null;
+    this.on = !this.fromLap; // false: still ordinary road, or again (jumpAt skips it)
     this.sRamp = track.wrapS(this.sLip - this.ramp);
     this.sLand = track.wrapS(this.sLip + this.gap);
   }

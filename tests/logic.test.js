@@ -740,6 +740,7 @@ test('set-piece jumps: however fast a car arrives, it follows the road through t
   for (const id of Object.keys(LAYOUTS)) {
     const lay = LAYOUTS[id], t = new TrackPath(lay.points, { width: lay.width }), F = layoutFeatures(t, lay);
     for (const j of F.jumps) {
+      j.on = true; // (one that only opens on the final lap)
       for (const sp of [56, 80, 105]) for (const lat of [-6, 0, 6]) {
         const r = jumpRun(t, F, j, { sp, lat, boost: sp > 90 });
         assert.ok(r.land, `${id}: landed (speed ${sp}, lane ${lat})`);

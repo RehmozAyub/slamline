@@ -120,15 +120,18 @@ export async function buildWorld(def, glRenderer, quality, { asphalt, step = asy
     // for a banner; it can open and close shortcuts, switch zones, start its own show ...
     startLap(lap, laps, reset = false) {
       if (reset) {
-        for (const j of jumps) if (j.fromLap) world.dropJump(j, false);
+        for (const j of jumps) if (j.fromLap || j.untilLap) world.dropJump(j, !!j.untilLap);
         for (const sc of shortcuts.list) world.setShortcut(sc, true);
       }
       const final = lap >= laps;
-      for (const j of jumps) if (j.fromLap && !j.on) j.due = j.fromLap === 'final' ? final : lap >= j.fromLap; // (session.js drops it once nobody is on it)
+      for (const j of jumps) {
+        const when = j.fromLap || j.untilLap;
+        if (when && j.on === !!j.untilLap) j.due = when === 'final' ? final : lap >= when; // (session.js drops it once nobody is on it)
+      }
       return scenery.onLap ? scenery.onLap({ lap, laps, final, reset, world }) || null : null;
     },
-    // a stretch of road falls and is a jump from now on (on = false: whole again)
-    dropJump(j, on = true) {
+    // a stretch of road falls and is a jump from now on (on = false: whole again; a jump with untilLap is mended)
+    dropJump(j, on = !j.untilLap) {
       j.on = on; j.due = false;
       if (j.vis) { j.vis.before.visible = !on; j.vis.after.visible = on; }
       if (scenery.onDrop) scenery.onDrop(j, on);
